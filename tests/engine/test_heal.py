@@ -259,6 +259,23 @@ def test_after_three_tries_the_desk_slows_down_and_says_so_for_prices_only(cfg, 
     assert body["status"] == "warn"
 
 
+def test_a_new_build_tries_a_stuck_repair_again_at_the_next_check(cfg, app_client, monkeypatch):
+    monkeypatch.setenv("DESK_BUILD", "aaa1111")
+    health_rows(cfg, [("lookthrough", "warn", heal.FIXES, heal.LOOKTHROUGH)])
+    beat(cfg, NOW)
+    heal._write_state(cfg, {heal.LOOKTHROUGH: {"asked_at": jobrun.stamp(NOW - timedelta(days=2)), "attempts": 4, "checks": ["lookthrough"]}})
+    assert heal.run(cfg, now=NOW, jobs=engine_jobs()) == {"asked": [], "waiting": {heal.LOOKTHROUGH: jobrun.stamp(NOW + timedelta(days=4))}}
+    look = app_client(packages=["engine"]).get("/api/engine/health").json()["checks"][0]
+    assert look["heal"] == look["heal"] | {"attempts": 4, "stuck": True}
+    monkeypatch.setenv("DESK_BUILD", "bbb2222")
+    look = app_client(packages=["engine"]).get("/api/engine/health").json()["checks"][0]
+    assert look["heal"] is None
+    assert heal.run(cfg, now=NOW, jobs=engine_jobs()) == {"asked": [heal.LOOKTHROUGH], "waiting": {}}
+    assert heal.read_state(cfg)[heal.LOOKTHROUGH] == {"asked_at": jobrun.stamp(NOW), "attempts": 1, "checks": ["lookthrough"], "followed": False}
+    heal._state_file(cfg).write_text('{"engine-lookthrough": {"asked_at": "2026-11-12T14:00:00Z", "attempts": 4}}')
+    assert heal.read_state(cfg) == {}
+
+
 def test_a_blocking_check_the_desk_could_not_fix_says_so_instead_of_saying_it_is_on_it(cfg, app_client):
     health_rows(cfg, [("freshness", "fail", heal.BLOCKS, heal.ACCOUNTS), ("research", "warn", heal.FIXES, heal.RESEARCH)])
     heal._write_state(
