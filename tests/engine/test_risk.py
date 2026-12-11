@@ -5,7 +5,7 @@ import pytest
 from desk.db import connect
 from desk.engine import core, lookthrough, risk, schema
 from desk.engine.__main__ import run_holdings, run_lookthrough
-from desk.engine.compare import CompareError, compare
+from desk.engine.compare import CompareError, compare, price_book
 from desk.engine.source import open_mirror
 from tests.engine.test_preflight import IND, seed
 
@@ -403,6 +403,27 @@ def test_compare_aligns_rebases_and_clips(demo_cfg, app_client):
     client = app_client(packages=["engine"])
     assert client.get("/api/compare", params={"ids": "FXAIX,FTEC", "window": "6M"}).status_code == 200
     assert client.get("/api/compare", params={"ids": "FXAIX", "window": "1Y"}).status_code == 400
+
+
+def test_compare_reads_prices_only_for_the_names_asked_and_the_sp500_stand_ins(tmp_path):
+    desk = connect(tmp_path / "desk.db")
+    schema.apply(desk)
+    days = [(date(2026, 1, 5) + timedelta(days=i)).isoformat() for i in range(300)]
+    with desk:
+        for n, sym in enumerate(("AAA", "BBB", "SPY", "OTHER")):
+            rows = [(sym, d, 100.0 + n + i * (n + 1) * 0.01, 100.0 + n + i * (n + 1) * 0.01) for i, d in enumerate(days)]
+            desk.executemany("INSERT INTO price_bars (symbol, date, close, adj_close) VALUES (?, ?, ?, ?)", rows)
+        desk.execute("INSERT INTO prices_daily VALUES ('AAA', ?, 500.0, 500.0, 'mirror')", (days[-1],))
+    book = price_book(desk, ["AAA", "NOPE", "AAA"])
+    assert set(book.series) == {"AAA"} and book.price("AAA", days[-1]) == 500.0 and price_book(desk, []).series == {}
+    asked: list[str] = []
+    desk.set_trace_callback(asked.append)
+    body = compare(desk, ["aaa", "BBB"], "6M")
+    desk.set_trace_callback(None)
+    desk.close()
+    reads = [q for q in asked if "FROM price" in q]
+    assert len(reads) == 2 and all("WHERE symbol IN ('AAA', 'BBB', 'FXAIX', 'IVV', 'SPY', 'VOO')" in q for q in reads)
+    assert body["market"] == "SPY" and body["ids"] == ["AAA", "BBB"] and body["table"][1]["corr_sp500"] is not None
 
 
 def test_after_tax_charges_dividends_in_a_taxable_account(cfg, mirror):
