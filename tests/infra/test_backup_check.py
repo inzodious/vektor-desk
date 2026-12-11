@@ -77,3 +77,36 @@ def test_a_report_that_hits_the_line_limit_fails(cfg, tmp_path, monkeypatch):
     says(monkeypatch, ALARM)
     with pytest.raises(sqlite3.DatabaseError, match="and 119 more lines"):
         backup.snapshot(cfg.data_dir, tmp_path / "out")
+
+
+# ---- The desk's own nightly copy ----
+
+
+def test_the_desk_keeps_its_own_checked_nightly_copy_and_the_newest_three(cfg):
+    from datetime import UTC, datetime, timedelta
+
+    from desk.db import apply_schemas
+
+    cfg.data_dir.mkdir(parents=True, exist_ok=True)
+    apply_schemas(cfg)
+    start = datetime(2026, 12, 10, 4, 35, tzinfo=UTC)
+    for day in range(5):
+        out = backup.nightly(cfg, start + timedelta(days=day))
+        assert out["ok"] and out["drill"]["ok"], out
+    folder = backup.nightly_dir(cfg)
+    assert sorted(d.name for d in folder.iterdir()) == ["2026-12-11", "2026-12-12", "2026-12-13"]
+    assert (folder / "2026-12-13" / "desk.db").exists() and not list(folder.glob("*/backups"))
+    assert json.loads(backup.nightly_file(cfg).read_text())["night"] == "2026-12-13"
+    first = backup.snapshot(cfg.data_dir, cfg.data_dir.parent / "plain")
+    assert [r["db"] for r in first] == sorted(p.name for p in cfg.data_dir.glob("*.db"))
+
+
+def test_the_nightly_copy_steps_aside_when_the_box_took_tonights(cfg):
+    from datetime import UTC, datetime
+
+    cfg.data_dir.mkdir(parents=True, exist_ok=True)
+    box = cfg.data_dir / "run" / "box"
+    box.mkdir(parents=True)
+    (box / "nightly.json").write_text(json.dumps({"night": "2026-12-10", "complete": True, "backup": {"ok": True}}))
+    out = backup.nightly(cfg, datetime(2026, 12, 11, 4, 35, tzinfo=UTC))
+    assert out["ok"] and out["skipped"].startswith("The box took") and not backup.nightly_dir(cfg).exists()

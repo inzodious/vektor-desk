@@ -16,6 +16,7 @@ BURST_WAIT_S = 300
 TRIES = 3
 NO_DATA_DAYS = 7
 NO_DATA = -1
+LATE_GAP = {"alphavantage": timedelta(hours=2), "fmp": timedelta(hours=2), "yhfinance": timedelta(hours=12)}
 ANSWER_CHARS = 240
 STOP_WORDS = ("quota", "daily", "per day", "monthly", "per month")
 
@@ -285,9 +286,17 @@ class Backups:
         q = "SELECT 1 FROM api_calls WHERE provider=? AND symbol=? AND ok=? AND at >= ? LIMIT 1"
         return self.conn.execute(q, (src.name, symbol, NO_DATA, since)).fetchone() is not None
 
-    def fetch(self, symbol: str, start: str, *, held: bool, new: bool) -> tuple[list[dict], str | None]:
+    def asked_lately(self, src: Source, symbol: str) -> bool:
+        since = (self.now - LATE_GAP[src.name]).isoformat(timespec="seconds")
+        q = "SELECT 1 FROM api_calls WHERE provider=? AND symbol=? AND at >= ? LIMIT 1"
+        return self.conn.execute(q, (src.name, symbol, since)).fetchone() is not None
+
+    def fetch(self, symbol: str, start: str, *, held: bool, new: bool, need: str | None = None) -> tuple[list[dict], str | None]:
+        best: tuple[list[dict], str | None] = ([], None)
         for src in SOURCES:
             if not self.fits(src, start, held, new) or not self.open(src) or self.said_no_data(src, symbol):
+                continue
+            if need and self.asked_lately(src, symbol):
                 continue
             stamp = self.now.isoformat(timespec="seconds")
             try:
@@ -307,10 +316,16 @@ class Backups:
                 note_error(self.conn, src, stamp, symbol, error)
             if stop:
                 self.stopped.add(src.name)
+            if bars and need and max(b["date"] for b in bars) < need:
+                if not best[0] or max(b["date"] for b in bars) > max(b["date"] for b in best[0]):
+                    best = (bars, src.title)
+                continue
             if bars:
                 self.filled.setdefault(src.title, []).append(symbol)
                 return bars, src.title
-        return [], None
+        if best[0]:
+            self.filled.setdefault(best[1], []).append(symbol)
+        return best
 
     def usage(self) -> dict:
         return {s.name: {"used": self.used.get(s.name), "limits": self.caps[s.name]} for s in SOURCES} if self.key else {}

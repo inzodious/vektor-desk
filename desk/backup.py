@@ -4,7 +4,9 @@ import re
 import shutil
 import sqlite3
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from desk.config import Config
 from desk.db import connect
@@ -14,6 +16,8 @@ MIRROR_TABLES = ("rows", "row_history", "tables", "runs")
 TABLE = re.compile(r"CREATE TABLE IF NOT EXISTS\s+(\w+)", re.IGNORECASE)
 NULL_REPORT = re.compile(r"^NULL value in ([^.\s]+)\.([^.\s]+)$")
 CHECK_LINES = 1_000_000
+NIGHTLY_KEEP = 3
+ROOM_FACTOR = 2
 FALSE_ALARM = "SQLite reported NULLs in {columns} that aren't there (a known false alarm in SQLite 3.40 on WITHOUT ROWID tables); the copy is good"
 
 
@@ -139,6 +143,75 @@ def verify(folder: Path) -> dict:
     return {"ok": not problems, "problems": problems, "databases": summary, "inbox_files": files, "notes": notes(found)}
 
 
+# ---- The desk's own nightly copy ----
+
+
+def nightly_dir(cfg: Config) -> Path:
+    return cfg.data_dir / "backups" / "nightly"
+
+
+def nightly_file(cfg: Config) -> Path:
+    from desk.runlock import run_dir
+
+    return run_dir(cfg) / "backup-nightly.json"
+
+
+def _read(path: Path) -> dict | None:
+    try:
+        body = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def _write(path: Path, body: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    tmp.write_text(json.dumps(body, indent=2))
+    tmp.replace(path)
+
+
+def nightly(cfg: Config, now: datetime | None = None) -> dict:
+    from desk.runlock import run_dir
+
+    now = now or datetime.now(UTC)
+    night = now.astimezone(ZoneInfo(cfg.timezone)).date().isoformat()
+    at = now.isoformat(timespec="seconds")
+    host = _read(run_dir(cfg) / "box" / "nightly.json") or {}
+    if host.get("night") == night and host.get("complete") and (host.get("backup") or {}).get("ok"):
+        return {"ok": True, "night": night, "at": at, "skipped": "The box took tonight's backup to the backup pool itself."}
+    size = sum(db.stat().st_size for db in cfg.data_dir.glob("*.db"))
+    folder = nightly_dir(cfg)
+    folder.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(folder).free
+    if free < size * ROOM_FACTOR:
+        out = {"ok": False, "night": night, "at": at, "error": f"Only {free // 2**20} MB free on the data disk for a {size // 2**20} MB copy."}
+        _write(nightly_file(cfg), out)
+        return out
+    target = folder / night
+    try:
+        files = snapshot(cfg.data_dir, target)
+    except (sqlite3.Error, OSError) as e:
+        shutil.rmtree(target, ignore_errors=True)
+        out = {"ok": False, "night": night, "at": at, "error": str(e)}
+        _write(nightly_file(cfg), out)
+        return out
+    drill = verify(target)
+    for old in sorted((d for d in folder.iterdir() if d.is_dir()), reverse=True)[NIGHTLY_KEEP:]:
+        shutil.rmtree(old, ignore_errors=True)
+    out = {
+        "ok": drill["ok"],
+        "night": night,
+        "at": at,
+        "folder": str(target),
+        "files": files,
+        "drill": {"ok": drill["ok"], "problems": drill["problems"]},
+        "kept": sorted(d.name for d in folder.iterdir() if d.is_dir()),
+    }
+    _write(nightly_file(cfg), out)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m desk.backup", description="Consistent copies of every SQLite file in the data folder, for deploy.sh backup to tar up."
@@ -150,7 +223,12 @@ def main(argv: list[str] | None = None) -> int:
         metavar="FOLDER",
         help="check an unpacked backup: every database opens, passes integrity_check and has its tables",
     )
+    parser.add_argument("--nightly", action="store_true", help="the desk's own nightly copy into <data>/backups/nightly, checked, newest 3 kept")
     args = parser.parse_args(argv)
+    if args.nightly:
+        report = nightly(Config.from_env())
+        print(json.dumps(report))
+        return 0 if report["ok"] else 1
     if args.verify:
         report = verify(Path(args.verify))
         print(json.dumps(report, indent=2))

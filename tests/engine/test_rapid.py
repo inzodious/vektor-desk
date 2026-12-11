@@ -356,3 +356,44 @@ def test_rapidapi_answers_sort_into_slow_down_out_of_calls_and_refused():
     assert isinstance(rapid.limited(av, "Thank you for using Alpha Vantage! This is a premium endpoint."), rapid.Refused)
     assert isinstance(rapid.limited(av, "Burst pattern detected for this API key: no more than 5 requests per second."), rapid.Burst)
     assert rapid.stops(rapid.OutOfCalls("x")) and rapid.stops(rapid.Refused("x")) and not rapid.stops(ProviderError("ZZZ has no data"))
+
+
+# ---- A held fund's newest close, when Tiingo is late with it ----
+
+
+def late_tiingo():
+    from tests.engine.test_market import everything_else
+
+    return everything_else() | {"FXAIX": [bar(d, 200.0) for d in WEEK[:2]]}
+
+
+def test_when_tiingo_is_a_day_late_on_a_held_fund_a_backup_brings_the_newest_close(cfg, monkeypatch):
+    conn = ledger(cfg, [("FXAIX", "held", "2026-11-09", None, None)])
+    monkeypatch.setenv("TIINGO_API_KEY", "k")
+    monkeypatch.setenv("RAPIDAPI_KEY", "rk")
+    at(monkeypatch, NOV_12)
+    http = Providers(tiingo=late_tiingo(), fmp={"FXAIX"})
+    out = run_market_backfill(cfg, http)
+    assert out["late_filled"] == ["FXAIX"] and "FXAIX" not in out["behind"]
+    rows = [tuple(r) for r in conn.execute("SELECT date, close FROM price_bars WHERE symbol='FXAIX' ORDER BY date")]
+    assert rows == [("2026-11-09", 200.0), ("2026-11-10", 200.0), ("2026-11-11", 41.0)]
+    assert conn.execute("SELECT last_bar FROM market_symbols WHERE symbol='FXAIX'").fetchone()[0] == "2026-11-11"
+    conn.close()
+
+
+def test_when_no_backup_has_the_newest_close_nothing_changes_and_they_are_not_asked_again_within_two_hours(cfg, monkeypatch):
+    conn = ledger(cfg, [("FXAIX", "held", "2026-11-09", None, None)])
+    monkeypatch.setenv("TIINGO_API_KEY", "k")
+    monkeypatch.setenv("RAPIDAPI_KEY", "rk")
+    at(monkeypatch, NOV_12)
+    first = Providers(tiingo=late_tiingo(), av={"FXAIX"} - {"FXAIX"})
+    out = run_market_backfill(cfg, first)
+    assert out["late_filled"] == [] and "FXAIX" in out["behind"]
+    assert conn.execute("SELECT max(date) FROM price_bars WHERE symbol='FXAIX'").fetchone()[0] == "2026-11-10"
+    asked = [h for h, c in zip(hosts(first), [c for c in first.calls if "rapidapi" in c[0]], strict=True) if "FXAIX" in str(c)]
+    assert asked == ["alpha-vantage", "financial-modeling-prep", "yahoo-finance15"]
+    at(monkeypatch, NOV_12 + timedelta(hours=1))
+    again = Providers(tiingo=late_tiingo())
+    run_market_backfill(cfg, again)
+    assert not any("FXAIX" in str(c) for c in again.calls if "rapidapi" in c[0])
+    conn.close()

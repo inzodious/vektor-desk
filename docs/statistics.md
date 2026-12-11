@@ -897,7 +897,7 @@ Bars land in `price_bars` in Tiingo's shape; each call is a row in `api_calls` u
 | Refused key, paid-only endpoint, no answer | Stops that provider for the run |
 | No data for one name | Records it and moves on; that provider isn't asked for that name's prices again for 7 days |
 
-Every error, with the provider's own words (never the key), is kept per provider in `provider_errors` (newest only) and shown on `GET /api/engine/backfill`.
+A held name Tiingo answers without the newest trading day (mutual fund NAVs land there hours after Fidelity posts them) is asked of the backups for that day, Alpha Vantage and FMP at most every 2 hours, YH Finance at most every 12 hours; `late_filled` in the run names who got it. Every error, with the provider's own words (never the key), is kept per provider in `provider_errors` (newest only) and shown on `GET /api/engine/backfill`.
 
 **Earnings history** (`desk/engine/avhistory.py`, job `av-history`, 21:10 ET). Alpha Vantage `EARNINGS` and `INCOME_STATEMENT` for the public list in rank order, then held, plan, watched and past names: two calls a company, at most 100 calls a night (`DESK_AV_HISTORY_CALLS`) and never past 490 Alpha Vantage calls in the last 24 hours. Calls are paced to 4 a minute, so a full night takes about 26 minutes. Each company is refreshed after 80 days, so the 200 names load in about four nights. One company's error never stops the night: it is recorded and asked again after 14 days (no data) or the next night, 20 hours on (anything else). Only running out of calls, a refused key or no answer stops it early. The run fails only when the key is refused, or when nothing loaded and something failed.
 

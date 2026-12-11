@@ -176,7 +176,7 @@ def run_backfill(conn: sqlite3.Connection, http, *, now: datetime | None = None)
     cap = limits()
     used = usage(conn, now)
     this_month = month_symbols(conn, now)
-    fetched, skipped, errors, unpriced, advanced, behind = [], 0, [], [], [], []
+    fetched, skipped, errors, unpriced, advanced, behind, late = [], 0, [], [], [], [], []
     target = last_trading_day(now.date() - timedelta(days=1)).isoformat()
     queue = due(conn, now)
     left = len(queue)
@@ -213,6 +213,11 @@ def run_backfill(conn: sqlite3.Connection, http, *, now: datetime | None = None)
             elif not asked:
                 skipped += 1
                 continue
+        elif bars and row["priority"] == 0 and max(b["date"] for b in bars) < target:
+            spare, source = backups.fetch(symbol, max(b["date"] for b in bars), held=True, new=False, need=target)
+            if spare and max(b["date"] for b in spare) > max(b["date"] for b in bars):
+                bars = bars + [b for b in spare if b["date"] > max(x["date"] for x in bars)]
+                late.append(symbol)
         with conn:
             if bars:
                 store_bars(conn, symbol, bars)
@@ -241,6 +246,7 @@ def run_backfill(conn: sqlite3.Connection, http, *, now: datetime | None = None)
         "used": used,
         "limits": cap,
         "backups": backups.filled,
+        "late_filled": late,
         "backup_use": backups.usage(),
     }
     return out | {"detail": words(out)}
