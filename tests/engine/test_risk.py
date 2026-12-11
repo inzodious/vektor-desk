@@ -377,6 +377,38 @@ def test_the_health_line_stops_promising_a_fund_the_desk_looked_for_and_did_not_
     assert after["say"].endswith("It found no public holdings list for FXAIX, so it counts as one holding.")
 
 
+def test_a_list_old_enough_for_a_newer_one_to_be_out_is_asked_for_again_at_most_once_a_day(funds_desk):
+    http = Trust()
+    assert nport(funds_desk, http, ["CLEAN"], now=datetime(2027, 1, 20, tzinfo=UTC))["funds"] == ["CLEAN"]
+    assert nport(funds_desk, http, ["CLEAN"], now=datetime(2027, 1, 27, tzinfo=UTC))["funds"] == [] and len(http.xml()) == 1
+    assert nport(funds_desk, http, ["CLEAN"], now=datetime(2027, 2, 3, tzinfo=UTC))["funds"] == ["CLEAN"] and len(http.xml()) == 2
+    assert nport(funds_desk, http, ["CLEAN"], now=datetime(2027, 2, 3, 6, tzinfo=UTC))["funds"] == [] and len(http.xml()) == 2
+
+
+def test_the_health_line_stops_promising_a_refresh_once_the_desk_has_asked_and_nothing_newer_is_out(cfg, mirror, keys):
+    seed(mirror)
+    run_holdings(cfg)
+    desk = connect(cfg.desk_db)
+    with desk:
+        desk.execute("INSERT INTO fund_holdings VALUES ('FXAIX', '2026-05-29', 'ACME', 'Acme Corp', '000000001', 6.0, 'EC', 'US', 'a-1')")
+        desk.execute("INSERT INTO api_calls (provider, at, symbol, ok) VALUES ('nport', '2026-10-20T02:10:00+00:00', 'FXAIX', 1)")
+
+    def line():
+        run_core(cfg)
+        row = desk.execute("SELECT * FROM data_health WHERE check_name='lookthrough' ORDER BY as_of DESC LIMIT 1").fetchone()
+        return dict(row)
+
+    before = line()
+    assert before["status"] == "warn" and before["kind"] == "fixes_itself" and before["job"] == "engine-lookthrough"
+    assert before["say"] == "What FXAIX holds inside is more than five months old. The desk is refreshing it."
+    with desk:
+        desk.execute("INSERT INTO api_calls (provider, at, symbol, ok) VALUES ('nport', '2026-11-03T02:10:00+00:00', 'FXAIX', 1)")
+    after = line()
+    desk.close()
+    assert after["status"] == "ok" and after["kind"] is None and after["job"] is None
+    assert after["say"].endswith("The newest published list of what FXAIX holds inside is from May 29. The desk looks for a newer one every week.")
+
+
 # ---- Compare ----
 
 

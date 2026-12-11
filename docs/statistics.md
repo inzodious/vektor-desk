@@ -145,7 +145,7 @@ Every non-ok detail ends with `Fix:` and the one step that clears it. That detai
 | Freshness, no holdings, positions that do not add up | Accounts (`mirror`) | 1 hour |
 | A price never fetched, or more than a day behind | Price backfill (`engine-backfill`) | 1 hour |
 | Symbol kinds, company facts | Research (`engine-research`) | 12 hours |
-| Fund breakdowns missing or over 150 days old | Look-through (`engine-lookthrough`) | 24 hours |
+| Fund breakdowns missing, or over 150 days old and not asked for since | Look-through (`engine-lookthrough`) | 24 hours |
 | Checks written by an older build; or Accounts, Research or Look-through finished after being asked | Daily numbers (`engine-daily`), once, so the checks are read again | 30 minutes |
 | `daily_run`: the last Daily numbers run failed and no full pass has finished since. One failure is `fixes_itself`; two or more in a row is `fail`, `blocks` ("The daily figures haven't updated since Friday: the last two runs ran out of memory.") | Daily numbers again, unless the scheduler's cap stopped it: the same run would stop at the same cap, so it waits for the next scheduled run | 30 minutes |
 
@@ -466,7 +466,7 @@ Standard comparisons: actual vs plan shadow vs S&P 500 shadow; fund vs fund insi
 | Step | Source | Notes |
 |---|---|---|
 | Fund to series | SEC `company_tickers_mf.json` | Weekly; `sec_funds` |
-| Latest N-PORT | The fund's own filing list (EDGAR company browse by series id, `NPORT-P`, atom), so one document is fetched however many funds the trust has | If that list is empty: the trust's submissions, up to 40 documents a run, skipping documents already known to be another fund's (`nport_filings`), so each run gets further. Refreshed every 30 days |
+| Latest N-PORT | The fund's own filing list (EDGAR company browse by series id, `NPORT-P`, atom), so one document is fetched however many funds the trust has | If that list is empty: the trust's submissions, up to 40 documents a run, skipping documents already known to be another fund's (`nport_filings`), so each run gets further. Refreshed every 30 days; once a list is over 120 days old a newer one may be out, so every run asks again (at most once in 20 hours). A list over 150 days old warns only until the desk has asked since then; if nothing newer is published the check is `ok` and states the list's date |
 | Not on the fund list | A one-fund trust listed as a company (SPY, QQQ) is read from its own `NPORT-P` filings, whatever series they name | If it has none, `STAND_INS` reads a fund on the same index in its place (SPY through VOO or IVV); the job result lists `stand_ins` |
 | Not found | The run logs the miss (`api_calls`, provider `nport_miss`) and tries again next week | The health line promises a fund only until a run has looked for it; after a miss it reads ok and says the fund counts as one holding |
 | Holdings | `primary_doc.xml` | Name, CUSIP, ticker, percent of net assets, asset category, country into `fund_holdings`. Ticker from the filing, else the SEC company title match. DTDs are refused |
