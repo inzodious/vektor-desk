@@ -272,6 +272,21 @@ From the outside review at 1.0.9 ([docs/review-2026-11.md](docs/review-2026-11.m
 | C1 | Each desk reports the decisions it changed in the last 30 days | Agents, Lead | ⏳ |
 | C2 | No new strategy families until F1 to F3 land | Lead | ✅ lifted by #160 |
 
+## Faults from the December 10 box read ✅
+
+Joshua, 2026-12-10: fix everything the night's box read found, and merge. Shipped as 1.6.1 on 2026-12-11.
+
+| Item | Owner | Status |
+|---|---|---|
+| Wash-sale amounts count every buy of a day | Statistics | ✅ (#316) |
+| Compare reads only the names asked (435 MB down to about 60 MB) | Statistics | ✅ (#316) |
+| Health tells the age of the broker read; estimated lots settle to the broker's count; fund breakdown and filings repair themselves | Statistics | ✅ (#316) |
+| Late fund closes asked from the backup sources | Infra | ✅ (#317); first evening shows whether a backup carries them |
+| Memory per service; a service cap no longer triggers low-memory mode | Infra | ✅ (#317) |
+| The desk's own nightly copy until the box backup is on (`/api/box` `desk_nightly`) | Infra | ✅ (#317) |
+| Earnings load finishes in about three nights; history depth per measure | Infra, Statistics | ✅ (#314, #315) |
+| A daily broker read without opening Escape Vektor (its server pull saves the snapshot) | Escape Vektor | ✅ (fin-dashboard #158); proof is the anchor date moving at the next box read |
+
 ## Next: Advisor foundation
 
 There is no single target plan. Each strategy is measured against his risk profile and the others (2026-11-08). Brief: owners and contracts per item.
