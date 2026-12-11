@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import date, timedelta
 
 WASH_DAYS = 30
@@ -122,17 +123,26 @@ def wash_windows(activity: list[dict], realized_rows: list[dict], lots: list[dic
             key = (r["symbol"], "loss_sale", sold, r["account"])
             w = out.setdefault(key, {"symbol": r["symbol"], "kind": "loss_sale", "date": sold, "clears": _clears(sold), "account": r["account"], "amount": 0.0})
             w["amount"] = round(w["amount"] + gain, 2)
-    buys = [
-        (str(a.get("date") or "")[:10], str(a.get("symbol") or "").upper(), str(a.get("accountKey") or "account"), abs(float(a.get("amount") or 0)))
-        for a in activity
-        if a.get("kind") in BUY_KINDS and not a.get("core") and a.get("symbol")
-    ]
-    buys += [(lot["acquired"], lot["symbol"], lot["account"], float(lot.get("cost") or 0)) for lot in lots if lot.get("acquired")]
-    for day, symbol, account, amount in buys:
-        if day and since <= day <= today:
-            key = (symbol, "recent_buy", day, account)
-            if key not in out:
-                out[key] = {"symbol": symbol, "kind": "recent_buy", "date": day, "clears": _clears(day), "account": account, "amount": round(amount, 2)}
+    paid: dict[tuple, float] = defaultdict(float)
+    held: dict[tuple, float] = defaultdict(float)
+    for a in activity:
+        day = str(a.get("date") or "")[:10]
+        if a.get("kind") in BUY_KINDS and not a.get("core") and a.get("symbol") and since <= day <= today:
+            paid[(str(a["symbol"]).upper(), "recent_buy", day, str(a.get("accountKey") or "account"))] += abs(float(a.get("amount") or 0))
+    for lot in lots:
+        day = str(lot.get("acquired") or "")[:10]
+        if since <= day <= today:
+            held[(lot["symbol"], "recent_buy", day, lot["account"])] += float(lot.get("cost") or 0)
+    for key in sorted({*paid, *held}):
+        symbol, kind, day, account = key
+        out[key] = {
+            "symbol": symbol,
+            "kind": kind,
+            "date": day,
+            "clears": _clears(day),
+            "account": account,
+            "amount": round(paid.get(key) or held.get(key, 0.0), 2),
+        }
     return sorted(out.values(), key=lambda w: (w["clears"], w["symbol"], w["kind"]))
 
 

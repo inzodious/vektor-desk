@@ -102,6 +102,51 @@ def test_wash_windows_from_loss_sales_and_buys():
     assert [(w["symbol"], w["kind"], w["clears"]) for w in windows] == [("ACME", "recent_buy", "2026-11-20"), ("VOO", "loss_sale", "2026-11-25")]
 
 
+def test_every_buy_of_a_day_is_in_the_wash_window_once_whether_or_not_its_lots_are_listed():
+    def buy(day, account, symbol, usd, kind="buy"):
+        return {"date": f"{day}T14:30:00", "accountKey": account, "kind": kind, "symbol": symbol, "amount": -usd}
+
+    def lot(day, account, symbol, cost):
+        return {"account": account, "symbol": symbol, "acquired": day, "shares": 1.0, "cost": cost}
+
+    activity = [
+        buy("2026-10-20", IND, "ACME", 40.0),
+        buy("2026-10-20", IND, "acme", 960.0),
+        buy("2026-10-20", IND, "ACME", 12.5, kind="reinvest"),
+        buy("2026-10-20", HSA, "ACME", 75.0),
+        buy("2026-10-21", IND, "ACME", 30.0),
+        buy("2026-10-22", IND, "FREE", 0.0),
+        {"date": "2026-10-20", "accountKey": IND, "kind": "sell", "symbol": "ACME", "amount": 500.0},
+    ]
+    lots = [
+        lot("2026-10-20", IND, "ACME", 40.0),
+        lot("2026-10-20", IND, "ACME", 960.0),
+        lot("2026-10-20", IND, "ACME", 12.5),
+        lot("2026-10-22", IND, "FREE", 20.0),
+        lot("2026-10-23", IND, "MOVED", 300.0),
+        lot("2026-10-23", IND, "MOVED", 200.0),
+        lot("2026-09-01", IND, "MOVED", 999.0),
+        lot(None, IND, "MOVED", 999.0),
+    ]
+    rows = {(w["symbol"], w["date"], w["account"]): w["amount"] for w in wash_windows(activity, [], lots, "2026-11-04")}
+    assert rows == {
+        ("ACME", "2026-10-20", IND): 1012.5,
+        ("ACME", "2026-10-20", HSA): 75.0,
+        ("ACME", "2026-10-21", IND): 30.0,
+        ("FREE", "2026-10-22", IND): 20.0,
+        ("MOVED", "2026-10-23", IND): 500.0,
+    }
+    assert rows == {(w["symbol"], w["date"], w["account"]): w["amount"] for w in wash_windows(activity[::-1], [], lots[::-1], "2026-11-04")}
+    assert wash_windows(activity, [], [], "2026-11-04")[0] == {
+        "symbol": "ACME",
+        "kind": "recent_buy",
+        "date": "2026-10-20",
+        "clears": "2026-11-20",
+        "account": HSA,
+        "amount": 75.0,
+    }
+
+
 # ---- Preflight ----
 
 
