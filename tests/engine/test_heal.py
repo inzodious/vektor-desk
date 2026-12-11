@@ -185,7 +185,8 @@ def test_the_health_endpoint_gives_the_plain_sentence_the_kind_and_what_counts(c
     assert body["status"] == "fail" and body["kinds"][heal.BLOCKS] == 1
 
 
-def test_rows_written_before_this_build_still_read_and_the_table_gains_its_columns(cfg, app_client):
+def test_rows_written_before_this_build_still_read_and_the_table_gains_its_columns(cfg, app_client, monkeypatch):
+    monkeypatch.setattr(jobrun, "now_utc", lambda: NOW)
     desk = sqlite3.connect(cfg.desk_db)
     desk.executescript(
         "CREATE TABLE data_health (as_of TEXT NOT NULL, check_name TEXT NOT NULL, status TEXT NOT NULL, detail TEXT, "
@@ -288,6 +289,7 @@ def test_once_the_fixing_job_has_run_the_numbers_are_asked_for_and_a_clear_check
 
 
 def test_the_five_minute_catch_up_does_the_asking_and_a_dry_run_asks_for_nothing(cfg, mirror, monkeypatch):
+    monkeypatch.setattr(jobrun, "now_utc", lambda: NOW)
     seed_like_the_box(mirror)
     keyed(monkeypatch)
     run_holdings(cfg)
