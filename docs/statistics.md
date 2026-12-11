@@ -112,7 +112,7 @@ Before metrics are published for a day, the engine checks:
 | Check | Pass when |
 |---|---|
 | Value | Shares × close per account is within $1 or 0.05% of SimpleFIN's account value. A price-only gap is `warn` and names the biggest gaps; positions that don't add up are `fail` |
-| Shares | The lot export's shares per symbol equal the positions' shares exactly. Rebuilt lots name the method, and warn per symbol where they differ from holdings or the history misses opening shares. A note is kept only for an account whose lots are still rebuilt, so a lot export for that account clears it |
+| Shares | The lot export's shares per symbol equal the positions' shares exactly. Rebuilt lots name the method, and warn per symbol where they differ from holdings or the history misses opening shares. A note is kept only for an account whose lots are still rebuilt, so a lot export for that account clears it. A rebuilt lot whose buy had no share count is settled to the broker's count where a later snapshot allows (see `shares_from` under Lots, rebuilt), so it does not ask for a lot export |
 | History | Shows the Fidelity history's dates, rows and accounts, and how many Escape Vektor rows it replaced. Warns when Escape Vektor rows inside those dates have no broker match, or a broker account has no Escape Vektor account with the same last 4 digits |
 | Cash | Change in cash equals flows plus trades plus income, within $0.01 |
 | Freshness | Mirror pull under 14 hours old (`fail` otherwise), and the newest broker snapshot in it no more than 3 sessions before the book day. Escape Vektor saves a snapshot only when it is opened, so a fresh pull can still carry an old read: that is a `warn`, `needs_you`, with the one step (open Escape Vektor so it syncs) |
@@ -212,6 +212,14 @@ Symbols come from `securityDetail.symbol`, else another row with the same CUSIP,
 | Job result | `holdings` returns `backcast {from, days, accounts, left_out, unknown, unpriced}` |
 
 Limits: an account the history does not cover is not in the totals before the first snapshot, so earlier values are smaller than the whole portfolio was. Returns are for the covered accounts only.
+
+**Where a lot's shares come from** (`broker_lots.shares_from`, served on each lot).
+
+| Value | Means |
+|---|---|
+| `fill` | The activity row carried the share count |
+| `close` | The row had none (synced rows after the history ends), so shares are amount ÷ that day's close: an estimate |
+| `broker_count` | An estimate settled to the broker's own count: the newest snapshot of that account is dated after the last buy, sale or split of that holding, and its count is within a fifth of the estimated shares. The gap is spread over the estimated lots in proportion; cost is unchanged. A carried-forward day never settles anything |
 
 Tables: `broker_files`, `broker_txns`, `broker_lots`, `broker_realized` (rewritten by each core run). `desk.decisions` reads the same merged stream with `desk.engine.broker.decision_rows(conn, since)` (`conn` is `desk.db` with the mirror attached), which returns `(id, row)` pairs in the activity shape with `source` set to `broker` on broker rows.
 
@@ -1151,7 +1159,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/holdings?date=` | Holdings for a day |
 | `GET /api/engine/value?start=&end=&account=&symbol=` | Value over time, optionally one account or one position |
 | `GET /api/engine/prices?symbol=&start=&end=` | Daily closes `[{date, close}]` |
-| `GET /api/engine/lots?symbol=&account=` | Current tax lots (each with `method` and `quality`), recent lot files, and imported Fidelity history files (`history`) |
+| `GET /api/engine/lots?symbol=&account=` | Current tax lots (each with `method`, `quality` and `shares_from`: `fill`, `close`, `broker_count` or `export`), recent lot files, and imported Fidelity history files (`history`) |
 | `GET /api/compare?ids=&window=` | Aligned, rebased series plus the comparison table; 400 on bad input |
 | `GET /api/engine/lookthrough?fund=&limit=` | Look-through exposure, sectors, funds covered, one fund's holdings |
 | `GET /api/asof` | The desk's one day and time (see [One as of](#one-as-of)) |

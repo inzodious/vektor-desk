@@ -283,7 +283,7 @@ def export_lots(conn: sqlite3.Connection) -> list[dict]:
            JOIN lot_files f ON f.id = l.file_id AND f.as_of || printf('%010d', f.id) = p.pick
            ORDER BY l.account, l.symbol, l.acquired"""
     ).fetchall()
-    return [dict(r) | {"method": "export", "quality": "ok"} for r in rows]
+    return [dict(r) | {"method": "export", "quality": "ok", "shares_from": "export"} for r in rows]
 
 
 def stored_lots(conn: sqlite3.Connection) -> list[dict]:

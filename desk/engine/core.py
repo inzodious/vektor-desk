@@ -363,6 +363,7 @@ def compute(cfg: Config, mirror: sqlite3.Connection, desk: sqlite3.Connection, *
     tr = TotalReturn(series)
     if out.history.rows:
         out.book = broker.build_book(activity, out.history, Prices(series).close)
+        broker.settle(out.book, activity, _broker_counts(holdings))
     _shadow_metrics(out, days, values, flows_on, targets if own else catalog.proxied(targets)[0], tr)
     facts = profile_facts(mirror)
 
@@ -1109,6 +1110,18 @@ def _history_check(h: broker.History | None) -> Check:
     )
 
 
+def _broker_counts(holdings) -> dict[tuple[str, str], tuple[str, float]]:
+    counted: dict[tuple[str, str], tuple[str, float]] = {}
+    for day in sorted(holdings):
+        read = {h["account"] for h in holdings[day] if h["source"] == "snapshot"}
+        seen: dict[tuple[str, str], float] = defaultdict(float)
+        for h in holdings[day]:
+            if h["source"] == "snapshot" and not h["is_cash"]:
+                seen[(h["account"], h["symbol"])] += h["shares"]
+        counted = {k: v for k, v in counted.items() if k[0] not in read} | {k: (day, v) for k, v in seen.items()}
+    return counted
+
+
 def _modelled_check(out: Out, lots: list[dict], rows: list[dict]) -> Check:
     accounts = {lot["account"] for lot in lots}
     held = defaultdict(float)
@@ -1126,7 +1139,9 @@ def _modelled_check(out: Out, lots: list[dict], rows: list[dict]) -> Check:
     notes = [f"{a} {s} {text}" for (a, s), text in sorted((out.book.notes if out.book else {}).items()) if a in rebuilt]
     head = f"Lots rebuilt from the Fidelity history ({LOT_METHOD})"
     if not diffs and not notes:
-        return Check("shares", "ok", f"{head} match holdings.", "Tax lots rebuilt from your Fidelity history match what you hold.")
+        settled = sum(1 for lot in lots if lot.get("shares_from") == broker.BROKER)
+        extra = f" {settled} bought with no share count in the activity took the broker's count from a later snapshot." if settled else ""
+        return Check("shares", "ok", f"{head} match holdings.{extra}", "Tax lots rebuilt from your Fidelity history match what you hold.")
     body = "; ".join(diffs[:8] + notes[:5])
     return Check(
         "shares",

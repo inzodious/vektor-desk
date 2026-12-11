@@ -61,6 +61,8 @@ LONG_DIGITS = re.compile(r"\d{6,}")
 MATCH_DAYS = 3
 MUTUAL = re.compile(r"^[A-Z]{4}X$")
 ORDER = {"split": 0, "distribution": 1, "buy": 2, "reinvest": 2, "sell": 3, "in_lieu": 4}
+FILL, CLOSE, BROKER = "fill", "close", "broker_count"
+SETTLE_WITHIN = 0.2
 
 
 class BrokerFileError(ValueError):
@@ -547,6 +549,7 @@ class Book:
     notes: dict[tuple[str, str], str] = field(default_factory=dict)
     derived: int = 0
     skipped: int = 0
+    settled: int = 0
 
 
 def method_of(symbol: str, mutual: set[str]) -> str:
@@ -577,12 +580,14 @@ def build_book(rows: list[dict], h: History, price=None) -> Book:
             continue
         qty = _num(r.get("quantity"))
         amount = _num(r.get("amount")) or 0.0
+        counted = FILL
         if kind in ("buy", "sell", "reinvest") and not qty:
             px = price(sym, day) if price and amount else None
             if not px:
                 book.skipped += 1
                 continue
             qty = -amount / px
+            counted = CLOSE
             book.derived += 1
         if kind == "split":
             if (acct, day) not in done_splits:
@@ -593,7 +598,7 @@ def build_book(rows: list[dict], h: History, price=None) -> Book:
             _distribution(lots, acct, sym, day, qty or 0.0, book)
         elif kind in ("buy", "reinvest") and qty > 0:
             cost = -amount if amount < 0 else qty * (_num(r.get("price")) or 0.0)
-            lot = {"acquired": day, "shares": qty, "cost": cost}
+            lot = {"acquired": day, "shares": qty, "cost": cost, "shares_from": counted}
             lots[(acct, sym)].append(lot)
             buys.append({"account": acct, "symbol": sym, "date": day, "shares": qty, "lot": lot, "left": qty})
         elif kind in ("sell", "buy", "reinvest") and qty < 0:
@@ -620,9 +625,34 @@ def build_book(rows: list[dict], h: History, price=None) -> Book:
                     "term": None,
                     "method": method,
                     "quality": "modelled",
+                    "shares_from": lot.get("shares_from", FILL),
                 }
             )
     return book
+
+
+def settle(book: Book, rows: list[dict], counted: dict[tuple[str, str], tuple[str, float]]) -> int:
+    last: dict[tuple[str, str], str] = {}
+    for r in rows:
+        sym = str(r.get("symbol") or "").upper()
+        if r.get("kind") in ORDER and sym and not r.get("core"):
+            key = (str(r.get("accountKey") or ""), sym)
+            last[key] = max(last.get(key, ""), str(r.get("date") or "")[:10])
+    settled = 0
+    for key, (day, shares) in sorted(counted.items()):
+        mine = [lot for lot in book.lots if (lot["account"], lot["symbol"]) == key]
+        loose = [lot for lot in mine if lot["shares_from"] == CLOSE]
+        worked = sum(lot["shares"] for lot in loose)
+        gap = shares - sum(lot["shares"] for lot in mine)
+        if not loose or last.get(key, "") >= day or abs(gap) <= 1e-6 or abs(gap) > SETTLE_WITHIN * worked:
+            continue
+        for lot in loose:
+            lot["shares"] = round(lot["shares"] * (worked + gap) / worked, 6)
+            lot["cost_per_share"] = round(lot["cost"] / lot["shares"], 6)
+            lot["shares_from"] = BROKER
+        settled += 1
+    book.settled = settled
+    return settled
 
 
 def _realized(acct, sym, acquired, sold, shares, proceeds, cost, method) -> dict:
@@ -725,8 +755,8 @@ def _wash(book: Book, buys: list[dict]) -> None:
 def store(conn: sqlite3.Connection, book: Book, as_of: str) -> None:
     conn.execute("DELETE FROM broker_lots")
     conn.executemany(
-        "INSERT INTO broker_lots (as_of, account, symbol, acquired, shares, cost, cost_per_share, method) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [(as_of, x["account"], x["symbol"], x["acquired"], x["shares"], x["cost"], x["cost_per_share"], x["method"]) for x in book.lots],
+        "INSERT INTO broker_lots (as_of, account, symbol, acquired, shares, cost, cost_per_share, method, shares_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(as_of, x["account"], x["symbol"], x["acquired"], x["shares"], x["cost"], x["cost_per_share"], x["method"], x.get("shares_from")) for x in book.lots],
     )
     conn.execute("DELETE FROM broker_realized")
     conn.executemany(

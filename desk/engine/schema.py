@@ -140,7 +140,8 @@ CREATE TABLE IF NOT EXISTS broker_lots (
   shares REAL NOT NULL,
   cost REAL,
   cost_per_share REAL,
-  method TEXT NOT NULL
+  method TEXT NOT NULL,
+  shares_from TEXT
 );
 CREATE TABLE IF NOT EXISTS broker_realized (
   id INTEGER PRIMARY KEY,
@@ -774,6 +775,12 @@ def apply(conn: sqlite3.Connection) -> None:
     rebuild_quotes(conn)
     add_health_columns(conn)
     add_case_columns(conn)
+    add_lot_columns(conn)
+
+
+def add_lot_columns(conn: sqlite3.Connection) -> None:
+    if "shares_from" not in {r[1] for r in conn.execute("PRAGMA table_info(broker_lots)")}:
+        conn.execute("ALTER TABLE broker_lots ADD COLUMN shares_from TEXT")
 
 
 def add_case_columns(conn: sqlite3.Connection) -> None:
