@@ -98,7 +98,7 @@ def test_package_jobs_run_under_a_run_lock(fake_packages):
 
 def test_mirror_job_is_scheduled():
     jobs = package_jobs(["mirror"])
-    assert [j.command[-1] for j in jobs] == ["desk.mirror"]
+    assert [j.command[-2:] for j in jobs] == [["-m", "desk.mirror"], ["desk.backup", "--nightly"]]
 
 
 def test_desk_conn_attaches_the_mirror_read_only(cfg):

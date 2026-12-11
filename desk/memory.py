@@ -97,7 +97,7 @@ def _number(path: Path) -> int | None:
 
 def cgroup(root: Path | None = None) -> dict:
     root = root or CGROUP
-    limit, used = _number(root / "memory.max"), _number(root / "memory.current")
+    limit, used, peak = _number(root / "memory.max"), _number(root / "memory.current"), _number(root / "memory.peak")
     events: dict[str, int] = {}
     try:
         for line in (root / "memory.events").read_text().splitlines():
@@ -108,6 +108,7 @@ def cgroup(root: Path | None = None) -> dict:
     return {
         "limit_mb": limit // 2**20 if limit else None,
         "used_mb": used // 2**20 if used is not None else None,
+        "peak_mb": peak // 2**20 if peak is not None else None,
         "oom_kills": events.get("oom_kill"),
         "cap_hits": events.get("oom"),
     }
@@ -177,9 +178,13 @@ def decide(mode: str, available_mb: int | None, was_on: bool, stopped: bool = Fa
     return False, None
 
 
+def box_short(event: dict) -> bool:
+    return event.get("scope") != "cap" or event.get("kind") == "job" or event.get("name") == "cron"
+
+
 def stopped_lately(cfg: Config, now: datetime) -> bool:
     rows = killed(cfg, now, host_report(cfg, now))
-    return any(timedelta(0) <= now - jobrun.parse_stamp(e["at"]) <= KILL_HOLD for e in rows)
+    return any(box_short(e) and timedelta(0) <= now - jobrun.parse_stamp(e["at"]) <= KILL_HOLD for e in rows)
 
 
 def low_memory(cfg: Config, now: datetime | None = None, trust: bool = True, info: dict | None = None) -> dict:
@@ -198,7 +203,7 @@ def low_memory(cfg: Config, now: datetime | None = None, trust: bool = True, inf
 def refresh(cfg: Config, now: datetime | None = None, info: dict | None = None, group: dict | None = None) -> dict:
     state = low_memory(cfg, now, trust=False, info=info)
     group = group if group is not None else cgroup()
-    state["scheduler"] = {"limit_mb": group.get("limit_mb"), "used_mb": group.get("used_mb")}
+    state["scheduler"] = {"limit_mb": group.get("limit_mb"), "used_mb": group.get("used_mb"), "peak_mb": group.get("peak_mb")}
     try:
         jobrun._write(state_file(cfg), state)
     except OSError:
@@ -331,6 +336,23 @@ def note(info: dict | None, low: dict, queue: list[dict], events: list[dict]) ->
     return words
 
 
+def _mb(row: dict, key: str) -> int | None:
+    value = row.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def services(cfg: Config, host: dict | None) -> dict:
+    out: dict[str, dict | None] = dict.fromkeys(SERVICES)
+    seen = (host or {}).get("services") if (host or {}).get("fresh") else None
+    for name, row in (seen or {}).items() if isinstance(seen, dict) else []:
+        if name in out and isinstance(row, dict):
+            out[name] = {k: _mb(row, k) for k in ("used_mb", "peak_mb", "limit_mb")} | {"from": "box", "at": host.get("checked_at")}
+    own = (jobrun._read(state_file(cfg)) or {}).get("scheduler")
+    if out["cron"] is None and isinstance(own, dict):
+        out["cron"] = {k: _mb(own, k) for k in ("used_mb", "peak_mb", "limit_mb")} | {"from": "scheduler", "at": None}
+    return out
+
+
 def status(cfg: Config, now: datetime | None = None, info: dict | None = None) -> dict:
     now = now or jobrun.now_utc()
     info = info if info is not None else meminfo()
@@ -346,6 +368,7 @@ def status(cfg: Config, now: datetime | None = None, info: dict | None = None) -
         "swap_mb": (info or {}).get("swap_mb"),
         "cache_mb": (info or {}).get("cache_mb"),
         "scheduler": (jobrun._read(state_file(cfg)) or {}).get("scheduler"),
+        "services": services(cfg, host),
         "low_memory": {k: low.get(k) for k in ("on", "mode", "why", "since", "paused")} | {"low_mb": LOW_MB, "roomy_mb": ROOMY_MB},
         "waiting": queue,
         "queued_for_night": night,
@@ -469,7 +492,11 @@ NO_STORE = {"Cache-Control": "no-store"}
 @router.get("/api/memory")
 def get_memory(request: Request, history: bool = False) -> JSONResponse:
     cfg = request.app.state.cfg
-    return JSONResponse(status(cfg) | ({"history": history_block(cfg)} if history else {}), headers=NO_STORE)
+    body = status(cfg) | ({"history": history_block(cfg)} if history else {})
+    own = cgroup()
+    if own.get("limit_mb") is not None or own.get("used_mb") is not None:
+        body["services"]["api"] = {k: own.get(k) for k in ("used_mb", "peak_mb", "limit_mb")} | {"from": "api", "at": jobrun.stamp(jobrun.now_utc())}
+    return JSONResponse(body, headers=NO_STORE)
 
 
 @router.put("/api/memory/low")

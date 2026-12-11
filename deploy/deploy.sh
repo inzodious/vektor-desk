@@ -46,6 +46,7 @@ ICON_URL=${DESK_ICON_URL:-https://desk-lan.escape-vektor.com/icon-512.png}
 PORTAL_URL=${DESK_PORTAL_URL:-https://desk-lan.escape-vektor.com/}
 KEEP=${DESK_BACKUP_KEEP:-14}
 NIGHTLY_KEEP=${DESK_NIGHTLY_KEEP:-7}
+CGROUP_ROOT=${DESK_CGROUP_ROOT:-/sys/fs/cgroup}
 NIGHTLY_FROM=${DESK_NIGHTLY_FROM:-2230}
 NIGHTLY_TO=${DESK_NIGHTLY_TO:-0100}
 NIGHTLY_TRIES=${DESK_NIGHTLY_TRIES:-3}
@@ -1005,6 +1006,7 @@ memory_state() {
   { journalctl -k -o short-iso --since "-2 days" --no-pager 2>/dev/null || true; } | grep -F 'oom-kill:' | tail -n 60 |
     python3 -c '
 import json
+import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -1054,8 +1056,23 @@ for row in before if isinstance(before, list) else []:
         kept.append({k: str(row.get(k) or "") for k in ("at", "process", "scope", "service")})
 seen = {(k["at"], k["process"]) for k in kills}
 kills = sorted(kills + [k for k in kept if (k["at"], k["process"]) not in seen], key=lambda k: k["at"])[-100:]
-print(json.dumps({"checked_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "kills": kills}))
-' "$names" "$APP" "$before" || true
+def mb(path):
+    try:
+        text = open(path).read().strip()
+    except OSError:
+        return None
+    return int(text) // 2**20 if text.isdigit() else None
+
+
+services = {}
+for cid, name in names.items():
+    for base in (f"{sys.argv[4]}/system.slice/docker-{cid}.scope", f"{sys.argv[4]}/docker/{cid}"):
+        if os.path.isdir(base):
+            row = {k: mb(f"{base}/memory.{f}") for k, f in (("used_mb", "current"), ("peak_mb", "peak"), ("limit_mb", "max"))}
+            services[name.removeprefix(sys.argv[2] + "-")] = row
+            break
+print(json.dumps({"checked_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "kills": kills, "services": services}))
+' "$names" "$APP" "$before" "$CGROUP_ROOT" || true
   rm -f "$names"
 }
 

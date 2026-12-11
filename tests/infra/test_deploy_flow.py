@@ -378,6 +378,29 @@ memory_state {tmp_path}/memory.json"""
     assert again.returncode == 0 and json.loads(again.stdout)["kills"] == []
 
 
+def test_the_host_reports_each_services_memory_use_peak_and_cap(tmp_path):
+    ids = {"api": "a" * 64, "lab": "b" * 64}
+    scope = tmp_path / "cg" / "system.slice" / f"docker-{ids['api']}.scope"
+    scope.mkdir(parents=True)
+    for name, value in (("current", 120 * 2**20), ("peak", 191 * 2**20), ("max", 192 * 2**20)):
+        (scope / f"memory.{name}").write_text(f"{value}\n")
+    lab = tmp_path / "cg" / "docker" / ids["lab"]
+    lab.mkdir(parents=True)
+    (lab / "memory.current").write_text(f"{300 * 2**20}\n")
+    (lab / "memory.max").write_text("max\n")
+    script = f"""source "{DEPLOY}"
+journalctl() {{ return 1; }}
+docker() {{ printf '%s vektor-desk-api\n%s vektor-desk-lab\n%s vektor-desk-caddy\n' {ids["api"]} {ids["lab"]} {"c" * 64}; }}
+memory_state"""
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "DESK_CGROUP_ROOT": str(tmp_path / "cg")}
+    res = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout)["services"] == {
+        "api": {"used_mb": 120, "peak_mb": 191, "limit_mb": 192},
+        "lab": {"used_mb": 300, "peak_mb": None, "limit_mb": None},
+    }
+
+
 def test_the_host_report_is_empty_not_broken_without_a_journal(tmp_path):
     script = f"""source "{DEPLOY}"
 journalctl() {{ return 1; }}

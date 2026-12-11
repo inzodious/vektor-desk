@@ -77,7 +77,7 @@ def test_a_kill_is_the_services_cap_or_the_whole_box(tmp_path):
     (tmp_path / "memory.current").write_text("335544320\n")
     (tmp_path / "memory.events").write_text("low 0\nhigh 0\nmax 12\noom 1\noom_kill 1\n")
     before = memory.cgroup(tmp_path)
-    assert before == {"limit_mb": 640, "used_mb": 320, "oom_kills": 1, "cap_hits": 1}
+    assert before == {"limit_mb": 640, "used_mb": 320, "peak_mb": None, "oom_kills": 1, "cap_hits": 1}
     assert memory.kill_scope(before, before) is None
     assert memory.kill_scope(before, before | {"oom_kills": 2, "cap_hits": 2}) == "cap"
     assert memory.kill_scope(before, before | {"oom_kills": 2}) == "box"
@@ -168,7 +168,7 @@ def test_auto_turns_on_under_the_floor_and_only_off_again_with_room(cfg, monkeyp
     assert memory.decide("auto", None, True)[0] is True and memory.decide("auto", None, False) == (False, None)
     state = memory.refresh(cfg, NOW, info=TIGHT, group={"limit_mb": 640, "used_mb": 300})
     assert state["on"] is True and state["paused"] == [] and "512 MB free, under the 1,000 MB floor" in state["why"]
-    assert state["scheduler"] == {"limit_mb": 640, "used_mb": 300}
+    assert state["scheduler"] == {"limit_mb": 640, "used_mb": 300, "peak_mb": None}
     later = NOW + timedelta(minutes=30)
     kept = memory.refresh(cfg, later, info=TIGHT | {"available_mb": 1200}, group={})
     assert kept["on"] is True and kept["since"] == state["since"] and "switches itself off at 1.5 GB" in kept["why"]
@@ -183,6 +183,49 @@ def test_auto_stays_on_for_half_an_hour_after_something_was_stopped_for_memory(c
     held = memory.refresh(cfg, NOW + timedelta(minutes=29), info=roomy, group={})
     assert held["on"] is True and held["why"] == "Something was stopped for memory in the last 30 minutes."
     assert memory.refresh(cfg, NOW + timedelta(minutes=31), info=roomy, group={})["on"] is False
+
+
+def test_one_service_hitting_its_own_cap_does_not_pause_the_night(cfg, monkeypatch):
+    monkeypatch.setenv("DESK_LOW_MEMORY", "auto")
+    roomy = TIGHT | {"available_mb": 5000}
+    report = cfg.data_dir / "run" / "box" / "memory.json"
+
+    def kills(*rows):
+        stamp = jobrun.stamp(NOW - timedelta(minutes=5))
+        jobrun._write(report, {"checked_at": jobrun.stamp(NOW), "kills": [{"at": stamp, "process": p, "scope": sc, "service": sv} for p, sc, sv in rows]})
+
+    kills(("python", "cap", "api"), ("python", "cap", "api"), ("python", "cap", "lab"))
+    assert memory.refresh(cfg, NOW, info=roomy, group={})["on"] is False
+    kills(("node", "cap", "cron"))
+    assert memory.refresh(cfg, NOW, info=roomy, group={})["on"] is True
+    kills(("smbd", "box", ""))
+    assert memory.refresh(cfg, NOW, info=roomy, group={})["on"] is True
+
+
+def test_memory_shows_use_peak_and_cap_for_every_service(app_client, cfg, monkeypatch, tmp_path):
+    client = app_client(packages=[])
+    jobrun._write(memory.state_file(cfg), {"scheduler": {"limit_mb": 544, "used_mb": 40, "peak_mb": 300}})
+    body = client.get("/api/memory").json()
+    assert set(body["services"]) == set(memory.SERVICES) and body["services"]["cron"] == {
+        "used_mb": 40,
+        "peak_mb": 300,
+        "limit_mb": 544,
+        "from": "scheduler",
+        "at": None,
+    }
+    jobrun._write(
+        cfg.data_dir / "run" / "box" / "memory.json",
+        {"checked_at": jobrun.stamp(jobrun.now_utc()), "kills": [], "services": {"lab": {"used_mb": 299, "peak_mb": 480, "limit_mb": 512}, "zzz": {}}},
+    )
+    own = tmp_path / "own"
+    own.mkdir()
+    for name, value in (("current", 150 * 2**20), ("peak", 192 * 2**20), ("max", 192 * 2**20)):
+        (own / f"memory.{name}").write_text(str(value))
+    monkeypatch.setattr(memory, "CGROUP", own)
+    body = client.get("/api/memory").json()
+    assert body["services"]["lab"] | {"at": None} == {"used_mb": 299, "peak_mb": 480, "limit_mb": 512, "from": "box", "at": None}
+    assert body["services"]["api"] | {"at": None} == {"used_mb": 150, "peak_mb": 192, "limit_mb": 192, "from": "api", "at": None}
+    assert "zzz" not in body["services"] and body["services"]["caddy"] is None
 
 
 def test_a_fresh_scheduler_verdict_is_trusted_and_a_stale_one_is_not(cfg, monkeypatch):
