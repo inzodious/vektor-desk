@@ -35,7 +35,7 @@ from desk.engine.flows import classify, income
 from desk.engine.flows import store as store_flows
 from desk.engine.holdings import BACKCAST, Prices, matching_close, price_series
 from desk.engine.lots import current_lots, realized_rows
-from desk.engine.market import BENCHMARKS, last_trading_day
+from desk.engine.market import BENCHMARKS, last_trading_day, trading_day
 from desk.engine.research import macro, research_symbols, signals
 from desk.engine.returns import WINDOWS, annualize, base_index, daily_returns, drawdowns, period_mwr, twr_index, volatility, window_start
 from desk.engine.shadows import TotalReturn, deposit_split, shadow
@@ -60,6 +60,7 @@ MARKET_KEYS = (
 FUND_WORDS = {"ETF", "ETFS", "FUND", "FUNDS", "ISHARES", "SPDR", "PROSHARES", "INDEX"}
 PROFILE_ERRORS = (sqlite3.Error, TypeError, KeyError, ValueError, OSError, AttributeError)
 KEPT_ON_FAIL = ("stale", "insufficient_history")
+SNAPSHOT_SESSIONS = 3
 NO_MARGIN_RATE = (
     "There is a margin debit but the margin rate could not be read from your profile, so its interest cost is unknown. "
     "Fix: open Settings and check the profile loads."
@@ -1190,6 +1191,14 @@ def _market_keys() -> Check:
     )
 
 
+def _sessions_after(day: str, until: str) -> int:
+    d, stop, n = date.fromisoformat(day[:10]), date.fromisoformat(until[:10]), 0
+    while d < stop:
+        d += timedelta(days=1)
+        n += trading_day(d)
+    return n
+
+
 def _health(out: Out, cfg: Config, mirror, desk, holdings, now: datetime):
     if any(r[0] == "tables" for r in mirror.execute("SELECT name FROM sqlite_master WHERE type='table'")):
         row = mirror.execute("SELECT mirrored_at FROM tables WHERE tbl='snapshots'").fetchone()
@@ -1199,9 +1208,24 @@ def _health(out: Out, cfg: Config, mirror, desk, holdings, now: datetime):
             fix = "" if status == "ok" else f" Fix: in {JOBS_AT}, run Accounts and read its result there."
             ago = "under an hour ago" if age < 1 else f"{age:.0f} hour{'' if round(age) == 1 else 's'} ago"
             say = f"Your accounts were read {ago}."
+            saved = max((d for d in holdings if any(h["source"] == "snapshot" for h in holdings[d])), default=None)
+            behind = _sessions_after(saved, out.as_of) if saved else 0
             if status != "ok":
                 say = f"Your accounts were last read {ago}, so these numbers are old. The desk is reading them again now."
-            out.h("freshness", status, f"Mirror pulled {age:.1f} hours ago (limit {cfg.stale_hours:g}).{fix}", say, heal.BLOCKS, heal.ACCOUNTS)
+                out.h("freshness", status, f"Mirror pulled {age:.1f} hours ago (limit {cfg.stale_hours:g}).{fix}", say, heal.BLOCKS, heal.ACCOUNTS)
+            elif behind > SNAPSHOT_SESSIONS:
+                out.h(
+                    "freshness",
+                    "warn",
+                    f"Mirror pulled {age:.1f} hours ago, but the newest broker snapshot in it is {saved}, {behind} sessions before {out.as_of}. "
+                    "Escape Vektor saves one only when it is opened; holdings since are carried forward from activity and closes. "
+                    "Fix: open Escape Vektor so it syncs, then the next Accounts read picks it up.",
+                    f"Escape Vektor last saved your accounts on {heal.plain_day(saved, out.as_of)}, and the desk has carried them forward since. "
+                    "Open Escape Vektor so it syncs.",
+                    heal.NEEDS,
+                )
+            else:
+                out.h("freshness", status, f"Mirror pulled {age:.1f} hours ago (limit {cfg.stale_hours:g}); newest broker snapshot {saved or 'none'}.", say)
         else:
             out.h(
                 "freshness",
