@@ -209,6 +209,38 @@ def test_filings_fetch_universe_names_with_items_and_excerpts(cfg, keys):
     conn.close()
 
 
+def test_one_excerpt_that_will_not_load_is_noted_and_tried_again_without_failing_the_job(cfg, keys):
+    class Flaky(FakeWeb):
+        down: dict[str, object] = {}
+
+        def get(self, url, params=None, headers=None, timeout=None):
+            hit = next((v for k, v in self.down.items() if k in url and "/Archives/edgar/data/" in url), None)
+            if isinstance(hit, Exception):
+                raise hit
+            return Res(hit, text="") if hit else super().get(url, params=params, headers=headers, timeout=timeout)
+
+    conn = desk(cfg)
+    universe.run(conn, FakeWeb(), now=NOW, sleep=no_sleep)
+    web = Flaky(index={"20261105": INDEX}, docs=DOCS)
+    web.down = {"0000001001-26-000011": 503, "0000001002-26-000030": ConnectionError("reset")}
+    first = filings.run(conn, web, now=NOW, sleep=no_sleep)
+    assert first["ok"] and first["errors"] == [] and first["excerpts"] == 1 and first["filings"] == 3
+    assert first["excerpts_to_retry"] == ["0000001002-26-000030: ConnectionError", "0000001001-26-000011: SEC 503"]
+    tries = dict(conn.execute("SELECT accession, excerpt_tries FROM filings_feed WHERE excerpt IS NULL").fetchall())
+    assert tries == {"0000001001-26-000011": 1, "0000001002-26-000030": 1}
+    web.down = {"0000001002-26-000030": 503}
+    second = filings.run(conn, web, now=NOW, sleep=no_sleep)
+    assert second["ok"] and second["excerpts"] == 1 and second["excerpts_to_retry"] == ["0000001002-26-000030: SEC 503"]
+    web.down = {"0000001002-26-000030": 429}
+    limited = filings.run(conn, web, now=NOW, sleep=no_sleep)
+    assert not limited["ok"] and limited["errors"] == ["0000001002-26-000030: SEC rate limit"] and limited["excerpts_to_retry"] == []
+    web.down = {"0000001002-26-000030": 503}
+    assert filings.run(conn, web, now=NOW, sleep=no_sleep)["excerpts_to_retry"] == ["0000001002-26-000030: SEC 503"]
+    given_up = filings.run(conn, web, now=NOW, sleep=no_sleep)
+    assert given_up == {"ok": True, "days": [], "filings": 0, "excerpts": 0, "excerpts_to_retry": [], "errors": []}
+    conn.close()
+
+
 def test_done_days_are_not_fetched_again(cfg, keys):
     conn, _, _ = fetched(cfg)
     web = FakeWeb(index={"20261105": INDEX}, docs=DOCS)
