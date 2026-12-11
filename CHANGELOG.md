@@ -4,6 +4,29 @@ Notable changes to Vektor Desk. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 1.6.1 - 2026-12-11
+
+### Added
+
+- Until the box's own nightly backup is switched on, the desk keeps a checked nightly copy of its data by itself, newest 3 kept ([#317])
+- Memory use, peak and cap can be read for every service, not only the scheduler ([#317])
+- The earnings history read shows how far back each measure reaches while the load is still running ([#315])
+
+### Changed
+
+- A held fund's newest close comes from the backup price sources when the main one is late, so a day does not sit on yesterday's fund prices all evening ([#317])
+- Health says when Escape Vektor has not saved your accounts for more than three trading days, with the one step that fixes it, and no longer reports the last copy time as a fresh account read ([#316])
+- A buy synced without a share count takes the broker's own count from the next account read, so the desk no longer asks for a lot export to settle it ([#316])
+- One service reaching its own memory cap no longer slows the whole night ([#317])
+
+### Fixed
+
+- The wash-sale list shows the full amount bought on a day when a symbol was bought more than once; before, only the first buy counted ([#316])
+- Comparing holdings no longer runs the app out of memory: it reads only the names asked ([#316])
+- One filing excerpt that will not load no longer fails the nightly filings job; it is tried again the next night ([#316])
+- The fund breakdown line no longer promises a refresh that cannot come: an old list is asked for again, and if nothing newer is published the line gives its date ([#316])
+- Earnings history waits out Alpha Vantage's burst answers, retries errored names the next night, and the price backups stop re-asking names nobody can price ([#314])
+
 ## 1.6.0 - 2026-11-23
 
 ### Added
@@ -721,3 +744,8 @@ Planning: concept, architecture, statistics, agents and design plans, roadmap an
 [#310]: https://github.com/inzodious/vektor-desk/pull/310
 [#311]: https://github.com/inzodious/vektor-desk/pull/311
 [#312]: https://github.com/inzodious/vektor-desk/pull/312
+[#313]: https://github.com/inzodious/vektor-desk/pull/313
+[#314]: https://github.com/inzodious/vektor-desk/pull/314
+[#315]: https://github.com/inzodious/vektor-desk/pull/315
+[#316]: https://github.com/inzodious/vektor-desk/pull/316
+[#317]: https://github.com/inzodious/vektor-desk/pull/317
