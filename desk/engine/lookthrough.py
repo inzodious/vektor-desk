@@ -22,6 +22,9 @@ SERIES_COUNT = 10
 STAND_INS = {"SPY": ("VOO", "IVV"), "QQQ": ("QQQM",)}
 MISS = "nport_miss"
 NPORT_REFRESH_DAYS = 30
+NPORT_DUE_DAYS = 120
+NPORT_STALE_DAYS = 150
+NPORT_RETRY_HOURS = 20
 PROFILE_DAYS = 90
 FINNHUB_GAP = 1.05
 TOP_UNDERLYING = 25
@@ -244,8 +247,10 @@ def run_nport(conn: sqlite3.Connection, http, funds: list[str], *, now: datetime
     ciks = {r["symbol"]: r["cik"] for r in conn.execute("SELECT symbol, cik FROM sec_tickers")}
     titles = title_map(conn)
     done, missing, errors, stand_ins = [], [], [], {}
+    dated = {r[0]: r[1] for r in conn.execute("SELECT fund, max(as_of) FROM fund_holdings GROUP BY fund")}
     for fund in funds:
-        if _fresh(conn, "nport", fund, now, hours=24 * NPORT_REFRESH_DAYS):
+        due = fund in dated and (now.date() - date.fromisoformat(dated[fund][:10])).days > NPORT_DUE_DAYS
+        if _fresh(conn, "nport", fund, now, hours=NPORT_RETRY_HOURS if due else 24 * NPORT_REFRESH_DAYS):
             continue
         try:
             found, via = _find(conn, http, agent, fund, series, ciks, now, sleep), None
@@ -450,7 +455,8 @@ def metrics(out, desk: sqlite3.Connection, kinds: dict[str, str], profiles: dict
     view = exposures(desk, kinds, profiles)
     if not view["rows"] and not view["sectors"]:
         return
-    stale = [f for f, v in view["funds"].items() if v["as_of"] and (date.fromisoformat(out.as_of) - date.fromisoformat(v["as_of"])).days > 150]
+    today = date.fromisoformat(out.as_of)
+    stale = [f for f, v in view["funds"].items() if v["as_of"] and (today - date.fromisoformat(v["as_of"])).days > NPORT_STALE_DAYS]
     q = "ok" if not stale else "stale"
     out.m("risk.lookthrough", sum(e["weight"] for e in view["rows"][:10]), "pct", window="top10", quality=q)
     out.m("risk.lookthrough_coverage", view["coverage"], "pct", quality=q)
@@ -492,14 +498,34 @@ def metrics(out, desk: sqlite3.Connection, kinds: dict[str, str], profiles: dict
             ),
         )
     elif stale:
-        out.h(
-            "lookthrough",
-            "warn",
-            f"N-PORT holdings for {', '.join(stale)} are over 150 days old. Fix: in {JOBS_AT}, run Fund breakdowns.",
-            f"What {heal.listed(stale)} {'holds' if len(stale) == 1 else 'hold'} inside is more than five months old. The desk is refreshing it.",
-            heal.FIXES,
-            heal.LOOKTHROUGH,
-        )
+        asked = {
+            f
+            for f in stale
+            if desk.execute(
+                "SELECT 1 FROM api_calls WHERE provider='nport' AND symbol=? AND ok=1 AND at >= ? LIMIT 1",
+                (f, (date.fromisoformat(view["funds"][f]["as_of"]) + timedelta(days=NPORT_STALE_DAYS)).isoformat()),
+            ).fetchone()
+        }
+        due = [f for f in stale if f not in asked]
+        if due:
+            out.h(
+                "lookthrough",
+                "warn",
+                f"N-PORT holdings for {', '.join(due)} are over {NPORT_STALE_DAYS} days old. Fix: in {JOBS_AT}, run Fund breakdowns.",
+                f"What {heal.listed(due)} {'holds' if len(due) == 1 else 'hold'} inside is more than five months old. The desk is refreshing it.",
+                heal.FIXES,
+                heal.LOOKTHROUGH,
+            )
+        else:
+            age = f"from {heal.plain_day(view['funds'][stale[0]]['as_of'], out.as_of)}" if len(stale) == 1 else "more than five months old"
+            out.h(
+                "lookthrough",
+                "ok",
+                f"Look-through covers {view['coverage']:.0f}% of invested value. Newest N-PORT for {', '.join(stale)} is over {NPORT_STALE_DAYS} days old.",
+                f"The desk can see inside funds making up {view['coverage']:.0f}% of what you have invested. "
+                f"The newest published list of what {heal.listed(stale)} {'holds' if len(stale) == 1 else 'hold'} inside is {age}. "
+                "The desk looks for a newer one every week.",
+            )
     else:
         out.h(
             "lookthrough",

@@ -225,31 +225,35 @@ def run(conn: sqlite3.Connection, http, *, now: datetime | None = None, sleep=ti
             rows,
         )
         conn.executemany("INSERT OR REPLACE INTO filing_days (day, ok, fetched_at) VALUES (?, 1, ?)", [(d, stamp) for d in days_done])
-    pulled = _excerpts(conn, http, agent, excerpts, sleep, errors)
-    return {"ok": not errors, "days": days_done, "filings": len(rows), "excerpts": pulled, "errors": errors}
+    pulled, again = _excerpts(conn, http, agent, excerpts, sleep, errors)
+    return {"ok": not errors, "days": days_done, "filings": len(rows), "excerpts": pulled, "excerpts_to_retry": again, "errors": errors}
 
 
-def _excerpts(conn: sqlite3.Connection, http, agent: str, cap: int, sleep, errors: list[str]) -> int:
+def _excerpts(conn: sqlite3.Connection, http, agent: str, cap: int, sleep, errors: list[str]) -> tuple[int, list[str]]:
     todo = conn.execute(
         "SELECT accession, url FROM filings_feed WHERE excerpt IS NULL AND url IS NOT NULL AND excerpt_tries < 3 "
         "AND accession NOT IN (SELECT accession FROM filing_signals) ORDER BY materiality DESC, filed_at DESC LIMIT ?",
         (cap,),
     ).fetchall()
-    pulled = 0
+    pulled, again = 0, []
     for r in todo:
         try:
             raw = _text(http, r["url"], agent)
             sleep(SEC_GAP)
         except ProviderError as e:
-            errors.append(f"{r['accession']}: {e}")
             if "rate limit" in str(e):
+                errors.append(f"{r['accession']}: {e}")
                 break
+            again.append(f"{r['accession']}: {e}")
+            raw = None
+        except OSError as e:
+            again.append(f"{r['accession']}: {e.__class__.__name__}")
             raw = None
         text = to_text(raw)[:EXCERPT_CHARS] if raw else None
         with conn:
             conn.execute("UPDATE filings_feed SET excerpt=?, excerpt_tries=excerpt_tries+1 WHERE accession=?", (text or None, r["accession"]))
         pulled += int(bool(text))
-    return pulled
+    return pulled, again
 
 
 # ---- The scorer's seam ----

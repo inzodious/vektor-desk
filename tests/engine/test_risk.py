@@ -5,7 +5,7 @@ import pytest
 from desk.db import connect
 from desk.engine import core, lookthrough, risk, schema
 from desk.engine.__main__ import run_holdings, run_lookthrough
-from desk.engine.compare import CompareError, compare
+from desk.engine.compare import CompareError, compare, price_book
 from desk.engine.source import open_mirror
 from tests.engine.test_preflight import IND, seed
 
@@ -377,6 +377,38 @@ def test_the_health_line_stops_promising_a_fund_the_desk_looked_for_and_did_not_
     assert after["say"].endswith("It found no public holdings list for FXAIX, so it counts as one holding.")
 
 
+def test_a_list_old_enough_for_a_newer_one_to_be_out_is_asked_for_again_at_most_once_a_day(funds_desk):
+    http = Trust()
+    assert nport(funds_desk, http, ["CLEAN"], now=datetime(2027, 1, 20, tzinfo=UTC))["funds"] == ["CLEAN"]
+    assert nport(funds_desk, http, ["CLEAN"], now=datetime(2027, 1, 27, tzinfo=UTC))["funds"] == [] and len(http.xml()) == 1
+    assert nport(funds_desk, http, ["CLEAN"], now=datetime(2027, 2, 3, tzinfo=UTC))["funds"] == ["CLEAN"] and len(http.xml()) == 2
+    assert nport(funds_desk, http, ["CLEAN"], now=datetime(2027, 2, 3, 6, tzinfo=UTC))["funds"] == [] and len(http.xml()) == 2
+
+
+def test_the_health_line_stops_promising_a_refresh_once_the_desk_has_asked_and_nothing_newer_is_out(cfg, mirror, keys):
+    seed(mirror)
+    run_holdings(cfg)
+    desk = connect(cfg.desk_db)
+    with desk:
+        desk.execute("INSERT INTO fund_holdings VALUES ('FXAIX', '2026-05-29', 'ACME', 'Acme Corp', '000000001', 6.0, 'EC', 'US', 'a-1')")
+        desk.execute("INSERT INTO api_calls (provider, at, symbol, ok) VALUES ('nport', '2026-10-20T02:10:00+00:00', 'FXAIX', 1)")
+
+    def line():
+        run_core(cfg)
+        row = desk.execute("SELECT * FROM data_health WHERE check_name='lookthrough' ORDER BY as_of DESC LIMIT 1").fetchone()
+        return dict(row)
+
+    before = line()
+    assert before["status"] == "warn" and before["kind"] == "fixes_itself" and before["job"] == "engine-lookthrough"
+    assert before["say"] == "What FXAIX holds inside is more than five months old. The desk is refreshing it."
+    with desk:
+        desk.execute("INSERT INTO api_calls (provider, at, symbol, ok) VALUES ('nport', '2026-11-03T02:10:00+00:00', 'FXAIX', 1)")
+    after = line()
+    desk.close()
+    assert after["status"] == "ok" and after["kind"] is None and after["job"] is None
+    assert after["say"].endswith("The newest published list of what FXAIX holds inside is from May 29. The desk looks for a newer one every week.")
+
+
 # ---- Compare ----
 
 
@@ -403,6 +435,27 @@ def test_compare_aligns_rebases_and_clips(demo_cfg, app_client):
     client = app_client(packages=["engine"])
     assert client.get("/api/compare", params={"ids": "FXAIX,FTEC", "window": "6M"}).status_code == 200
     assert client.get("/api/compare", params={"ids": "FXAIX", "window": "1Y"}).status_code == 400
+
+
+def test_compare_reads_prices_only_for_the_names_asked_and_the_sp500_stand_ins(tmp_path):
+    desk = connect(tmp_path / "desk.db")
+    schema.apply(desk)
+    days = [(date(2026, 1, 5) + timedelta(days=i)).isoformat() for i in range(300)]
+    with desk:
+        for n, sym in enumerate(("AAA", "BBB", "SPY", "OTHER")):
+            rows = [(sym, d, 100.0 + n + i * (n + 1) * 0.01, 100.0 + n + i * (n + 1) * 0.01) for i, d in enumerate(days)]
+            desk.executemany("INSERT INTO price_bars (symbol, date, close, adj_close) VALUES (?, ?, ?, ?)", rows)
+        desk.execute("INSERT INTO prices_daily VALUES ('AAA', ?, 500.0, 500.0, 'mirror')", (days[-1],))
+    book = price_book(desk, ["AAA", "NOPE", "AAA"])
+    assert set(book.series) == {"AAA"} and book.price("AAA", days[-1]) == 500.0 and price_book(desk, []).series == {}
+    asked: list[str] = []
+    desk.set_trace_callback(asked.append)
+    body = compare(desk, ["aaa", "BBB"], "6M")
+    desk.set_trace_callback(None)
+    desk.close()
+    reads = [q for q in asked if "FROM price" in q]
+    assert len(reads) == 2 and all("WHERE symbol IN ('AAA', 'BBB', 'FXAIX', 'IVV', 'SPY', 'VOO')" in q for q in reads)
+    assert body["market"] == "SPY" and body["ids"] == ["AAA", "BBB"] and body["table"][1]["corr_sp500"] is not None
 
 
 def test_after_tax_charges_dividends_in_a_taxable_account(cfg, mirror):

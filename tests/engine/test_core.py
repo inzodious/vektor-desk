@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from desk.db import connect
-from desk.engine import core
+from desk.engine import core, heal
 from desk.engine.__main__ import run_core, run_daily, run_holdings
 from desk.engine.flows import classify
 from desk.engine.returns import annualize, base_index, drawdowns, period_mwr, twr_index, volatility, xirr
@@ -190,6 +190,21 @@ def test_an_unreadable_margin_rate_is_explained_without_a_setting_name(cfg, mirr
     desk.close()
     assert result["checks"]["margin_rate"] == "warn" and "DESK_" not in detail and "Settings" in detail
     assert m[("margin.cost_month", "portfolio", "all", "now")]["value"] is None
+
+
+def test_freshness_judges_the_newest_snapshot_not_the_time_of_the_pull(cfg, mirror):
+    seed(mirror)
+    days = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10"]
+    for sym, price in (("FXAIX", 200.0), ("ACME", 20.0)):
+        mirror.put("priceCloses", f"{sym}_2026", closes_doc(sym, 2026, [[d, price, price] for d in days]))
+    mirror.pull("2026-11-10T21:30:00+00:00")
+    result, m = computed(cfg, now=datetime(2026, 11, 10, 22, 0, tzinfo=UTC))
+    desk = connect(cfg.desk_db, readonly=True)
+    row = dict(desk.execute("SELECT * FROM data_health WHERE check_name='freshness' AND as_of=?", (result["as_of"],)).fetchone())
+    desk.close()
+    assert result["as_of"] == "2026-11-10" and (row["status"], row["kind"], row["job"]) == ("warn", heal.NEEDS, None)
+    assert row["say"] == "Escape Vektor last saved your accounts on Nov 2, and the desk has carried them forward since. Open Escape Vektor so it syncs."
+    assert "2026-11-02, 6 sessions before 2026-11-10" in row["detail"] and m[("value.market", "portfolio", "all", "now")]["quality"] != "stale"
 
 
 def test_a_failed_check_marks_metrics_stale(cfg, mirror):

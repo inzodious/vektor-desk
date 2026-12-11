@@ -112,10 +112,10 @@ Before metrics are published for a day, the engine checks:
 | Check | Pass when |
 |---|---|
 | Value | Shares × close per account is within $1 or 0.05% of SimpleFIN's account value. A price-only gap is `warn` and names the biggest gaps; positions that don't add up are `fail` |
-| Shares | The lot export's shares per symbol equal the positions' shares exactly. Rebuilt lots name the method, and warn per symbol where they differ from holdings or the history misses opening shares. A note is kept only for an account whose lots are still rebuilt, so a lot export for that account clears it |
+| Shares | The lot export's shares per symbol equal the positions' shares exactly. Rebuilt lots name the method, and warn per symbol where they differ from holdings or the history misses opening shares. A note is kept only for an account whose lots are still rebuilt, so a lot export for that account clears it. A rebuilt lot whose buy had no share count is settled to the broker's count where a later snapshot allows (see `shares_from` under Lots, rebuilt), so it does not ask for a lot export |
 | History | Shows the Fidelity history's dates, rows and accounts, and how many Escape Vektor rows it replaced. Warns when Escape Vektor rows inside those dates have no broker match, or a broker account has no Escape Vektor account with the same last 4 digits |
 | Cash | Change in cash equals flows plus trades plus income, within $0.01 |
-| Freshness | Mirror pull under 14 hours old |
+| Freshness | Mirror pull under 14 hours old (`fail` otherwise), and the newest broker snapshot in it no more than 3 sessions before the book day. Escape Vektor saves a snapshot only when it is opened, so a fresh pull can still carry an old read: that is a `warn`, `needs_you`, with the one step (open Escape Vektor so it syncs) |
 | Closes | Every held symbol has a close for the last trading day, or is a code nothing prices. A name one session behind warns with when the desk asks again (`backfill.ASK_WORDS`) and nothing to do; more than one session behind points to Backfill in Settings, Box. A held name whose last ask failed or found no prices says so, with when it is asked again |
 | Flows | Lists any snapshot-day change that prices and recorded activity don't explain. The engine counts it as money in or out, not return (unlogged deposits, payroll contributions, a margin buy without a debit row). Always `ok`; it's there to explain the number. For an account the Fidelity history covers on that day it says a history lists a day's deposits and dividends a day or two later; it never asks for an upload, because none would clear it that day, and the long form lists accounts with no Fidelity history apart |
 | Market keys | Tiingo, Finnhub, FRED, the SEC contact and the Alpaca paper keys are all set; any missing one warns in plain words ("the Tiingo key") and its fix points to Settings, Data, Keys. No health line names a setting variable, a shell command or a file path: fixes point to Settings (Keys and Inbox under Data, job buttons under Box). The words live in `desk.engine.KEY_WORDS` and `key_fix` |
@@ -145,7 +145,7 @@ Every non-ok detail ends with `Fix:` and the one step that clears it. That detai
 | Freshness, no holdings, positions that do not add up | Accounts (`mirror`) | 1 hour |
 | A price never fetched, or more than a day behind | Price backfill (`engine-backfill`) | 1 hour |
 | Symbol kinds, company facts | Research (`engine-research`) | 12 hours |
-| Fund breakdowns missing or over 150 days old | Look-through (`engine-lookthrough`) | 24 hours |
+| Fund breakdowns missing, or over 150 days old and not asked for since | Look-through (`engine-lookthrough`) | 24 hours |
 | Checks written by an older build; or Accounts, Research or Look-through finished after being asked | Daily numbers (`engine-daily`), once, so the checks are read again | 30 minutes |
 | `daily_run`: the last Daily numbers run failed and no full pass has finished since. One failure is `fixes_itself`; two or more in a row is `fail`, `blocks` ("The daily figures haven't updated since Friday: the last two runs ran out of memory.") | Daily numbers again, unless the scheduler's cap stopped it: the same run would stop at the same cap, so it waits for the next scheduled run | 30 minutes |
 
@@ -212,6 +212,14 @@ Symbols come from `securityDetail.symbol`, else another row with the same CUSIP,
 | Job result | `holdings` returns `backcast {from, days, accounts, left_out, unknown, unpriced}` |
 
 Limits: an account the history does not cover is not in the totals before the first snapshot, so earlier values are smaller than the whole portfolio was. Returns are for the covered accounts only.
+
+**Where a lot's shares come from** (`broker_lots.shares_from`, served on each lot).
+
+| Value | Means |
+|---|---|
+| `fill` | The activity row carried the share count |
+| `close` | The row had none (synced rows after the history ends), so shares are amount ÷ that day's close: an estimate |
+| `broker_count` | An estimate settled to the broker's own count: the newest snapshot of that account is dated after the last buy, sale or split of that holding, and its count is within a fifth of the estimated shares. The gap is spread over the estimated lots in proportion; cost is unchanged. A carried-forward day never settles anything |
 
 Tables: `broker_files`, `broker_txns`, `broker_lots`, `broker_realized` (rewritten by each core run). `desk.decisions` reads the same merged stream with `desk.engine.broker.decision_rows(conn, since)` (`conn` is `desk.db` with the mirror attached), which returns `(id, row)` pairs in the activity shape with `source` set to `broker` on broker rows.
 
@@ -322,7 +330,7 @@ Portfolio rows use your actual daily returns once there are enough of them. Befo
 |---|---|---|
 | `tax.lots` | Lots with unrealized gain or loss | Short or long term, days to long term. Totals ship as `tax.unrealized_st` and `tax.unrealized_lt` |
 | `tax.harvestable` | Harvestable loss | Total and per holding: losses at or over `tax.harvest_threshold_usd` (default $250) with no buy in the last 30 days |
-| `tax.wash_window` | Wash-sale calendar | Days until each symbol's window clears (scope `holding`). Windows open on every loss sale and every buy (activity, reinvests and lots acquired in the last 30 days), across all accounts unless `tax.wash_sale_accounts` narrows them. S&P 500 and total-market trackers that could be substantially identical are flagged for review rather than decided. Served by `GET /api/engine/wash` |
+| `tax.wash_window` | Wash-sale calendar | Days until each symbol's window clears (scope `holding`). Windows open on every loss sale and every buy (activity, reinvests and lots acquired in the last 30 days), across all accounts unless `tax.wash_sale_accounts` narrows them. A window's `amount` adds up every buy of that symbol on that day in that account, counted once: the activity's amounts when it has any, else the cost of the lots acquired that day. S&P 500 and total-market trackers that could be substantially identical are flagged for review rather than decided. Served by `GET /api/engine/wash` |
 | `tax.realized_st`, `tax.realized_lt`, `tax.wash_disallowed` | Realized short- and long-term gains this year, and disallowed wash losses | From the realized gain/loss export, else the lots rebuilt from the Fidelity history (`modelled`), window `YTD` |
 | `tax.offset` | Ordinary-income offset used and carryforward | The $3,000 annual limit |
 | `tax.harvest_value` | Tax value of a harvest | Loss × `tax.marginal_rate` |
@@ -466,7 +474,7 @@ Standard comparisons: actual vs plan shadow vs S&P 500 shadow; fund vs fund insi
 | Step | Source | Notes |
 |---|---|---|
 | Fund to series | SEC `company_tickers_mf.json` | Weekly; `sec_funds` |
-| Latest N-PORT | The fund's own filing list (EDGAR company browse by series id, `NPORT-P`, atom), so one document is fetched however many funds the trust has | If that list is empty: the trust's submissions, up to 40 documents a run, skipping documents already known to be another fund's (`nport_filings`), so each run gets further. Refreshed every 30 days |
+| Latest N-PORT | The fund's own filing list (EDGAR company browse by series id, `NPORT-P`, atom), so one document is fetched however many funds the trust has | If that list is empty: the trust's submissions, up to 40 documents a run, skipping documents already known to be another fund's (`nport_filings`), so each run gets further. Refreshed every 30 days; once a list is over 120 days old a newer one may be out, so every run asks again (at most once in 20 hours). A list over 150 days old warns only until the desk has asked since then; if nothing newer is published the check is `ok` and states the list's date |
 | Not on the fund list | A one-fund trust listed as a company (SPY, QQQ) is read from its own `NPORT-P` filings, whatever series they name | If it has none, `STAND_INS` reads a fund on the same index in its place (SPY through VOO or IVV); the job result lists `stand_ins` |
 | Not found | The run logs the miss (`api_calls`, provider `nport_miss`) and tries again next week | The health line promises a fund only until a run has looked for it; after a miss it reads ok and says the fund counts as one holding |
 | Holdings | `primary_doc.xml` | Name, CUSIP, ticker, percent of net assets, asset category, country into `fund_holdings`. Ticker from the filing, else the SEC company title match. DTDs are refused |
@@ -567,7 +575,7 @@ Forward-only test of one edge: Claude reads filings of small caps nobody covers.
 |---|---|---|
 | Universe | `desk.engine.universe`, table `universe_daily(date, symbol, cik, name, exchange, close, shares, shares_end, market_cap, dollar_volume)` | Alpaca asset on NYSE, Nasdaq or NYSE American, tradable, a plain 1 to 5 letter ticker, with a SEC CIK; not in SEC's fund list; name without ETF, fund, ADR, depositary, warrant, unit, right, preferred, notes or SPAC wording. Market cap = SEC `dei:EntityCommonStockSharesOutstanding` (latest of the last 3 quarterly frames, under 400 days old) × that day's raw close, $50M to $2B. 20-session median close × volume at least $500K, with at least 15 sessions and a bar on the day. Each night writes its own date; past dates are never rewritten |
 | Bars | `desk.engine.alpaca`, table `alpaca_bars(symbol, date, open, high, low, close, adj_close, volume, vwap)` | 45 days for a new symbol, then a 7-day overlap. `close` is raw, `adj_close` is split and dividend adjusted |
-| Filings | `desk.engine.filings`, table `filings_feed` | EDGAR's daily `master.idx` for each weekday since the last good day (at most 10 back), filtered to universe CIKs and to 8-K, 10-Q, 10-K (and amendments), S-1, S-3, 424B*, Form 4. Each company's submissions JSON adds the acceptance time (`filed_at`), 8-K item numbers, primary document and SIC sector. Up to 120 excerpts a night, most material first: the primary document as plain text, first 12,000 characters, three tries |
+| Filings | `desk.engine.filings`, table `filings_feed` | EDGAR's daily `master.idx` for each weekday since the last good day (at most 10 back), filtered to universe CIKs and to 8-K, 10-Q, 10-K (and amendments), S-1, S-3, 424B*, Form 4. Each company's submissions JSON adds the acceptance time (`filed_at`), 8-K item numbers, primary document and SIC sector. Up to 120 excerpts a night, most material first: the primary document as plain text, first 12,000 characters, three tries. A document that will not load is listed in the job's result under `excerpts_to_retry` and tried again the next night; it does not fail the job. Only the SEC's rate limit, a missing day index or a company's filing list does |
 | Materiality | `filings.materiality(form, items)` | 8-K by its weightiest item (1.03 bankruptcy 10, 3.01 delisting and 4.02 non-reliance 9, 2.01 and 3.02 8, 2.02 and 2.06 7 …), S-1/S-3/424B 6, 10-K 5, 10-Q 4, Form 4 3; amendments one less |
 | Signals | table `filing_signals(accession, symbol, filed_at, form, items, scored_at, model, direction, confidence, event_type, horizon_days, rationale, numbers_cited, run_id)` | Point in time, never backfilled. The lane starts at the first `scored_at` (`filings.lane_start(conn)`) |
 
@@ -1151,7 +1159,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/holdings?date=` | Holdings for a day |
 | `GET /api/engine/value?start=&end=&account=&symbol=` | Value over time, optionally one account or one position |
 | `GET /api/engine/prices?symbol=&start=&end=` | Daily closes `[{date, close}]` |
-| `GET /api/engine/lots?symbol=&account=` | Current tax lots (each with `method` and `quality`), recent lot files, and imported Fidelity history files (`history`) |
+| `GET /api/engine/lots?symbol=&account=` | Current tax lots (each with `method`, `quality` and `shares_from`: `fill`, `close`, `broker_count` or `export`), recent lot files, and imported Fidelity history files (`history`) |
 | `GET /api/compare?ids=&window=` | Aligned, rebased series plus the comparison table; 400 on bad input |
 | `GET /api/engine/lookthrough?fund=&limit=` | Look-through exposure, sectors, funds covered, one fund's holdings |
 | `GET /api/asof` | The desk's one day and time (see [One as of](#one-as-of)) |
@@ -1409,6 +1417,7 @@ The NAS containers are small (cron 544 MB, lab 512 MB, API 192 MB; docs/architec
 | Lab, the whole library night (69 rows) with the public list, 2026-11-20: synthetic `lab.db` of 672 names, 2.69M bars and 1.84M French rows (256 MB), run inside a 512 MB memory group with no swap | 193 | 164 | One process, since shelf rows have few variants. The group peaked at 343 MB with file cache and never reached its limit, so the night fits the lab container on the NAS |
 | Lab, 3 workers, 12-variant screen over the 196-name list (144 simulations), same file and group | 193 | 12 | Forked workers share the loaded data; group peak 350 MB with file cache |
 | Lab left running across work nights, 2026-11-23: the same file and group, one process doing four new experiments a night with 3 workers | 167 every night (was 161 the first night, then 286 from the second on) | 21 a night | The runner kept the last night's data in a module global for its workers, so the next night's copy was loaded beside it and the process held both from then on. `runner._compute` now lets go of it when the batch ends. A freshly started lab never showed this, which is why the 2026-11-20 rows above missed it |
+| `GET /api/compare`, 2026-12-10: synthetic `desk.db` of 262 names and 1.5M price bars, one call as a bare process | 53 to 60 (was 435, and killed inside a 192 MB group) | | `compare.price_book` read every price for every name on each call. It now reads only the names asked for and the four S&P 500 stand-ins used for the market column. Output identical |
 | `daily` with the public list, 2026-11-16: 262 names, 1.44M price bars since 2005 | 278 (was 812, killed at 640 on 11-14) | | Prices read for the book leave out names only on the public list (`holdings.list_only`: role `public` and never held). Output identical |
 
 **The lab's own memory, read from the box.** The lab container runs no scheduled job, so it had no peak figure. Each time it works its queue it now stores a row in `lab_nights` in `ledger.db` (newest 60 kept) and prints the same under `memory`. `GET /api/lab/library` returns the newest 7 as `nights[]`.

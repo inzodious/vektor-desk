@@ -19,11 +19,13 @@ class CompareError(ValueError):
 # ---- Loading ----
 
 
-def price_book(conn: sqlite3.Connection) -> TotalReturn:
+def price_book(conn: sqlite3.Connection, symbols) -> TotalReturn:
+    wanted = sorted(set(symbols))
     series: dict[str, dict[str, tuple[float, float | None]]] = {}
     for tbl in ("prices_daily", "price_bars"):
-        if conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (tbl,)).fetchone():
-            for r in conn.execute(f"SELECT symbol, date, close, adj_close FROM {tbl}"):
+        if wanted and conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (tbl,)).fetchone():
+            marks = ", ".join("?" * len(wanted))
+            for r in conn.execute(f"SELECT symbol, date, close, adj_close FROM {tbl} WHERE symbol IN ({marks})", wanted):
                 series.setdefault(r["symbol"], {}).setdefault(r["date"], (r["close"], r["adj_close"]))
     return TotalReturn(series)
 
@@ -84,7 +86,7 @@ def compare(conn: sqlite3.Connection, ids: list[str], window: str = "1Y") -> dic
         raise CompareError(f"Compare two to {MAX_IDS} series.")
     if window not in WINDOWS:
         raise CompareError(f"window must be one of {', '.join(WINDOWS)}.")
-    tr = price_book(conn)
+    tr = price_book(conn, [k for k in keys if ":" not in k and k != "portfolio"] + list(SP500))
     loaded = {k: load(conn, tr, k) for k in keys}
     missing = [k for k, (_, s) in loaded.items() if len(s) < 2]
     if missing:

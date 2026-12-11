@@ -275,6 +275,44 @@ def test_shares_sold_before_the_history_have_unknown_basis(cfg):
     assert year["st"] == pytest.approx(50 + 30 - 410 - 400) and year["lt"] == pytest.approx(200) and year["wash_disallowed"] == 200
 
 
+def synced(day, symbol, amount, quantity=None, kind="buy"):
+    return {"accountKey": IND, "date": day, "kind": kind, "symbol": symbol, "amount": amount, "quantity": quantity}
+
+
+def test_a_buy_with_no_share_count_takes_the_brokers_count_only_from_a_later_read_and_says_so_on_the_lot(cfg):
+    h = broker.History(cover={IND: ("2026-01-01", "2026-11-07")})
+    rows = [
+        synced("2026-10-01", "ROKT", -300.0, 10),
+        synced("2026-11-19", "ROKT", -400.0),
+        synced("2026-11-19", "ROKT", -600.0),
+        synced("2026-11-19", "ORBT", -500.0),
+        synced("2026-11-19", "FARR", -500.0),
+        synced("2026-12-02", "LATE", -500.0),
+    ]
+
+    def book():
+        return broker.build_book(rows, h, lambda sym, day: 40.0)
+
+    def shares(b, symbol):
+        return [(lot["shares"], lot["shares_from"]) for lot in b.lots if lot["symbol"] == symbol]
+
+    plain = book()
+    assert shares(plain, "ROKT") == [(10, "fill"), (10, "close"), (15, "close")] and plain.derived == 5
+    read = {(IND, "ROKT"): ("2026-12-01", 34.5), (IND, "ORBT"): ("2026-11-19", 12.0), (IND, "FARR"): ("2026-12-01", 20.0), (IND, "LATE"): ("2026-12-01", 12.0)}
+    settled = book()
+    assert broker.settle(settled, rows, read) == 1 and settled.settled == 1
+    assert shares(settled, "ROKT") == [(10, "fill"), (9.8, "broker_count"), (14.7, "broker_count")]
+    rokt = [lot for lot in settled.lots if lot["symbol"] == "ROKT"]
+    assert [lot["cost"] for lot in rokt] == [300.0, 400.0, 600.0] and rokt[1]["cost_per_share"] == pytest.approx(400 / 9.8)
+    assert shares(settled, "ORBT") == [(12.5, "close")] and shares(settled, "FARR") == [(12.5, "close")] and shares(settled, "LATE") == [(12.5, "close")]
+    conn = desk_db(cfg)
+    with conn:
+        broker.store(conn, settled, "2026-12-10")
+    stored = {(lot["symbol"], lot["shares"]): lot["shares_from"] for lot in current_lots(conn)}
+    conn.close()
+    assert stored[("ROKT", 9.8)] == "broker_count" and stored[("ROKT", 10)] == "fill" and stored[("ORBT", 12.5)] == "close"
+
+
 def test_a_lot_export_beats_the_rebuilt_lots(cfg):
     conn = desk_db(cfg)
     book = book_for(cfg, history_rows())
@@ -375,6 +413,30 @@ def test_roll_forward_uses_broker_shares(cfg, mirror):
     conn = connect(cfg.desk_db, readonly=True)
     assert conn.execute("SELECT count(*) FROM broker_lots").fetchone()[0] == 2
     conn.close()
+
+
+def test_a_buy_synced_after_the_history_ends_is_settled_by_the_next_broker_read_without_asking_for_a_lot_export(cfg, mirror):
+    seed(mirror)
+    drop(cfg, "history.json", export(run_rows()[:2], start="2026-09-01", end="2026-11-03"))
+    assert engine_main.run_history(cfg)["ok"]
+
+    def lots_and_check():
+        run_holdings(cfg)
+        out = computed(cfg)
+        conn = connect(cfg.desk_db, readonly=True)
+        lots = [(r["shares"], r["shares_from"]) for r in conn.execute("SELECT shares, shares_from FROM broker_lots ORDER BY acquired")]
+        conn.close()
+        return lots, {c: (s, d) for _, c, s, d, *_ in out.health}["shares"]
+
+    carried, _ = lots_and_check()
+    assert carried == [(10, "fill"), (pytest.approx(350 / 36, abs=1e-6), "close")]
+    mirror.put("snapshots", 2, snapshot(2, f"{FRI}T21:00", 1390.0, 2))
+    mirror.put("positions", 3, position(3, 2, IND, "ROKT", 20.0, 740.0, 650.0))
+    mirror.put("positions", 4, position(4, 2, IND, "SPAXX", 650.0, 650.0, cash=True))
+    mirror.pull(f"{FRI}T22:30:00+00:00")
+    read, check = lots_and_check()
+    assert read == [(10, "fill"), (10, "broker_count")]
+    assert check[0] == "ok" and check[1].endswith("1 bought with no share count in the activity took the broker's count from a later snapshot.")
 
 
 def test_without_history_nothing_changes(cfg, mirror):
