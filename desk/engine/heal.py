@@ -91,14 +91,16 @@ def read_state(cfg: Config) -> dict:
         data = json.loads(_state_file(cfg).read_text())
     except (OSError, ValueError):
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict) or data.get("build") != overnight.build():
+        return {}
+    return data["jobs"] if isinstance(data.get("jobs"), dict) else {}
 
 
 def _write_state(cfg: Config, state: dict) -> None:
     path = _state_file(cfg)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state))
+    tmp.write_text(json.dumps({"build": overnight.build(), "jobs": state}))
     os.replace(tmp, path)
 
 

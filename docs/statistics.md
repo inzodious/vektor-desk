@@ -155,7 +155,7 @@ Every non-ok detail ends with `Fix:` and the one step that clears it. That detai
 | A price one session late | No job: the hourly backfill already asks |
 | During the overnight run (23:30 to 06:30 ET) | Only the price backfill is asked for. Accounts, Research, Look-through and Daily numbers wait until 06:30, so a self-asked run can never move the book day or disturb the night's steps |
 | After 3 tries | The cool-down is 6 times longer. For prices, and for any `fail`, the sentence adds "The desk has tried 3 times and it has not cleared. Settings, Box shows why." and a `fixes_itself` price check becomes `needs_you` |
-| State | `run/heal.json`: per job, when it was asked, how many tries, which checks. A job whose checks are ok again is forgotten |
+| State | `run/heal.json`: the build that wrote it and, per job, when it was asked, how many tries, which checks. A job whose checks are ok again is forgotten. State written by another build is ignored, so after a deploy every open repair is asked for at the next check with its tries back at zero: a fix does not wait behind a six-times cool-down |
 | Payload | Each check: `check_name, status, detail, kind, counts, job, heal {job, asked_at, attempts, stuck}, diagnosis`. Top level: `status` (fail if any fail, warn if any `needs_you`, else ok) and `kinds` (count per kind) |
 
 **Implied flows.** On each snapshot day, per account: residual = snapshot value − the prior day's holdings repriced at today's closes − recorded deposits and withdrawals − dividends and interest. A residual over $1 or 0.05% is added to that day's flows for the account and the portfolio, so TWR, MWR, day change, shadows and risk see price moves only.
