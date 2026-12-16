@@ -1264,11 +1264,11 @@ A fixed shelf of experiments the lab runs without any agent: `desk/engine/lab/sh
 | What a retest does | The walk-forward is refit on the newest data and picks its settings again; the forward track follows the new settings from that day on |
 | Challengers | Up to `shelf.SWEEP_NIGHTLY` (3) rows a night get one new setting each, the untried value nearest the row's default on a fixed ladder (`shelf.LADDER`) inside the range the spec declares in `params`. Rows due that night go first, then the ones tested longest ago. Never right after a refusal, and never twice for a row in one night however often the queue step repeats |
 | Counted | A challenger joins the row's grid for good (`shelf.grid_with` reads the settings ever tried from the trial ledger), so it competes inside the walk-forward like any other variant and adds one to the library's trial count. The luck bar rises for every row |
-| Cap | A row never has more than `shelf.TRIAL_BUDGET` (12) variants. Eleven rows declare settings; 49 challengers exist in all, so the sweep ends by itself after about 17 nights and the weekly refits go on |
+| Cap | A row never has more than `shelf.TRIAL_BUDGET` (12) variants. Eleven rows declare settings; 49 challengers exist in all, so the sweep ends by itself after about 17 nights with 136 variants counted (79 before it starts) and the weekly refits go on |
 | Theme rows | `lib-theme-leaders` and `lib-theme-leaders-equal`: each month the one or two strongest of UFO, NLR, GRID, ICLN and FTEC by past return (`top_n` 1 or 2, lookback 126 or 252 days), from 2019-05-01, when all five had traded. Funds only. One is measured against the S&P 500, the other against all five at a fifth each |
 | A mix as benchmark | A spec's `benchmark` may be weights (`{"UFO": 20, ...}`) instead of one symbol: rebalanced monthly, and the test starts no earlier than the first day every fund in it was trading |
 
-Measured on a box-sized file (2.2M bars) in one long-lived process inside a 512 MB group: see the PR that added this; a usual night is about 14 retests plus 3 challengers.
+Measured on a box-sized file (2.2M bars) in one long-lived process inside a 512 MB group, forward track included: a usual night (about 14 retests plus 3 challengers) takes 9 to 16 seconds at a 170 MB process peak; the whole library at once with every challenger in takes 94 seconds at 178 MB.
 
 **New deposit rules.** `dip_reserve` (`hold_pct`, `dip_pct`): that share of each deposit waits in cash and is all invested when the mix is that far below its high. `spread` (`months`): the starting sum goes in over that many monthly parts; the baseline invests it on day one. Waiting cash earns the three-month Treasury rate.
 
