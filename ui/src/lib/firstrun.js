@@ -78,7 +78,7 @@ export function firstRunSteps({ status, jobs, health, profile, agents, board, ri
       title: 'Start the paper race',
       line: 'Strategies trade paper money for 182 days before any can go live.',
       state: !ready(board) ? 'loading' : (b?.rows || []).length ? 'done' : 'todo',
-      action: { kind: 'link', to: '/strategies', label: 'See the race' },
+      action: { kind: 'link', to: '/strategies#library', label: 'See the race' },
     },
     {
       id: 'risk',

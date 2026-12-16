@@ -1,0 +1,658 @@
+{
+ "status": "ok",
+ "source": "desk",
+ "model": {
+  "status": "ok",
+  "note": null,
+  "computed": "2026-11-06",
+  "prices_through": "2026-11-06",
+  "benchmark": "SPY",
+  "french_through": "2026-09",
+  "every_days": 7,
+  "desk_rows": 13,
+  "file_rows": 2
+ },
+ "as_of": "2026-11-06",
+ "written": "2026-11-09",
+ "prices_through": "2026-11-06",
+ "year": 2026,
+ "is": "A statistical forecast, not a recommendation. Not licensed advice. You place every order.",
+ "disclosure": "Sample disclosure: a research list built from public filings, not advice. Nothing here places a trade.",
+ "verdicts": [
+  {
+   "key": "sp500",
+   "name": "S&P 500 fund",
+   "verdict": "The bar",
+   "number": "67% chance of a gain in 12 months",
+   "tone": "plain"
+  },
+  {
+   "key": "basket",
+   "name": "Three-name basket",
+   "verdict": "Coin flip, plus",
+   "number": "51% to beat the S&P over 5 years",
+   "symbols": [
+    "GOOD",
+    "SPLT",
+    "QUAL"
+   ],
+   "tone": "plain"
+  },
+  {
+   "key": "single",
+   "name": "Any one stock",
+   "verdict": "Below a coin flip",
+   "number": "31 to 46%",
+   "tone": "watch"
+  },
+  {
+   "key": "sector-momentum",
+   "name": "Sector momentum",
+   "verdict": "Paper only",
+   "number": "Ahead in 3 of 9 years on real sector funds",
+   "today": [
+    "XLE",
+    "XLV",
+    "XLK"
+   ],
+   "tone": "plain"
+  },
+  {
+   "key": "star",
+   "name": "ACME",
+   "verdict": "Not working",
+   "number": "22% to beat the S&P over 5 years",
+   "tone": "bad"
+  }
+ ],
+ "ranked": [
+  {
+   "s": "SPY",
+   "n": "S&P 500 fund (FXAIX)",
+   "k": "ref",
+   "st": "The bar",
+   "r12": [
+    -12,
+    8,
+    30
+   ],
+   "g12": 67,
+   "b12": null,
+   "r5": [
+    -2.5,
+    7.5,
+    17
+   ],
+   "b5": null,
+   "vol": 16,
+   "e": 0,
+   "price": 500,
+   "off_high": -3.1,
+   "ytd": 9,
+   "chip": "The bar",
+   "tone": "plain"
+  },
+  {
+   "s": "B3",
+   "n": "All 3 passing names, equal parts",
+   "k": "basket",
+   "st": "Basket",
+   "r12": [
+    -15,
+    8,
+    36
+   ],
+   "g12": 65,
+   "b12": 50,
+   "r5": [
+    -3,
+    7.8,
+    19
+   ],
+   "b5": 51,
+   "vol": 20,
+   "e": 0.7,
+   "price": null,
+   "off_high": null,
+   "ytd": null,
+   "chip": "Basket",
+   "tone": "plain"
+  },
+  {
+   "s": "GOOD",
+   "n": "Good Company (synthetic)",
+   "k": "name",
+   "st": "Passes",
+   "r12": [
+    -19,
+    7,
+    41
+   ],
+   "g12": 60,
+   "b12": 47,
+   "r5": [
+    -4.5,
+    7.2,
+    20
+   ],
+   "b5": 46,
+   "vol": 28,
+   "e": 0.6,
+   "price": 101.5,
+   "off_high": -9.5,
+   "ytd": 4.2,
+   "ceiling": 120,
+   "pe": 21.4,
+   "pe5": 24,
+   "chip": "Passes",
+   "tone": "good",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "STDY",
+   "n": "Steady Holdings (synthetic)",
+   "k": "name",
+   "st": "Ballast",
+   "r12": [
+    -13,
+    7,
+    29
+   ],
+   "g12": 60,
+   "b12": 47,
+   "r5": [
+    -2.8,
+    7,
+    17.5
+   ],
+   "b5": 45,
+   "vol": 17,
+   "e": 0,
+   "price": 100,
+   "off_high": -9.5,
+   "ytd": 4.2,
+   "chip": "Ballast",
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "SPLT",
+   "n": "Split Company (synthetic)",
+   "k": "name",
+   "st": "Passes",
+   "r12": [
+    -24,
+    6,
+    47
+   ],
+   "g12": 60,
+   "b12": 47,
+   "r5": [
+    -6,
+    6.8,
+    21
+   ],
+   "b5": 43,
+   "vol": 28,
+   "e": 0.6,
+   "price": 58.2,
+   "off_high": -9.5,
+   "ytd": 4.2,
+   "ceiling": 64,
+   "pe": 21.4,
+   "pe5": 24,
+   "chip": "Passes",
+   "tone": "good",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "NOVA",
+   "n": "Nova Systems (synthetic)",
+   "k": "name",
+   "st": "Watch",
+   "r12": [
+    -31,
+    5,
+    58
+   ],
+   "g12": 60,
+   "b12": 47,
+   "r5": [
+    -8,
+    6.5,
+    23
+   ],
+   "b5": 40,
+   "vol": 36,
+   "e": 0.6,
+   "price": 96.4,
+   "off_high": -9.5,
+   "ytd": 4.2,
+   "ceiling": 88,
+   "pe": 31,
+   "pe5": 24,
+   "chip": "Watch",
+   "tone": "watch",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "QUAL",
+   "n": "Quality Works (synthetic)",
+   "k": "name",
+   "st": "Passes",
+   "r12": [
+    -33,
+    4,
+    61
+   ],
+   "g12": 60,
+   "b12": 47,
+   "r5": [
+    -9,
+    6.1,
+    24
+   ],
+   "b5": 38,
+   "vol": 38,
+   "e": 0.6,
+   "price": 187,
+   "off_high": -9.5,
+   "ytd": 4.2,
+   "ceiling": 210,
+   "pe": 21.4,
+   "pe5": 24,
+   "chip": "Passes",
+   "tone": "good",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "DEBT",
+   "n": "Debt Company (synthetic)",
+   "k": "name",
+   "st": "Watch",
+   "r12": [
+    -44,
+    0,
+    77
+   ],
+   "g12": 60,
+   "b12": 47,
+   "r5": [
+    -13,
+    4.8,
+    26
+   ],
+   "b5": 31,
+   "vol": 52,
+   "e": -0.4,
+   "price": 44.9,
+   "off_high": -9.5,
+   "ytd": 4.2,
+   "ceiling": 41,
+   "pe": 21.4,
+   "pe5": 24,
+   "chip": "Watch",
+   "tone": "watch",
+   "model": "file",
+   "model_note": "Keeps the advisor’s numbers: the Desk has 120 days of its prices and needs 253."
+  },
+  {
+   "s": "ACME",
+   "n": "ACME (synthetic)",
+   "k": "name",
+   "st": "Held",
+   "r12": [
+    -58,
+    -6,
+    92
+   ],
+   "g12": 44,
+   "b12": 38,
+   "r5": [
+    -19,
+    2.1,
+    27
+   ],
+   "b5": 22,
+   "vol": 80,
+   "e": -1.2,
+   "price": 100,
+   "off_high": -9.5,
+   "ytd": 4.2,
+   "chip": "Held",
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
+  }
+ ],
+ "holdings": [
+  {
+   "s": "FTEC",
+   "n": "FTEC",
+   "k": "hold",
+   "st": "",
+   "r12": [
+    -14,
+    7,
+    31
+   ],
+   "g12": 63,
+   "b12": 46,
+   "r5": [
+    -3,
+    7,
+    17
+   ],
+   "b5": 41,
+   "vol": 19,
+   "e": 0,
+   "price": 100,
+   "off_high": -6,
+   "ytd": 15.4,
+   "pe": null,
+   "rel": 6.4,
+   "pl": 412,
+   "held": true,
+   "live": [
+    "rel",
+    "pl",
+    "gap"
+   ],
+   "gap_pts": 4.4,
+   "gap_from": "lots",
+   "invested": 2100,
+   "first_buy": "2025-02-03",
+   "chip": "Working",
+   "tone": "good",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "FXAIX",
+   "n": "S&P 500 fund (FXAIX)",
+   "k": "hold",
+   "st": "",
+   "r12": [
+    -14,
+    7,
+    31
+   ],
+   "g12": 63,
+   "b12": 46,
+   "r5": [
+    -3,
+    7,
+    17
+   ],
+   "b5": 0,
+   "vol": 19,
+   "e": 0,
+   "price": 100,
+   "off_high": -6,
+   "ytd": 9,
+   "pe": null,
+   "rel": 0,
+   "pl": 655,
+   "held": true,
+   "live": [
+    "rel",
+    "pl"
+   ],
+   "gap_pts": 0,
+   "gap_from": null,
+   "invested": null,
+   "first_buy": null,
+   "chip": "The bar",
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "STDY",
+   "n": "Steady Holdings (synthetic)",
+   "k": "hold",
+   "st": "",
+   "r12": [
+    -14,
+    7,
+    31
+   ],
+   "g12": 63,
+   "b12": 46,
+   "r5": [
+    -3,
+    7,
+    17
+   ],
+   "b5": 45,
+   "vol": 19,
+   "e": 0,
+   "price": 100,
+   "off_high": -6,
+   "ytd": 10.2,
+   "pe": null,
+   "rel": 1.2,
+   "pl": null,
+   "held": false,
+   "live": [],
+   "gap_pts": 1.2,
+   "gap_from": "year",
+   "invested": null,
+   "first_buy": null,
+   "chip": "Core",
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "VXUS",
+   "n": "VXUS",
+   "k": "hold",
+   "st": "",
+   "r12": [
+    -14,
+    7,
+    31
+   ],
+   "g12": 63,
+   "b12": 46,
+   "r5": [
+    -3,
+    7,
+    17
+   ],
+   "b5": 47,
+   "vol": 19,
+   "e": 0,
+   "price": 100,
+   "off_high": -6,
+   "ytd": 6.9,
+   "pe": null,
+   "rel": -2.1,
+   "pl": 88,
+   "held": true,
+   "live": [
+    "rel",
+    "pl",
+    "gap"
+   ],
+   "gap_pts": -1.6,
+   "gap_from": "lots",
+   "invested": 1800,
+   "first_buy": "2024-06-17",
+   "chip": "Core",
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
+  },
+  {
+   "s": "BND",
+   "n": "BND",
+   "k": "hold",
+   "st": "",
+   "r12": [
+    -14,
+    7,
+    31
+   ],
+   "g12": 63,
+   "b12": 46,
+   "r5": [
+    -3,
+    7,
+    17
+   ],
+   "b5": 12,
+   "vol": 19,
+   "e": 0,
+   "price": 100,
+   "off_high": -6,
+   "ytd": 1.2000000000000002,
+   "pe": null,
+   "rel": -7.8,
+   "pl": -36,
+   "held": true,
+   "live": [
+    "rel",
+    "pl",
+    "gap"
+   ],
+   "gap_pts": -6.2,
+   "gap_from": "lots",
+   "invested": 1500,
+   "first_buy": "2024-03-11",
+   "chip": "Not working",
+   "tone": "bad",
+   "model": "file",
+   "model_note": "Keeps the advisor’s numbers: its newest price here is from 2026-10-30."
+  },
+  {
+   "s": "ACME",
+   "n": "ACME (synthetic)",
+   "k": "hold",
+   "st": "",
+   "r12": [
+    -14,
+    7,
+    31
+   ],
+   "g12": 63,
+   "b12": 46,
+   "r5": [
+    -3,
+    7,
+    17
+   ],
+   "b5": 22,
+   "vol": 19,
+   "e": 0,
+   "price": 100,
+   "off_high": -6,
+   "ytd": -32.5,
+   "pe": null,
+   "rel": -41.5,
+   "pl": -1240,
+   "held": true,
+   "live": [
+    "rel",
+    "pl",
+    "gap"
+   ],
+   "gap_pts": -58.3,
+   "gap_from": "lots",
+   "invested": 3900,
+   "first_buy": "2024-01-22",
+   "chip": "Not working",
+   "tone": "bad",
+   "model": "desk",
+   "model_note": null
+  }
+ ],
+ "fields": {
+  "r12": "12-month return, 10th / 50th / 90th percentile, percent",
+  "g12": "chance of a gain in 12 months, percent",
+  "b12": "chance of beating the S&P 500 over 12 months",
+  "r5": "5-year return a year, 10th / 50th / 90th",
+  "b5": "chance of beating the S&P 500 over 5 years",
+  "e": "measured edge over the market, points a year",
+  "ceiling": "price under which the valuation gate passes",
+  "rel": "this year’s price return minus the S&P 500, points",
+  "pl": "open gain or loss in dollars",
+  "vol": "yearly swing used, percent",
+  "gap_pts": "your lots against the same dollars in the S&P 500 from your buy dates, points"
+ },
+ "method": {
+  "range": "lognormal on each name’s 3-year daily volatility",
+  "not_counted": "dividends, taxes, company news"
+ },
+ "paper": {
+  "as_of": "2026-11-06",
+  "young_days": 126,
+  "retired": 1,
+  "note": null,
+  "rows": [
+   {
+    "id": "as-held",
+    "name": "As held",
+    "kind": "mix",
+    "benchmark": "SPY",
+    "started": "2026-10-05",
+    "as_of": "2026-11-06",
+    "ahead_pts": 2.4,
+    "days": 35,
+    "trading_days": 25,
+    "young": true,
+    "chip": "Too young",
+    "tone": "plain"
+   },
+   {
+    "id": "tech-tilt",
+    "name": "Tech tilt",
+    "kind": "mix",
+    "benchmark": "SPY",
+    "started": "2026-10-05",
+    "as_of": "2026-11-06",
+    "ahead_pts": 1.1,
+    "days": 35,
+    "trading_days": 25,
+    "young": true,
+    "chip": "Too young",
+    "tone": "plain"
+   },
+   {
+    "id": "sector-leaders",
+    "name": "Sector leaders",
+    "kind": "strategy",
+    "benchmark": "SPY",
+    "started": "2026-10-05",
+    "as_of": "2026-11-06",
+    "ahead_pts": -0.6,
+    "days": 28,
+    "trading_days": 20,
+    "young": true,
+    "chip": "Too young",
+    "tone": "plain"
+   }
+  ]
+ },
+ "library": {
+  "as_of": "2026-11-09T08:12:00Z",
+  "total": 26,
+  "tested": 24,
+  "held_up": 5,
+  "within_noise": 10,
+  "fell_short": 8,
+  "inconclusive": 1,
+  "waiting": 2,
+  "not_run": [],
+  "held_up_rows": [],
+  "closest": [],
+  "rows_at": "/api/lab/library"
+ },
+ "note": null
+}

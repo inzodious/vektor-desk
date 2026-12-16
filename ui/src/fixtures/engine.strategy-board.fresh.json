@@ -1,0 +1,93 @@
+{
+ "status": "not_ready",
+ "source": null,
+ "model": null,
+ "as_of": null,
+ "written": null,
+ "prices_through": null,
+ "year": 2026,
+ "is": "A statistical forecast, not a recommendation. Not licensed advice. You place every order.",
+ "disclosure": null,
+ "verdicts": [],
+ "ranked": [],
+ "holdings": [],
+ "fields": {
+  "r12": "12-month return, 10th / 50th / 90th percentile, percent",
+  "g12": "chance of a gain in 12 months, percent",
+  "b12": "chance of beating the S&P 500 over 12 months",
+  "r5": "5-year return a year, 10th / 50th / 90th",
+  "b5": "chance of beating the S&P 500 over 5 years",
+  "e": "measured edge over the market, points a year",
+  "ceiling": "price under which the valuation gate passes",
+  "rel": "this year’s price return minus the S&P 500, points",
+  "pl": "open gain or loss in dollars",
+  "vol": "yearly swing used, percent",
+  "gap_pts": "your lots against the same dollars in the S&P 500 from your buy dates, points"
+ },
+ "method": null,
+ "paper": {
+  "as_of": "2026-11-06",
+  "young_days": 126,
+  "retired": 1,
+  "note": null,
+  "rows": [
+   {
+    "id": "as-held",
+    "name": "As held",
+    "kind": "mix",
+    "benchmark": "SPY",
+    "started": "2026-10-05",
+    "as_of": "2026-11-06",
+    "ahead_pts": 2.4,
+    "days": 35,
+    "trading_days": 25,
+    "young": true,
+    "chip": "Too young",
+    "tone": "plain"
+   },
+   {
+    "id": "tech-tilt",
+    "name": "Tech tilt",
+    "kind": "mix",
+    "benchmark": "SPY",
+    "started": "2026-10-05",
+    "as_of": "2026-11-06",
+    "ahead_pts": 1.1,
+    "days": 35,
+    "trading_days": 25,
+    "young": true,
+    "chip": "Too young",
+    "tone": "plain"
+   },
+   {
+    "id": "sector-leaders",
+    "name": "Sector leaders",
+    "kind": "strategy",
+    "benchmark": "SPY",
+    "started": "2026-10-05",
+    "as_of": "2026-11-06",
+    "ahead_pts": -0.6,
+    "days": 28,
+    "trading_days": 20,
+    "young": true,
+    "chip": "Too young",
+    "tone": "plain"
+   }
+  ]
+ },
+ "library": {
+  "as_of": "2026-11-09T08:12:00Z",
+  "total": 26,
+  "tested": 24,
+  "held_up": 5,
+  "within_noise": 10,
+  "fell_short": 8,
+  "inconclusive": 1,
+  "waiting": 2,
+  "not_run": [],
+  "held_up_rows": [],
+  "closest": [],
+  "rows_at": "/api/lab/library"
+ },
+ "note": "No strategy board is stored yet."
+}

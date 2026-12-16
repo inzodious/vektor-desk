@@ -1,9 +1,12 @@
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Icon } from '../components/Icon.jsx';
 import { LabHero } from '../lab/parts.jsx';
+import { StrategyBoard } from '../lab/Board.jsx';
 import { Leaderboard } from '../lab/Leaderboard.jsx';
 import { Library } from '../lab/Library.jsx';
 import { useApi } from '../lib/api.js';
+import { board as boardView } from '../lib/board.js';
 import { plural } from '../lib/format.js';
 import { boardHead } from '../lib/leaderboard.js';
 import { PAPER_DAYS, dayOf, STAGES, paperProgress, signedPts, splitStrategies, stageCounts, statusOf } from '../lib/strategy.js';
@@ -78,8 +81,8 @@ function StrategyList({ list, off, loading }) {
   );
 }
 
-// ---------- page ----------
-export default function Strategies() {
+// ---------- the race: the lab's own page ----------
+function Race({ hero }) {
   const api = useApi('/api/lab/strategies');
   const lib = useApi('/api/lab/library', { every: 300000 });
   const board = useApi('/api/engine/lab/leaderboard');
@@ -114,7 +117,7 @@ export default function Strategies() {
 
   return (
     <>
-      <LabHero kicker="Race" title="Race" big={big} />
+      {hero ? <LabHero kicker="Race" title="Race" big={big} /> : null}
       {api.error && !d ? (
         <section className="card" role="alert">
           <div className="card-head">
@@ -169,6 +172,40 @@ export default function Strategies() {
           </section>
         </>
       )}
+    </>
+  );
+}
+
+// ---------- page ----------
+export default function Strategies() {
+  const api = useApi('/api/engine/strategy-board', { every: 900000 });
+  const { hash } = useLocation();
+  const asked = hash === '#library';
+  const [picked, setPicked] = useState(null);
+  const open = picked ?? asked;
+  const fold = useRef(null);
+  const v = boardView(api.data);
+  const shown = Boolean(v);
+  useEffect(() => {
+    if (asked && shown) fold.current?.scrollIntoView({ block: 'start' });
+  }, [asked, shown]);
+  if (api.loading && !api.data && !api.error) return <LabHero kicker="Board" title="Strategies" big={<b>Checking…</b>} />;
+  if (!v) return <Race hero />;
+  return (
+    <>
+      <LabHero kicker="Board" title="Strategy board" />
+      <StrategyBoard v={v} />
+      <details className="sb-lib" id="library" ref={fold} open={open} data-testid="board-library" onToggle={(e) => setPicked(e.currentTarget.open)}>
+        <summary className="card">
+          <b>Library</b>
+          <span data-testid="board-library-count">{v.library ? v.library.text : 'Every tested strategy'}</span>
+        </summary>
+        {open ? (
+          <div className="sb-lib-body">
+            <Race />
+          </div>
+        ) : null}
+      </details>
     </>
   );
 }

@@ -10,7 +10,8 @@ const PAGES = [
   ['/portfolio', 'rules-about'],
   ['/portfolio/stocks', 'plans-about'],
   ['/portfolio/risk', 'risk-shock-about'],
-  ['/strategies', 'lb-about'],
+  ['/strategies', 'board-about'],
+  ['/strategies#library', 'lb-about'],
   ['/strategies/mixes', 'mix-about'],
   ['/strategies/habits', 'pat-nots'],
   ['/decisions', 'notes-about'],
@@ -63,7 +64,7 @@ test('habit tiles keep their caveats in one fold per card', async ({ page }) => 
 
 // ---------- folded cards ----------
 test('the lab rules, source grades and box chores open on a tap', async ({ page }) => {
-  await page.goto('/strategies');
+  await page.goto('/strategies#library');
   const honest = page.getByTestId('honest');
   await expect(honest.locator('.rule').first()).toBeHidden();
   await honest.locator('> summary').click();
