@@ -4,13 +4,17 @@ from datetime import UTC, date, datetime, time
 
 from desk.config import Config
 from desk.db import connect
-from desk.engine import caps, fiplan
+from desk.engine import caps, fiplan, slot
+from desk.engine.gate import PAPER_DAYS
+from desk.engine.leaderboard import MIN_DAYS
+from desk.engine.market import et_day
 from desk.engine.tax import realized
 
 VALUE_MAX = 40
 NEAR_PTS = 3.0
 NEAR_PCT = 15.0
 SHARE_ROOM = 0.01
+LAB_WORDS = ("sector", "momentum")
 
 
 def plan(cfg: Config) -> dict | None:
@@ -94,7 +98,59 @@ def _realized(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetim
     return {"value": f"{year} realized {_usd(total)}"[:VALUE_MAX], "passed": passed, "as_of": day or today}
 
 
-JUDGES = {"positions": _positions, "realized gains": _realized}
+def _filing(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) -> dict | None:
+    expect = checkpoint.get("expect") if isinstance(checkpoint.get("expect"), dict) else {}
+    want, text = caps.norm(expect.get("symbol")), caps.norm(f"{checkpoint.get('key')} {checkpoint.get('name')}")
+    found = [f for f in slot.floors(the_plan or {}) if caps.norm(f["symbol"]) == want or (not want and caps.norm(f["symbol"]) in text)]
+    if len(found) > 1:
+        found = [f for f in found if f"Q{f['quarter']}" in text] or found[:1]
+    if not found:
+        return None
+    desk = connect(cfg.desk_db, readonly=True) if cfg.desk_db.exists() else None
+    try:
+        got = slot.floor_reading(desk, found[0], str((the_plan or {}).get("written") or "")[:10] or None)
+    finally:
+        if desk is not None:
+            desk.close()
+    name = f"{got['symbol']} Q{got['quarter']} revenue"
+    if got["status"] == "waiting":
+        return {"value": f"{name} not filed yet"[:VALUE_MAX], "passed": None, "as_of": et_day(now)}
+    return {"value": f"{name} ${got['revenue_musd']:,.1f}M"[:VALUE_MAX], "passed": got["status"] == "pass", "as_of": got["filed"] or got["period_end"]}
+
+
+def _lab(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) -> dict | None:
+    if not cfg.desk_db.exists():
+        return None
+    desk = connect(cfg.desk_db, readonly=True)
+    try:
+        if desk.execute("SELECT 1 FROM sqlite_master WHERE name='paper_portfolios'").fetchone() is None:
+            return None
+        rows = [dict(r) for r in desk.execute("SELECT * FROM paper_portfolios")]
+    finally:
+        desk.close()
+    named = checkpoint.get("strategy")
+    ids = {str(named)} if isinstance(named, str) else {str(i) for i in named} if isinstance(named, list) else set()
+    if ids:
+        rows = [r for r in rows if r["strategy_id"] in ids]
+    else:
+        rows = [r for r in rows if all(w in f"{r['strategy_id']} {r['title'] or ''}".lower().replace("-", " ") for w in LAB_WORDS)]
+    rows = [r for r in rows if r["excess_pts"] is not None]
+    if not rows:
+        return None
+    pick = max([r for r in rows if r["status"] != "retired"] or rows, key=lambda r: (r["days"], r["excess_pts"], r["strategy_id"]))
+    bench = json.loads(pick["summary"] or "{}").get("benchmark")
+    if pick["days"] < PAPER_DAYS:
+        tail = f"day {pick['days']} of {PAPER_DAYS}"
+    else:
+        tail = {"eligible": "past the gate", "retired": "retired"}.get(pick["status"], "not past luck")
+    value = f"Paper {pick['excess_pts']:+.1f} pts vs {bench}, {tail}" if bench else ""
+    if not value or len(value) > VALUE_MAX:
+        value = f"Paper {pick['excess_pts']:+.1f} pts, {tail}"
+    passed = None if pick["days"] < MIN_DAYS else pick["excess_pts"] > 0 and pick["status"] != "retired"
+    return {"value": value[:VALUE_MAX], "passed": passed, "as_of": pick["as_of"]}
+
+
+JUDGES = {"positions": _positions, "realized gains": _realized, "filing": _filing, "desk lab": _lab}
 
 
 # ---- The FI line in one sentence ----
