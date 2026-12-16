@@ -103,7 +103,7 @@ test('a filing the desk no longer holds says so plainly', async ({ page }) => {
 // ---------- empty, and the disclosure elsewhere ----------
 test('before a night of research the page says what it waits for', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/strategies/gates?scenario=waiting');
+  await page.goto('/strategies/gates?scenario=unscored');
   await expect(page.getByTestId('gates-empty')).toContainText('The scorecard fills in after one night of research on the plan’s companies.');
   await expect(page.getByTestId('disclosure')).toHaveText(BASE.disclosure);
   await page.goto('/strategies/gates?scenario=fresh');

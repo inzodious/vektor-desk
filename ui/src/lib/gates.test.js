@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import base from '../fixtures/engine.gates.json';
 import cleared from '../fixtures/engine.gates.cleared.json';
 import none from '../fixtures/engine.gates.fresh.json';
-import waiting from '../fixtures/engine.gates.waiting.json';
+import waiting from '../fixtures/engine.gates.unscored.json';
 import { gates } from './gates.js';
 import { guideFor } from './guide.js';
 

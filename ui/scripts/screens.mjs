@@ -160,7 +160,7 @@ const SHOTS = [
   { name: 'fi-plan-early', path: '/portfolio?scenario=early', fixtures: true, clock: MONDAY, el: 'fi-plan' },
   { name: 'gates', path: '/strategies/gates', fixtures: true, clock: MONDAY, full: true },
   { name: 'gates-open', path: '/strategies/gates', fixtures: true, clock: MONDAY, full: true, act: async (p) => { await p.locator('[data-company="SPLT"] > summary').click(); await p.locator('[data-company="NEWC"] > summary').click(); } },
-  { name: 'gates-waiting', path: '/strategies/gates?scenario=waiting', fixtures: true, clock: MONDAY },
+  { name: 'gates-waiting', path: '/strategies/gates?scenario=unscored', fixtures: true, clock: MONDAY },
   { name: 'watchlist-disclosure', path: '/research/watchlist', fixtures: true, clock: MONDAY, el: 'watchlist' },
   { name: 'decisions-next-steps-rest', path: '/decisions', fixtures: true, clock: MONDAY, full: true },
   { name: 'decisions-next-steps', path: '/decisions', fixtures: true, clock: MONDAY, full: true, act: async (p) => { await p.locator('[data-step="plan:ACME:harvest"] summary').click(); await p.getByTestId('ns-standing').locator('> summary').click(); } },

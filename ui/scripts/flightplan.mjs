@@ -135,5 +135,5 @@ const scorecard = (o = {}) => ({ as_of: MONDAY, status: 'ok', note: null, disclo
 
 write('engine.gates', scorecard());
 write('engine.gates.cleared', scorecard({ counts: { names: 5, passing: 2, flagged: 0, no_data: 1 }, rows: ROWS.map((r) => (r.symbol === 'SPLT' ? company(2, 'SPLT', 'Split Company (synthetic)', 'Passes today', { 6: ['pass', 0, 'flags', 'One filing flagged and cleared by you.', flagOf(true)] }) : r)) }));
-write('engine.gates.waiting', scorecard({ status: 'not_ready', note: 'The scorecard fills in after one night of research on the plan’s companies.', counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [] }));
+write('engine.gates.unscored', scorecard({ status: 'not_ready', note: 'The scorecard fills in after one night of research on the plan’s companies.', counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [] }));
 for (const scenario of ['fresh', 'never', 'empty']) write(`engine.gates.${scenario}`, { as_of: MONDAY, status: 'not_ready', note: 'No flight plan is loaded yet.', disclosure: null, plan: null, gates: [], limits: {}, counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [], caveats: [] });
