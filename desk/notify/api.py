@@ -4,8 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from desk.api.deps import get_cfg
+from desk.boxkeys import present
 from desk.config import Config
 from desk.notify import TOPICS, muted, recent, set_enabled, subscribe_url, topic_name
+from desk.notify.email import compose
+from desk.notify.email import describe as email_state
 
 router = APIRouter(prefix="/api/notify", tags=["notify"])
 CfgDep = Annotated[Config, Depends(get_cfg)]
@@ -38,3 +41,13 @@ def put_topic(topic: str, body: Switch, cfg: CfgDep) -> dict:
 @router.get("/recent")
 def get_recent(cfg: CfgDep, limit: Annotated[int, Query(ge=1, le=200)] = 30, topic: str | None = None) -> dict:
     return {"alerts": recent(cfg, limit, topic if topic in TOPICS else None)}
+
+
+@router.get("/email")
+def get_email(cfg: CfgDep) -> dict:
+    return email_state(cfg, present(cfg))
+
+
+@router.get("/email/preview")
+def get_email_preview(cfg: CfgDep) -> dict:
+    return compose(cfg)
