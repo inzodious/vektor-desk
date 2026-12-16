@@ -151,6 +151,13 @@ quiet_now() {
   return 1
 }
 
+killed_why() {
+  echo "==== midclt died of signal $(($1 - 128)); what the host said in the last 3 minutes:"
+  journalctl -k --since "-3 min" --no-pager 2>/dev/null | grep -iE 'killed process|out of memory|oom' | tail -n 5 || true
+  journalctl --since "-3 min" --no-pager -u middlewared 2>/dev/null | tail -n 10 || true
+  grep -E 'app\.update|Traceback|Error' /var/log/middlewared.log 2>/dev/null | tail -n 15 | cut -c1-300 || true
+}
+
 run_job() {
   local id state rc=0 deadline=$((SECONDS + 300))
   echo "==== $(date '+%F %T') $1 asked" >>"$BUILD_LOG"
@@ -159,6 +166,7 @@ run_job() {
     {
       echo "==== $(date '+%F %T') $1 didn't start a job (midclt exit $rc)"
       printf '%s\n' "$id" | head -c 4000
+      if [ "$rc" -gt 128 ]; then killed_why "$rc"; fi
     } >>"$BUILD_LOG"
     return 1
   fi
