@@ -6,17 +6,19 @@ import { dayLabel, extent, linePath, monthTicks, niceTicks } from '../lib/charts
 export function Legend({ series }) {
   return (
     <div className="legend">
-      {series.map((s) => (
+      {series
+        .filter((s) => s.legend !== false)
+        .map((s) => (
         <span key={s.name}>
           <i className={s.dash ? 'dash' : undefined} style={{ '--c': s.color }} />
-          {s.name}
+          {s.legend || s.name}
         </span>
-      ))}
+        ))}
     </div>
   );
 }
 
-export function LineChart({ series, x, height = 240, fmtY = (v) => v, fmtTip, refs = [], markers = [], label = 'Line chart', endLabels = false, zero = false, tipHint, onPick, table = true, tableFmt, ticksX, vrefs = [], tipHeadFmt }) {
+export function LineChart({ series, x, height = 240, fmtY = (v) => v, fmtTip, refs = [], markers = [], label = 'Line chart', endLabels = false, zero = false, tipHint, onPick, table = true, tableFmt, ticksX, vrefs = [], tipHeadFmt, pos }) {
   const [ref, width] = useWidth();
   const [hover, setHover] = useState(null);
   const [asTable, setAsTable] = useState(false);
@@ -38,10 +40,11 @@ export function LineChart({ series, x, height = 240, fmtY = (v) => v, fmtTip, re
     const ticks = niceTicks(lo, hi, narrow ? 3 : 4);
     lo = ticks[0];
     hi = ticks[ticks.length - 1];
-    const X = (i) => L + (n > 1 ? i / (n - 1) : 0.5) * (W - L - R);
+    const span = pos ? pos[n - 1] - pos[0] : n - 1;
+    const X = (i) => L + (span > 0 ? (pos ? pos[i] - pos[0] : i) / span : 0.5) * (W - L - R);
     const Y = (v) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
     return { ticks, X, Y };
-  }, [series, refs, zero, narrow, n, W, R, H]);
+  }, [series, refs, zero, narrow, n, W, R, H, pos]);
 
   const xticks = useMemo(() => (ticksX ? ticksX(x, narrow) : monthTicks(x, narrow ? 4 : 9)), [x, narrow, ticksX]);
 
@@ -53,14 +56,14 @@ export function LineChart({ series, x, height = 240, fmtY = (v) => v, fmtTip, re
     const svg = e.currentTarget.ownerSVGElement;
     const r = svg.getBoundingClientRect();
     const sx = ((e.clientX - r.left) / r.width) * W;
-    const i = Math.max(0, Math.min(n - 1, Math.round(((sx - L) / (W - L - R)) * (n - 1))));
+    const i = pos ? x.reduce((best, _, k) => (Math.abs(X(k) - sx) < Math.abs(X(best) - sx) ? k : best), 0) : Math.max(0, Math.min(n - 1, Math.round(((sx - L) / (W - L - R)) * (n - 1))));
     setHover({ i, at: { x: e.clientX, y: e.clientY } });
   };
 
   const ends = [];
   if (endLabels && !narrow) {
     series.forEach((s) => {
-      const v = s.values[n - 1];
+      const v = s.end === false ? null : s.values[n - 1];
       if (v != null) ends.push({ y: Y(v) + 4, name: s.short || s.name, color: s.color });
     });
     ends.sort((a, b) => a.y - b.y);
@@ -144,10 +147,19 @@ export function LineChart({ series, x, height = 240, fmtY = (v) => v, fmtTip, re
           ))}
           {zero ? <line className="axis" x1={L} x2={W - R} y1={Y(0)} y2={Y(0)} /> : null}
           {series.map((s) => (
-            <path key={s.name} className="mark" d={linePath(s.values, X, Y)} fill="none" stroke={s.color} strokeWidth={s.width || 2} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.dash ? '5 5' : undefined} />
+            <path key={s.name} className="mark" d={linePath(s.values, X, Y, s.connect)} fill="none" stroke={s.color} strokeWidth={s.width || 2} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.dash ? '5 5' : undefined} />
           ))}
           {markers.map((m) =>
-            series[0].values[m.i] == null ? null : <circle key={`${m.i}-${m.label}`} cx={X(m.i)} cy={Y(series[0].values[m.i])} r="5" fill={m.color || 'var(--card)'} stroke={series[0].color} strokeWidth="2" />,
+            series[0].values[m.i] == null ? null : (
+              <g key={`${m.i}-${m.label}`}>
+                <circle cx={X(m.i)} cy={Y(series[0].values[m.i])} r="5" fill={m.color || 'var(--card)'} stroke={series[0].color} strokeWidth="2" />
+                {m.text ? (
+                  <text x={X(m.i) + 9} y={Y(series[0].values[m.i]) - 9} className="lbl" style={{ fontWeight: 800, fill: 'var(--ink)' }}>
+                    {m.text}
+                  </text>
+                ) : null}
+              </g>
+            ),
           )}
           {ends.map((e) => (
             <text key={e.name} x={W - R + 8} y={e.y} className="lbl" style={{ fill: `color-mix(in oklab, ${e.color} 55%, var(--ink))` }}>

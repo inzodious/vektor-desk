@@ -1,0 +1,31 @@
+{
+ "as_of": "2026-11-09",
+ "status": "not_ready",
+ "note": "No balances are loaded yet, so there is nothing to set against the plan.",
+ "line": null,
+ "plan": {
+  "name": "Sample flight plan",
+  "written": "2026-11-02"
+ },
+ "target": 700000,
+ "goal_age": 45,
+ "goal_date": "2034-07-01",
+ "progress_pct": null,
+ "base": "B",
+ "case": "hist",
+ "cases": [
+  "hist",
+  "fcst"
+ ],
+ "balance": null,
+ "history": [],
+ "scenarios": [],
+ "band": null,
+ "tracking": {},
+ "rerun": null,
+ "caveats": [
+  "The lines are the plan’s own simulation, in what the accounts read. They are not a forecast of his accounts.",
+  "The whole portfolio is modelled as the market, so single-company risk is not in the lines or the band.",
+  "The desk sees no 401k account, so it is counted at the plan’s $300.00 a paycheck with no market moves."
+ ]
+}

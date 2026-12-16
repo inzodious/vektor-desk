@@ -7,6 +7,7 @@ import { Board } from '../components/Board.jsx';
 import { PORTFOLIO_TABS } from '../lib/areas.js';
 import { DriftRows } from '../components/DriftRows.jsx';
 import { FiPath } from '../plan/FiPath.jsx';
+import { FiPlan } from '../plan/FiPlan.jsx';
 import { LIVE_STATES, useLive } from '../live/context.js';
 import { useApi } from '../lib/api.js';
 import { fundsFromMetrics, useMetrics, val } from '../lib/metrics.js';
@@ -334,6 +335,7 @@ export default function Holdings() {
           <Rules rules={ruleList} m={m} version={limits.rulesVersion} reference={reference} />
           <Funds funds={funds} live={ctx.symbols} names={ctx.names} words={words} tone={(v) => driftTone(reference, v, limits)} />
           <Deposits funds={funds} deposits={Array.isArray(p.deposits) ? p.deposits : []} mode={profile.data?.deposits_mode} landed={deposits.data?.deposits} deskValue={ctx.live?.value} words={words} />
+          <FiPlan />
           <FiPath />
         </section>
       </GapGate>
