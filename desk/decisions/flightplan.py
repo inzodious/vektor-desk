@@ -209,7 +209,7 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
                                 )
                             mark = row
             state = mark["state"] if mark else "ahead" if when > today.isoformat() else "due"
-            mine = by == "you"
+            mine = by == "you" or state == "due" or bool(mark and mark["judged_by"] == "you")
             items.append(
                 {
                     "key": key,
@@ -224,7 +224,7 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
                     "judged_at": mark["judged_at"] if mark else None,
                     "done": {"method": "POST", "path": f"{PATH}/{key}/done"} if mine else None,
                     "pass_on": {"method": "POST", "path": f"{PATH}/{key}/pass"} if mine else None,
-                    "undo": {"method": "DELETE", "path": f"{PATH}/{key}"} if mine and mark else None,
+                    "undo": {"method": "DELETE", "path": f"{PATH}/{key}"} if mark and mark["judged_by"] == "you" else None,
                 }
             )
     following = next((i for i in items if i["state"] == "due"), None) or next((i for i in items if i["state"] == "ahead"), None)
@@ -290,7 +290,7 @@ def checkpoint_line(cfg: Config, today: date | None = None, *, now: datetime | N
     else:
         today_iso = day.isoformat()
         hit = next((i for i in out["items"] if i["date"] == today_iso and i["state"] == "due"), None)
-        hit = hit or next((i for i in out["items"] if i["state"] == "due" and i["judged_by"] == "you"), None)
+        hit = hit or next((i for i in out["items"] if i["state"] == "due" and i["done"]), None)
         if hit:
             head = "Checkpoint today" if hit["date"] == today_iso else f"Checkpoint from {day_words(hit['date'], tz)}"
             line = f"{head}: {hit['name']}." + (f" Pass when: {hit['pass'].rstrip('.')}." if hit["pass"] else "")

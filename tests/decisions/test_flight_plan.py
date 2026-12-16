@@ -139,6 +139,18 @@ def test_his_mark_wins_over_the_desk(cfg, now, engine):
     assert states(cfg, now + timedelta(days=12))["tax"] == ("passed", "you", None)
 
 
+def test_a_reading_without_a_verdict_is_his_to_judge_on_the_date(cfg, now, engine):
+    readings, _ = engine
+    save(cfg, PLAN, now=now)
+    readings["tax"] = {"value": "2026 realized -$180", "passed": None, "as_of": "2026-11-09"}
+    before = next(i for i in checkpoints(cfg, now=now)["items"] if i["key"] == "tax")
+    assert (before["state"], before["value"], before["done"]) == ("ahead", "2026 realized -$180", None)
+    due = next(i for i in checkpoints(cfg, now=now + timedelta(days=11))["items"] if i["key"] == "tax")
+    assert (due["state"], due["judged_by"], due["done"]["path"]) == ("due", "desk", "/api/decisions/flight-plan/checkpoints/tax/done")
+    mark(cfg, "tax", True, now=now + timedelta(days=11))
+    assert states(cfg, now + timedelta(days=11))["tax"] == ("passed", "you", None)
+
+
 def test_without_the_engine_a_desk_checkpoint_waits_as_due(cfg, now, monkeypatch):
     monkeypatch.setitem(sys.modules, "desk.engine.flight", None)
     save(cfg, PLAN, now=now)
