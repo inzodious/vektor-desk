@@ -20,9 +20,13 @@ PORTFOLIO_FILES = {
     "value_deciles": "Portfolios_Formed_on_BE-ME_Daily_CSV.zip",
     "profitability_deciles": "Portfolios_Formed_on_OP_Daily_CSV.zip",
     "investment_deciles": "Portfolios_Formed_on_INV_Daily_CSV.zip",
+    "size_momentum_25_m": "25_Portfolios_ME_Prior_12_2_CSV.zip",
+    "size_profitability_25_m": "25_Portfolios_ME_OP_5x5_CSV.zip",
+    "earnings_price_m": "Portfolios_Formed_on_E-P_CSV.zip",
+    "long_reversal_m": "10_Portfolios_Prior_60_13_CSV.zip",
 }
 DECILES = ("Lo 10", "Dec 2", "Dec 3", "Dec 4", "Dec 5", "Dec 6", "Dec 7", "Dec 8", "Dec 9", "Hi 10")
-REFRESH_DAYS = 25
+REFRESH_DAYS = 7
 MISSING = (-99.99, -999.0)
 
 

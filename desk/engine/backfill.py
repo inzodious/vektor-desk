@@ -1,9 +1,11 @@
+import importlib
 import json
 import os
 import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 
+from desk.config import Config
 from desk.engine import KEYS_AT, rapid
 from desk.engine.holdings import CASH_SYMBOLS
 from desk.engine.market import BENCHMARKS, ET, LIBRARY_FUNDS, QUALITY, ProviderError, last_trading_day, tiingo_daily, tiingo_key
@@ -76,8 +78,53 @@ def quiet(now: datetime) -> bool:
     return QUIET_FROM <= hour < QUIET_TO
 
 
-def sync_roles(conn: sqlite3.Connection, now: datetime | None = None) -> None:
+PLAN_TICKER = re.compile(r"^[A-Z]{1,5}(\.[A-Z])?$")
+LOADERS = (("desk.decisions.flightplan", "load"), ("desk.decisions.strategyboard", "load"))
+
+
+def _symbols_in(doc: dict) -> set[str]:
+    found: set[str] = set()
+
+    def take(value) -> None:
+        if isinstance(value, str) and PLAN_TICKER.match(value.strip().upper()):
+            found.add(value.strip().upper())
+
+    for row in doc.get("watchlist") or []:
+        if isinstance(row, dict):
+            take(row.get("symbol"))
+    take((doc.get("berkshire") or {}).get("symbol") if isinstance(doc.get("berkshire"), dict) else None)
+    split = (doc.get("new_money") or {}).get("split") if isinstance(doc.get("new_money"), dict) else None
+    for name in split or {}:
+        take(name)
+    for key in ("buckets", "verdicts"):
+        for row in doc.get(key) or []:
+            for s in (row.get("symbols") or []) if isinstance(row, dict) else []:
+                take(s)
+    for key in ("ranked", "holdings"):
+        for row in doc.get(key) or []:
+            if isinstance(row, dict):
+                take(row.get("s") or row.get("symbol"))
+    return found
+
+
+def plan_symbols(cfg: Config | None) -> list[str]:
+    if cfg is None:
+        return []
+    found: set[str] = set()
+    for module, attr in LOADERS:
+        try:
+            fn = getattr(importlib.import_module(module), attr, None)
+            doc = fn(cfg) if fn else None
+        except Exception:  # noqa: BLE001
+            doc = None
+        if isinstance(doc, dict):
+            found |= _symbols_in(doc)
+    return sorted(found)
+
+
+def sync_roles(conn: sqlite3.Connection, now: datetime | None = None, cfg: Config | None = None) -> None:
     add_symbols(conn, BENCHMARKS, "benchmark")
+    add_symbols(conn, plan_symbols(cfg), "plan")
     add_symbols(conn, DAILY, "universe")
     add_symbols(conn, traded_symbols(conn), "past")
     add_symbols(conn, public_names(conn), PUBLIC)
@@ -166,13 +213,13 @@ def _ask_tiingo(http, symbol: str, key: str, start: str) -> tuple[list[dict], st
         return [], f"{NO_ANSWER} for {symbol}"
 
 
-def run_backfill(conn: sqlite3.Connection, http, *, now: datetime | None = None) -> dict:
+def run_backfill(conn: sqlite3.Connection, http, *, now: datetime | None = None, cfg: Config | None = None) -> dict:
     now = now or datetime.now(UTC)
     key = tiingo_key()
     backups = rapid.Backups(conn, http, now)
     if not key and not backups.key:
         return {"ok": False, "error": f"The Tiingo key is not set. Add it in {KEYS_AT}."}
-    sync_roles(conn, now)
+    sync_roles(conn, now, cfg)
     cap = limits()
     used = usage(conn, now)
     this_month = month_symbols(conn, now)

@@ -381,11 +381,11 @@ def run_review(cfg: Config) -> dict:
 
 
 def run_market_backfill(cfg: Config, http=None) -> dict:
-    return _with_desk(cfg, "backfill", lambda desk: _backfill_then_scan(desk, http or http_session()))
+    return _with_desk(cfg, "backfill", lambda desk: _backfill_then_scan(desk, http or http_session(), cfg))
 
 
-def _backfill_then_scan(desk, http) -> dict:
-    out = run_backfill(desk, http)
+def _backfill_then_scan(desk, http, cfg: Config | None = None) -> dict:
+    out = run_backfill(desk, http, cfg=cfg)
     if out.get("advanced"):
         try:
             out["discounts"] = discounts.scan(desk, now=datetime.now(UTC))
