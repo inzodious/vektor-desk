@@ -25,6 +25,8 @@
    "when": null,
    "read": null,
    "undo": null,
+   "done": null,
+   "pass": null,
    "evidence": [
     {
      "row": "lib-harvest",
@@ -59,6 +61,8 @@
    "when": null,
    "read": null,
    "undo": null,
+   "done": null,
+   "pass": null,
    "evidence": [
     {
      "row": "lib-deposit-to-drift",
@@ -101,6 +105,14 @@
     "method": "DELETE",
     "path": "/api/decisions/next-steps/s_20261109150000_32032d_4835"
    },
+   "done": {
+    "method": "POST",
+    "path": "/api/decisions/next-steps/s_20261109150000_32032d_4835/done"
+   },
+   "pass": {
+    "method": "POST",
+    "path": "/api/decisions/next-steps/s_20261109150000_32032d_4835/pass"
+   },
    "evidence": [
     {
      "row": "lib-trim-winners",
@@ -141,6 +153,14 @@
     "method": "DELETE",
     "path": "/api/decisions/next-steps/s_20261109150000_632595_d3af"
    },
+   "done": {
+    "method": "POST",
+    "path": "/api/decisions/next-steps/s_20261109150000_632595_d3af/done"
+   },
+   "pass": {
+    "method": "POST",
+    "path": "/api/decisions/next-steps/s_20261109150000_632595_d3af/pass"
+   },
    "evidence": [],
    "backed": null
   },
@@ -165,6 +185,8 @@
    "when": null,
    "read": null,
    "undo": null,
+   "done": null,
+   "pass": null,
    "evidence": [],
    "backed": null
   },
@@ -187,6 +209,8 @@
    "when": null,
    "read": null,
    "undo": null,
+   "done": null,
+   "pass": null,
    "evidence": [
     {
      "row": "lib-wait-for-rates",
@@ -221,6 +245,8 @@
    "when": null,
    "read": null,
    "undo": null,
+   "done": null,
+   "pass": null,
    "evidence": [
     {
      "row": "lib-margin-dip",
@@ -257,6 +283,8 @@
    "when": "On a pullback below $2.60",
    "read": null,
    "undo": null,
+   "done": null,
+   "pass": null,
    "evidence": [],
    "backed": null
   }

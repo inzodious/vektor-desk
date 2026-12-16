@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import steps from '../fixtures/decisions.next-steps.json';
 import none from '../fixtures/decisions.next-steps.fresh.json';
-import { addedStep, nextSteps, readWords, stepRow, undoPath } from './nextsteps.js';
+import given from '../fixtures/decisions.next-steps.given.json';
+import { addedStep, closePath, nextSteps, readWords, stepRow, undoPath } from './nextsteps.js';
 
 describe('next steps', () => {
   const view = nextSteps(steps);
@@ -83,6 +84,28 @@ describe('his own words as a step', () => {
     expect(undoPath({ method: 'POST', path: '/api/decisions/next-steps/s_1' })).toBeNull();
     expect(undoPath({ method: 'DELETE', path: '/api/decisions/next-steps/' })).toBeNull();
     expect(stepRow({ id: 'plan:x', source: 'plan', text: 'Sell', undo: { method: 'DELETE', path: '/api/decisions/next-steps/s_1' } }).undo).toBeNull();
+  });
+
+  it('offers Done only where the desk says the step is his to close', () => {
+    const plan = nextSteps(given).items;
+    expect(plan[0].done).toBe('/api/decisions/next-steps/g_5d0c7a41e2b9/done');
+    expect(plan[0].undo).toBe('/api/decisions/next-steps/g_5d0c7a41e2b9');
+    expect(plan[0].mine).toBe(false);
+    expect(dated.done).toBe('/api/decisions/next-steps/s_20261109150000_32032d_4835/done');
+    expect(view.items[0].done).toBeNull();
+    expect(closePath({ method: 'DELETE', path: '/api/decisions/next-steps/g_1/done' }, 'done')).toBeNull();
+    expect(closePath({ method: 'POST', path: 'https://elsewhere.example/g_1/done' }, 'done')).toBeNull();
+    expect(closePath({ method: 'POST', path: '/api/decisions/next-steps//done' }, 'done')).toBeNull();
+    expect(closePath({ method: 'POST', path: '/api/decisions/next-steps/g_1/pass' }, 'done')).toBeNull();
+    expect(closePath(null, 'done')).toBeNull();
+  });
+
+  it('never words a plan step whose window has passed as late', () => {
+    const plan = nextSteps(given).items;
+    expect(plan[0].stamp).toBe('Nov 3');
+    expect(plan[0].meta).toBe('Due now');
+    expect(plan[1].meta).toBe('Due now · to Nov 12');
+    expect(JSON.stringify(plan.slice(0, 2))).not.toMatch(/late|missed|overdue/i);
   });
 
   it('reads the step a pass became, and nothing when it became none', () => {

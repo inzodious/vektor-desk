@@ -33,10 +33,16 @@ export function undoPath(undo) {
   return undo && undo.method === 'DELETE' && typeof undo.path === 'string' && undo.path.startsWith(UNDO_BASE) && undo.path.length > UNDO_BASE.length ? undo.path : null;
 }
 
-export function stepRow(s, readings = null) {
+export function closePath(act, tail) {
+  return act && act.method === 'POST' && typeof act.path === 'string' && act.path.startsWith(UNDO_BASE) && act.path.endsWith(`/${tail}`) && act.path.length > UNDO_BASE.length + tail.length + 1 ? act.path : null;
+}
+
+export function stepRow(s, readings = null, asOf = null) {
   const date = dayLabel(s.date || '');
-  const until = dayLabel(s.until || '');
   const mine = s.source === 'you';
+  const done = closePath(s.done, 'done');
+  const over = !!done && !!asOf && typeof s.until === 'string' && s.until < asOf;
+  const until = over ? '' : dayLabel(s.until || '');
   const read = mine ? readWords(s.read) : null;
   const window = date && until ? `to ${until}` : !date && until ? `Until ${until}` : null;
   const meta = [mine ? 'Your words' : null, STATE[s.status] || null, window, plainLine(s.when)].filter(Boolean);
@@ -54,14 +60,16 @@ export function stepRow(s, readings = null) {
     basis: plainLine(s.basis),
     changes: plainLine(s.changes_if),
     queue: queued ? `/decisions?d=${encodeURIComponent(queued)}` : null,
-    undo: mine ? undoPath(s.undo) : null,
+    done,
+    undo: mine || done ? undoPath(s.undo) : null,
     ...evidenceOf(s, readings),
   };
 }
 
 // ---------- the list ----------
 export function nextSteps(d) {
-  const rows = (list) => (Array.isArray(list) ? list : []).filter((s) => s && s.id).map((s) => stepRow(s, d?.readings));
+  const asOf = typeof d?.as_of === 'string' ? d.as_of.slice(0, 10) : null;
+  const rows = (list) => (Array.isArray(list) ? list : []).filter((s) => s && s.id).map((s) => stepRow(s, d?.readings, asOf));
   const items = rows(d?.items);
   const standing = rows(d?.standing);
   const days = Number(d?.days) > 0 ? Number(d.days) : 90;
@@ -74,6 +82,16 @@ export function addedStep(out) {
   if (!s || typeof s !== 'object' || !s.id) return null;
   const row = stepRow(s);
   return { id: row.id, text: row.text, read: row.read, undo: row.undo };
+}
+
+export async function doneStep(path) {
+  try {
+    await postJson(path, null);
+    return 'Marked done. It is off your next steps.';
+  } catch (e) {
+    if (e.status === 404 || e.status === 409) return 'It had already left your next steps.';
+    throw e;
+  }
 }
 
 export async function undoStep(path) {
