@@ -1,7 +1,9 @@
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from desk.config import Config
+from desk.decisions.given import open_steps as given_steps
 from desk.decisions.plan import AUTO, LAND_WINDOW_DAYS, _today, upcoming_deposits
 from desk.decisions.plans import BUYS, LOT_TEXT, SELLS, approved_plans
 from desk.decisions.profile import active_profile, margin_rate
@@ -11,6 +13,10 @@ from desk.decisions.said import loose
 from desk.decisions.store import session
 
 DAYS = 90
+REMIND_DAYS = 30
+SOON_DAYS = 7
+REMIND_WHY_MAX = 160
+PATH = "/api/decisions/next-steps"
 SHELTERED = re.compile(r"hsa|health savings|\bira\b|roth|rollover|retire|401|403|457|529", re.I)
 AGREED_DAYS = 30
 WHY_MAX = 240
@@ -110,6 +116,7 @@ def _cite(rows: dict[str, dict], key: str) -> list[dict]:
 def _row(rid: str, text: str, source: str, *, evidence: list[dict] | None = None, **more) -> dict:
     base = {"id": rid, "symbol": None, "date": None, "until": None, "text": text, "detail": None, "why": None, "basis": None}
     base |= {"changes_if": None, "source": source, "ref": None, "status": None, "completes": None, "when": None, "read": None, "undo": None}
+    base |= {"done": None, "pass": None}
     evidence = evidence or []
     return base | more | {"evidence": evidence, "backed": evidence[0]["reading"] if evidence else None}
 
@@ -357,8 +364,34 @@ def _you_row(s: dict, lib: dict, tz: str) -> dict:
         status=s["status"] if s["due"] else None,
         completes="broker" if traded else "you",
         read={"date": s["due"], "until": s["until"], "phrase": s["phrase"]} if s["due"] else None,
-        undo={"method": "DELETE", "path": f"/api/decisions/next-steps/{s['id']}"},
+        **_actions(s["id"]),
         evidence=_cite(lib, s["kind"]),
+    )
+
+
+def _actions(step_id: str) -> dict:
+    return {
+        "undo": {"method": "DELETE", "path": f"{PATH}/{step_id}"},
+        "done": {"method": "POST", "path": f"{PATH}/{step_id}/done"},
+        "pass": {"method": "POST", "path": f"{PATH}/{step_id}/pass"},
+    }
+
+
+def _given_row(s: dict, today: str, tz: str) -> dict:
+    return _row(
+        f"given:{s['id']}",
+        s["text"],
+        "agreed",
+        symbol=s["symbol"],
+        date=s["due"],
+        until=s["until"] if s["until"] != s["due"] else None,
+        why=_first_sentence(s["why"]),
+        basis=f"Your plan of {day_words(s['plan_date'], tz)}: {s['plan']}.",
+        changes_if="Yours to mark done or pass on. A revised plan replaces it.",
+        ref={"step_id": s["id"], "key": s["key"]},
+        status="upcoming" if today < s["due"] else "open",
+        completes="you",
+        **_actions(s["id"]),
     )
 
 
@@ -389,7 +422,40 @@ def next_steps(cfg: Config, *, days: int = DAYS, now: datetime | None = None) ->
     dated += _deposit_rows(upcoming_deposits(cfg, days=days, now=moment), today.isoformat(), dated, agreed, routes, owing, lib, rate, tz)
     mine = [s for s in loose(cfg, now=moment) if not (s["due"] and s["symbol"] and (s["symbol"], s["kind"] in SELLS) in planned)]
     dated += [_you_row(s, lib, tz) for s in mine if s["due"] and (s["status"] == "open" or s["due"] <= ahead)]
+    dated += [_given_row(s, today.isoformat(), tz) for s in given_steps(cfg) if s["due"] <= ahead]
     items = sorted(dated, key=lambda r: (r["date"], r["symbol"] or "", r["id"]))
     said = [_you_row(s, lib, tz) for s in mine if not s["due"]]
     standing = [*windows, *(_agreed_row(d, lib, tz) for d in agreed), *_rule_rows(cfg, lib, rate), *said, *undated]
     return {"as_of": today.isoformat(), "days": days, "count": len(items), "items": items, "standing": standing, "readings": READINGS}
+
+
+# ---- Reminders ----
+
+
+def reminders(cfg: Config, today: date | None = None, *, days: int = REMIND_DAYS, now: datetime | None = None) -> dict:
+    if now is None and today is not None:
+        now = datetime.combine(today, time(12), ZoneInfo(cfg.timezone))
+    listed = next_steps(cfg, days=days, now=now)
+    day = date.fromisoformat(listed["as_of"])
+    items = []
+    for r in listed["items"]:
+        if r["completes"] == "desk" or r["status"] in ("done", "passed"):
+            continue
+        start = date.fromisoformat(r["date"])
+        end = date.fromisoformat(r["until"] or r["date"])
+        state = "now" if start <= day else "soon" if (start - day).days <= SOON_DAYS else "later"
+        why = _first_sentence(r["why"])
+        if why and len(why) > REMIND_WHY_MAX:
+            why = why[: REMIND_WHY_MAX - 1].rstrip() + "…"
+        items.append(
+            {
+                "id": r["id"],
+                "text": r["text"],
+                "due_from": start.isoformat(),
+                "due_to": end.isoformat(),
+                "days_left": (end - day).days,
+                "state": state,
+                "why": why,
+            }
+        )
+    return {"as_of": listed["as_of"], "items": items}

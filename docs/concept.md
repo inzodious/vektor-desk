@@ -138,6 +138,7 @@ The plan desk writes through `desk.decisions.plans.save_draft`. It never changes
   | Desk note he agreed to | In `standing` for 30 days. A margin note ends when the debit reads zero |
   | Rule | `no_margin_buys` and `no_new_single_stocks`, in `standing` |
   | His own words | A reason he types when he passes on a proposal. See the table below |
+  | His plan file | Dated action items from a plan written with him (for example his next six paychecks). `source` `agreed`, `completes` `you`, basis "Your plan of Dec 16: <name>". See the table below |
   | No-buy window | One `standing` row per symbol while a harvest step holds buys back |
 
   | Field | Holds |
@@ -165,6 +166,21 @@ The plan desk writes through `desk.decisions.plans.save_draft`. It never changes
   | Passes from the last 60 days | Read the same way on the next read of the list, once per record |
   | Afterwards | A fill at the broker completes it. A window that ends without one retires it. Both are written on the proposal he passed (`step_done`, `step_retired`). An approved plan step for the same symbol and side hides it. `DELETE /api/decisions/next-steps/{id}` takes it off for good |
   | For the desks | His dated steps are part of `open_steps`, so a desk proposal that pulls against one is cleared by the same plan check |
+
+  | His plan file | Rule |
+  |---|---|
+  | Shape | `{"plan": "Next six paychecks", "written": "2026-12-16", "steps": [{"key": "card-1k", "text": "Move $1,000 to the bank for the card", "from": "2026-12-16", "to": "2026-12-19", "why": "One sentence.", "symbol": null}]}`. `text` and `from` are required; `to` defaults to `from`; `key` keeps a step's state across revisions; nothing else is read. Up to 60 steps |
+  | In | `PUT /api/decisions/next-steps/plan` with the file as the body. It never comes through the repo. A bad file is refused whole with a plain reason |
+  | Revised plan | Loading a new file replaces the last: an open step missing from it leaves as `replaced`, a step that comes back keeps done or passed, so nothing he finished returns |
+  | Out | `GET /api/decisions/next-steps/plan` shows the plan's name, date and every step with its status |
+  | Done, pass | `POST /api/decisions/next-steps/{id}/done`, `POST /api/decisions/next-steps/{id}/pass` `{reason?}`, for these and his own-words steps; the row carries both paths as `done` and `pass`. `DELETE` on a plan-file step is a pass. Overdue steps stay listed until one of these, never worded as missed |
+
+  | Reminders (email) | Rule |
+  |---|---|
+  | Read | `desk.decisions.reminders(cfg, today)` or `GET /api/decisions/reminders?days=30` returns `{as_of, items: [{id, text, due_from, due_to, days_left, state, why}]}`, ordered by date |
+  | Which steps | Dated steps he acts on: his plan file, his own words, approved stock plan trades and reviews (he places the trades; the fill closes them) and a deposit route he approved or has waiting. Nothing that completes without him (a deposit landing, a debit repay, a desk note he agreed to) and no standing rules |
+  | State | `now`: window open, due today, or past due and still open. `soon`: starts within 7 days. `later`: within `days` |
+  | Repeats | Every weekday until done, passed, or filled at the broker. This replaces the one-alert-at-window-open rule for the email only; phone alerts stay as they are |
 
   A row with `stance` `against` cites a test of the opposite (borrowing to buy a dip, for the no-margin rule), so its reading is flipped. A step the lab does not back stays on the list and says so; it is his to change.
 - FI projection: the path to the FI number at current contributions, with scenarios (contribution changes, return assumptions, a drawdown at a bad time). Lines and bars only, no area fills.

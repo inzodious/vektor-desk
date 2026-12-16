@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from desk.config import Config
-from desk.decisions import plan, plans, records, risk, said, starter, steps, tickets, yamlfile
+from desk.decisions import given, plan, plans, records, risk, said, starter, steps, tickets, yamlfile
 from desk.decisions import profile as profiles
 from desk.decisions import rules as ruleset
 from desk.decisions.store import session
@@ -147,9 +147,48 @@ def get_next_steps(cfg: Cfg, days: int = Query(steps.DAYS, ge=0, le=366)) -> JSO
     return fresh(steps.next_steps(cfg, days=days))
 
 
+@router.get("/next-steps/plan")
+def get_given_plan(cfg: Cfg) -> JSONResponse:
+    return fresh(given.current(cfg))
+
+
+@router.put("/next-steps/plan")
+async def put_given_plan(request: Request, cfg: Cfg) -> JSONResponse:
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "That is not JSON.") from None
+    return act(given.load, cfg, body)
+
+
+@router.get("/reminders")
+def get_reminders(cfg: Cfg, days: int = Query(steps.REMIND_DAYS, ge=0, le=366)) -> JSONResponse:
+    return fresh(steps.reminders(cfg, days=days))
+
+
+class StepPass(BaseModel):
+    reason: str | None = None
+
+
+def _which(step_id: str):
+    return given if step_id.startswith("g_") else said
+
+
 @router.delete("/next-steps/{step_id}")
 def delete_next_step(step_id: str, cfg: Cfg) -> JSONResponse:
+    if step_id.startswith("g_"):
+        return act(given.pass_step, cfg, step_id)
     return act(said.remove, cfg, step_id)
+
+
+@router.post("/next-steps/{step_id}/done")
+def done_next_step(step_id: str, cfg: Cfg) -> JSONResponse:
+    return act(_which(step_id).mark_done, cfg, step_id)
+
+
+@router.post("/next-steps/{step_id}/pass")
+def pass_next_step(step_id: str, cfg: Cfg, body: StepPass | None = None) -> JSONResponse:
+    return act(_which(step_id).pass_step, cfg, step_id, body.reason if body else None)
 
 
 @router.get("/plans/{symbol}")

@@ -132,6 +132,21 @@ CREATE TABLE IF NOT EXISTS loose_steps (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS given_steps (
+  id TEXT PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,
+  plan TEXT NOT NULL,
+  plan_date TEXT NOT NULL,
+  text TEXT NOT NULL,
+  why TEXT,
+  symbol TEXT,
+  due TEXT NOT NULL,
+  until TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'done', 'passed', 'replaced')),
+  status_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS plan_step_state (
   symbol TEXT NOT NULL,
   step_id TEXT NOT NULL,

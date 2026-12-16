@@ -25,6 +25,7 @@ _EXPORTS = {
     "log_trade": "records",
     "mark_placed": "records",
     "next_steps": "steps",
+    "reminders": "steps",
     "notes": "records",
     "pass_on": "records",
     "queue": "records",
