@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const DIR = fileURLToPath(new URL('../src/fixtures/', import.meta.url));
@@ -121,7 +121,9 @@ const gate = (n, over) => { const [status, value, unit, text] = over || PASS[n];
 const company = (rank, symbol, name, verdict, over = {}, o = {}) => {
   const list = GATES.map((g) => gate(g.n, over[g.n]));
   const passed = list.filter((g) => g.status === 'pass').length;
-  return { symbol, name, source: 'plan', plan_status: passed === 7 ? 'passes' : 'watch', held: false, rank, passes_today: passed === 7, verdict, passed, of: 7, price_to_average: 0.8, fiscal_year_end: '2025-12-31', filed: '2026-02-14', gates: list, ...o };
+  const scored = list.filter((g) => g.status !== 'no_data').length;
+  const status = o.plan_status || (passed === 7 ? 'passes' : 'watch');
+  return { symbol, name, source: 'plan', plan_status: status, held: false, rank, passes_today: passed === 7, verdict, passed, scored, of: 7, plan_says: scored < 7 ? `Plan says ${status}` : null, price_to_average: 0.8, fiscal_year_end: '2025-12-31', filed: '2026-02-14', gates: list, ...o };
 };
 const flagOf = (cleared) => [{ accession: 'SPLT-0001', filed: '2026-10-20', items: ['5.02'], what: ['an officer or director change'], url: 'https://example.test/SPLT/0001', cleared }];
 const ROWS = [
@@ -131,11 +133,20 @@ const ROWS = [
   company(4, 'DEBT', 'Debt Company (synthetic)', 'Fails gates 1 and 2', { 1: ['fail', 6.4, 'pct', 'Return on capital averaged 6.4% over 5 years, lowest year 5.3%.'], 2: ['fail', 5.9, 'x', 'Net debt is 5.9 times EBITDA.'] }),
   company(5, 'NEWC', 'New Company (synthetic)', 'No data on gates 1, 3 and 4', { 1: ['no_data', null, null, 'Only 3 of 5 years have operating income, equity and debt in the filings.'], 3: ['no_data', null, null, 'Fewer than 5 fiscal years in the filings.'], 4: ['no_data', null, null, 'Fewer than 6 years of share counts in the filings.'] }),
 ];
-const scorecard = (o = {}) => ({ as_of: MONDAY, status: 'ok', note: null, disclosure: DISCLOSURE, plan: PLAN, gates: GATES, limits: { roic_avg_pct: 15, roic_min_pct: 10, net_debt_to_ebitda: 2, revenue_growth_pct: 5, earnings_growth_pct: 7, growth_years: 4, share_years: 5, share_room_pct: 1, lookthrough_pct: 3 }, counts: { names: 5, passing: 1, flagged: 1, no_data: 1 }, rows: ROWS, caveats: ['Figures are from each company’s annual filings with the SEC. A company that files under other accounting rules has no figures here.', 'Gate 6 only flags filings. It does not judge them: read the filing, then clear the flag or leave it.', 'Ranked by gates passed, then by forward P/E against the company’s own average.'], ...o });
+const scorecard = (o = {}) => ({ as_of: MONDAY, status: 'ok', scored: 'run', headline: '1 of 4 fully scored pass today · 1 flagged · 1 short on data', note: null, disclosure: DISCLOSURE, plan: PLAN, gates: GATES, limits: { roic_avg_pct: 15, roic_min_pct: 10, net_debt_to_ebitda: 2, revenue_growth_pct: 5, earnings_growth_pct: 7, growth_years: 4, share_years: 5, share_room_pct: 1, lookthrough_pct: 3 }, counts: { names: 5, scored: 4, passing: 1, flagged: 1, no_data: 1 }, rows: ROWS, caveats: ['Figures are from each company’s annual filings with the SEC. A company that files under other accounting rules has no figures here.', 'Gate 6 only flags filings. It does not judge them: read the filing, then clear the flag or leave it.', 'Ranked by gates passed, then by forward P/E against the company’s own average.'], ...o });
 
 write('engine.gates', scorecard());
-write('engine.gates.cleared', scorecard({ counts: { names: 5, passing: 2, flagged: 0, no_data: 1 }, rows: ROWS.map((r) => (r.symbol === 'SPLT' ? company(2, 'SPLT', 'Split Company (synthetic)', 'Passes today', { 6: ['pass', 0, 'flags', 'One filing flagged and cleared by you.', flagOf(true)] }) : r)) }));
-write('engine.gates.unscored', scorecard({ status: 'not_ready', note: 'The scorecard fills in after one night of research on the plan’s companies.', counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [] }));
+write('engine.gates.cleared', scorecard({ headline: '2 of 4 fully scored pass today · 1 short on data', counts: { names: 5, scored: 4, passing: 2, flagged: 0, no_data: 1 }, rows: ROWS.map((r) => (r.symbol === 'SPLT' ? company(2, 'SPLT', 'Split Company (synthetic)', 'Passes today', { 6: ['pass', 0, 'flags', 'One filing flagged and cleared by you.', flagOf(true)] }) : r)) }));
+const NO_PE = ['no_data', null, null, 'No forward P/E on file yet.'];
+const NOW_ROWS = [
+  company(1, 'GOOD', 'Good Company (synthetic)', 'No data on gate 5', { 5: NO_PE }, { plan_status: 'passes' }),
+  company(2, 'SPLT', 'Split Company (synthetic)', 'Flagged, your call', { 5: NO_PE, 6: ['flagged', 1, 'flags', 'Flagged, your call: an officer or director change filed on 2026-10-20.', flagOf(false)] }),
+  company(3, 'NOVA', 'Nova Systems (synthetic)', 'No data on gate 5', { 5: NO_PE }, { held: true, source: 'watchlist', plan_status: 'fair value' }),
+  company(4, 'DEBT', 'Debt Company (synthetic)', 'Fails gates 1 and 2', { 1: ['fail', 6.4, 'pct', 'Return on capital averaged 6.4% over 5 years, lowest year 5.3%.'], 2: ['fail', 5.9, 'x', 'Net debt is 5.9 times EBITDA.'], 5: NO_PE }),
+  company(5, 'NEWC', 'New Company (synthetic)', 'No data on gates 1, 3, 4 and 5', { 1: ['no_data', null, null, 'Only 3 of 5 years have operating income, equity and debt in the filings.'], 3: ['no_data', null, null, 'Fewer than 5 fiscal years in the filings.'], 4: ['no_data', null, null, 'Fewer than 6 years of share counts in the filings.'], 5: NO_PE }),
+];
+write('engine.gates.now', scorecard({ scored: 'now', headline: 'None fully scored yet · 1 flagged · 5 short on data', note: 'Scored just now from the figures the Desk already holds. A gate with no figure yet fills in after the next research run.', counts: { names: 5, scored: 0, passing: 0, flagged: 1, no_data: 5 }, rows: NOW_ROWS }));
+write('engine.gates.unscored', scorecard({ status: 'not_ready', scored: null, headline: null, note: 'The scorecard fills in after one night of research on the plan’s companies.', counts: { names: 0, scored: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [] }));
 for (const scenario of ['fresh', 'never', 'empty']) write(`engine.gates.${scenario}`, { as_of: MONDAY, status: 'not_ready', note: 'No flight plan is loaded yet.', disclosure: null, plan: null, gates: [], limits: {}, counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [], caveats: [] });
 
 // ---------- company slot against the S&P 500: invented purchases ----------
@@ -202,3 +213,13 @@ const boardBase = {
 };
 write('engine.strategy-board', boardBase);
 for (const scenario of ['fresh', 'never', 'empty']) write(`engine.strategy-board.${scenario}`, { ...boardBase, status: 'not_ready', source: null, model: null, as_of: null, written: null, prices_through: null, disclosure: null, verdicts: [], ranked: [], holdings: [], method: null, note: 'No strategy board is stored yet.' });
+
+// ---------- compare with a series left out ----------
+const leftOut = (file, drop) => {
+  const body = JSON.parse(readFileSync(fileURLToPath(new URL(`../src/fixtures/compare.${file}.json`, import.meta.url)), 'utf8'));
+  const ids = body.ids.filter((id) => !drop.includes(id));
+  write(`compare.leftout.${file}`, { ...body, ids, missing: drop, note: `Left out, no price history: ${drop.join(', ')}.`, series: Object.fromEntries(ids.map((id) => [id, body.series[id]])), table: body.table.filter((r) => ids.includes(r.id)) });
+};
+leftOut('FXAIX_FTEC_VXUS_BND_ACME', ['ACME']);
+leftOut('portfolio_shadow_plan_shadow', ['shadow:plan_shadow']);
+leftOut('FXAIX_FTEC_VXUS', ['VXUS']);

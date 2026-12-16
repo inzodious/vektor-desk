@@ -29,7 +29,7 @@ function fixtureApi() {
     const end = (url.searchParams.get('end') || '').replace(/[^0-9-]+/g, '');
     const base = url.pathname.slice(5).replace(/\/+$/, '').replace(/\//g, '.') || 'index';
     const under = SCENARIO_BASE[scenario] || '';
-    const tries = [scenario && kind && `${base}.${scenario}.${kind}`, scenario && `${base}.${scenario}`, under && kind && `${base}.${under}.${kind}`, under && `${base}.${under}`, kind && end && `${base}.${kind}.${end}`, kind && `${base}.${kind}`, ids && `${base}.${ids}`, symbol && `${base}.${symbol}`, scopeId && `${base}.${scopeId}`, symbol && `${base}.any`, base].filter(Boolean);
+    const tries = [scenario && ids && `${base}.${scenario}.${ids}`, scenario && kind && `${base}.${scenario}.${kind}`, scenario && `${base}.${scenario}`, under && kind && `${base}.${under}.${kind}`, under && `${base}.${under}`, kind && end && `${base}.${kind}.${end}`, kind && `${base}.${kind}`, ids && `${base}.${ids}`, symbol && `${base}.${symbol}`, scopeId && `${base}.${scopeId}`, symbol && `${base}.any`, base].filter(Boolean);
     const file = tries.map((t) => `${FIXTURES}${t}.json`).find((f) => existsSync(f));
     res.setHeader('Cache-Control', 'no-store');
     if (!file) {

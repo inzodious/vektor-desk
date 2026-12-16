@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import base from '../fixtures/engine.gates.json';
 import cleared from '../fixtures/engine.gates.cleared.json';
 import none from '../fixtures/engine.gates.fresh.json';
+import now from '../fixtures/engine.gates.now.json';
 import waiting from '../fixtures/engine.gates.unscored.json';
 import { gates } from './gates.js';
 import { guideFor } from './guide.js';
@@ -10,14 +11,36 @@ describe('the seven-gate scorecard', () => {
   const v = gates(base);
 
   it('ranks the names as sent: a name, a verdict and gates passed', () => {
-    expect(v.rows.map((r) => [r.rank, r.name, r.verdict, r.number, r.tone])).toEqual([
-      [1, 'Good Company (synthetic)', 'Passes today', '7 of 7', 'ok'],
-      [2, 'Split Company (synthetic)', 'Flagged, your call', '6 of 7', 'watch'],
-      [3, 'Nova Systems (synthetic)', 'Fails gate 5', '6 of 7', ''],
-      [4, 'Debt Company (synthetic)', 'Fails gates 1 and 2', '5 of 7', ''],
-      [5, 'New Company (synthetic)', 'No data on gates 1, 3 and 4', '4 of 7', ''],
+    expect(v.rows.map((r) => [r.rank, r.name, r.verdict, r.count, r.tone])).toEqual([
+      [1, 'Good Company (synthetic)', 'Passes today', '7 of 7 gates', 'ok'],
+      [2, 'Split Company (synthetic)', 'Flagged, your call', '6 of 7 gates', 'watch'],
+      [3, 'Nova Systems (synthetic)', 'Fails gate 5', '6 of 7 gates', ''],
+      [4, 'Debt Company (synthetic)', 'Fails gates 1 and 2', '5 of 7 gates', ''],
+      [5, 'New Company (synthetic)', 'No data on gates 1, 3 and 4', '4 of 4 scored', ''],
     ]);
-    expect(v).toMatchObject({ state: 'ok', head: '1 of 5', sub: 'pass today · 1 flagged · 1 name short on data', plan: 'Sample flight plan' });
+    expect(v).toMatchObject({ state: 'ok', head: '1 of 4', sub: 'fully scored pass today · 1 flagged · 1 short on data', plan: 'Sample flight plan', scoredNote: null });
+  });
+
+  it('shows the headline as sent, and counts for itself only when none is sent', () => {
+    const fresh = gates(now);
+    expect([fresh.head, fresh.sub].join(' ')).toBe(now.headline);
+    expect(fresh).toMatchObject({ head: 'None', sub: 'fully scored yet · 1 flagged · 5 short on data' });
+    expect(gates({ ...base, headline: undefined })).toMatchObject({ head: '1 of 5', sub: 'pass today · 1 flagged · 1 name short on data' });
+    expect(gates({ ...base, headline: '{"raw": 1}' }).head).toBe('1 of 5');
+  });
+
+  it('counts passed of the gates scored and says what the plan says only while a gate has no data', () => {
+    expect(gates(now).rows.map((r) => [r.symbol, r.count, r.planSays])).toEqual([
+      ['GOOD', '6 of 6 scored', 'Plan says passes'],
+      ['SPLT', '5 of 6 scored', 'Plan says watch'],
+      ['NOVA', '6 of 6 scored', 'Plan says fair value'],
+      ['DEBT', '4 of 6 scored', 'Plan says watch'],
+      ['NEWC', '3 of 3 scored', 'Plan says watch'],
+    ]);
+    expect(v.rows.map((r) => r.planSays)).toEqual([null, null, null, null, 'Plan says watch']);
+    expect(gates({ ...base, rows: [{ ...base.rows[4], scored: undefined, plan_says: undefined }] }).rows[0]).toMatchObject({ count: '4 of 7 gates', planSays: null });
+    expect(gates(now).scoredNote).toBe('Scored just now from the figures the Desk already holds. A gate with no figure yet fills in after the next research run.');
+    expect(gates(waiting).scoredNote).toBeNull();
   });
 
   it('keeps no data and flagged as their own states, never pass or fail', () => {

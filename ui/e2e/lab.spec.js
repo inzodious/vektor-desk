@@ -91,6 +91,31 @@ test('risk shows the drop, six instruments and every chart', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test('the risk scatter keeps what has prices and folds away what has none', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/portfolio/risk?scenario=leftout');
+  const card = page.getByTestId('risk-return');
+  await expect(card.locator('[data-point]')).toHaveCount(5);
+  const fold = card.getByTestId('risk-return-left');
+  await expect(fold.locator('> summary')).toHaveText('2 not drawn');
+  await expect(fold.locator('.about-body')).toBeHidden();
+  await fold.locator('> summary').click();
+  await expect(fold.locator('.about-body')).toHaveText('No price history yet: ACME, Safe mix.');
+  await page.goto('/portfolio/risk');
+  await expect(page.getByTestId('risk-return').locator('[data-point]')).toHaveCount(7);
+  await expect(page.getByTestId('risk-return-left')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a comparison with one item left out draws the rest and says which', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/research/compare?ids=FXAIX,FTEC,VXUS&scenario=leftout');
+  await expect(page.getByRole('status').filter({ hasText: 'Left out' })).toHaveText('Left out, no price history: VXUS.');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('.compare-t tbody tr')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
 test('a risk instrument opens its windows and closes on Escape', async ({ page }) => {
   await page.goto('/portfolio/risk');
   await page.locator('[data-kpi="risk.vol"]').click();
