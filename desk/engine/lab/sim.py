@@ -231,6 +231,8 @@ def _to_target(data: LabData, spec: Spec, weights: dict[str, float], day: str) -
 
 
 def _benchmark(data: LabData, spec: Spec) -> dict[str, float]:
+    if spec.bench_mix and all(s in data.series for s in spec.bench_mix):
+        return dict(spec.bench_mix)
     if spec.benchmark and spec.benchmark in data.series:
         return {spec.benchmark: 1.0}
     mix = {s: w for s, w in data.plan_mix.items() if s in data.series}

@@ -12,10 +12,12 @@ def at(s):
 
 def test_repo_crontab_parses_and_mirror_runs_twice_a_day():
     assert parse(Path("deploy/crontab").read_text()) == []
-    job, copy = package_jobs(["mirror"])
+    job, copy, prefs, midday = package_jobs(["mirror"])
     assert job.due(at("2026-11-09T08:00")) and job.due(at("2026-11-09T17:00"))
     assert not job.due(at("2026-11-09T08:01"))
     assert copy.name == "backup-nightly" and copy.title == "Nightly copy" and copy.due(at("2026-11-09T23:35")) and copy.heavy
+    assert prefs.due(at("2026-11-09T06:40")) and not prefs.due(at("2026-11-08T06:40")) and not prefs.heavy
+    assert midday.due(at("2026-11-09T12:30")) and prefs.command[-3:] == ["-m", "desk.mirror", "--prefs"]
 
 
 def test_fields_steps_ranges_and_weekdays():

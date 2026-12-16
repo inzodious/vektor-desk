@@ -512,7 +512,7 @@ Code: `desk.engine.preflight.check_trade(cfg, trade, ticket_id=None)`; the trade
 | Conviction hold | A buy of the symbol that ends above `band_max_pct`, or any margin-funded buy of it (also breaks the hold in Plan rules). The symbol is left out of the single-stock band and the satellite total | Nothing; inside or under the band is ok |
 | Drift after | | Largest drift grows past the drift limit |
 | Funding | A buy is margin-funded or cash runs short, with the monthly interest in dollars and the drop to a call. Cash and debit come from the same `desk.engine.cash.picture` as `cash.ready` and `margin.debit`, so "Cash covers" is the account's ready cash. A cash buy with no account named is checked against the account holding the most ready cash | |
-| Wash sales | A buy within 30 days of a loss sale of that symbol; a loss sale within 30 days of a buy of it in any account | A scheduled deposit or dividend reinvest would buy it back; a possibly identical fund |
+| Wash sales | A buy within 30 days of a loss sale of that symbol, in every account whatever `tax.wash_sale_accounts` lists (the HSA and the 401(k) count); a loss sale within 30 days of a buy of it in any account | A scheduled deposit or dividend reinvest would buy it back; a possibly identical fund |
 | Lots and tax | | No lot export; lots cover fewer shares than the sale; a harvest that realizes a gain |
 | Plan rules | A buy breaks a rule that held before | A sale breaks one; a rule already off before and no worse |
 
@@ -815,6 +815,71 @@ Module `desk.engine.planfacts`. The numbers a stock plan is written from, one ro
 
 For the plans desk: `planfacts.facts(cfg, symbol=None)` returns the rows and raises `planfacts.NotReady` before the first engine run. Every price a plan may name as a zone is in `zones` or `numbers`.
 
+## Flight plan
+
+The plan is one JSON file he loads (stored by Decisions, read with `desk.decisions.flightplan.load(cfg)`). Its figures are his and never enter the repo; tests use an invented plan of the same shape. Engine functions take the plan dict. No model is called.
+
+### Caps and the no-buy list
+
+Code: `desk.engine.caps`. Served by `GET /api/engine/caps`.
+
+| Item | Rule |
+|---|---|
+| Account | Shares are of the account the plan names in `account`; with none, every account whose name has no sheltered word (HSA, 401(k), IRA). Cash counts in the total |
+| Bucket share | Value of the bucket's `symbols` over the total. A stock the plan does not list sits with the company picks (the bucket that lists `berkshire.symbol`); anything else unlisted is shown as `unassigned`. The bucket with no `symbols` is cash |
+| Symbols | Matched without punctuation, so `BRK.B` and `BRKB` are one |
+| Capped name | From `caps.<name>_pct` and `caps.<name>_trim_above_pct` (else `breakthrough_rules.<name>_cap` and `<name>_trim_above`): over the cap is `watch` (no new money), past the trim line is `act` with the dollars back to the cap |
+| Its bucket | Over the bucket's `cap` is `watch`, with the account value at which it is back inside |
+| Berkshire | Over `berkshire.cap_pct` is `watch` |
+| One company | Any other stock over `caps.single_company_pct` is `watch`, trim to `caps.single_company_trim_to_pct`. No limit in the plan, no alert: the code holds no limit of its own |
+| No buy until | One row per symbol sold at a loss in the last 30 days in any account: `until` is the sale day plus 31 days, the first day a buy no longer washes the loss. Same date as `clears` on the wash calendar |
+| Preflight | A buy of that symbol before `until` is `act` on the Wash sales lamp in every account, so the ticket is blocked |
+
+Answer: `{as_of, today, plan {name, written}, accounts, total, buckets, alerts, no_buy, note}`.
+
+| Field | Shape |
+|---|---|
+| `buckets[]` | `{key, name, share_pct, value, target_pct, cap_pct, status: ok\|over, rule, symbols [{symbol, share_pct, value}]}` |
+| `alerts[]` | `{id, status: ok\|watch\|act, line, share_pct, cap_pct, symbols}` plus `trim_above_pct, trim_usd` (capped name), `clears_at_usd` (its bucket), `trim_to_pct` (one company). Ids: `<name>_cap`, `<bucket>_cap`, `berkshire_cap`, `single_company`. Always four when the plan has all four limits |
+| `no_buy[]` | `{symbol, sold, until, days_left, loss, sold_in, line}` |
+| `note` | Set when there is no plan or no holdings yet; `no_buy` is filled either way |
+
+### Checkpoint readings
+
+Code: `desk.engine.flight.judge(cfg, checkpoint, today)` returns `{value, passed, as_of}` or nothing. `value` is at most 40 characters, failing part first. Decisions calls it and records the verdict on or after the checkpoint's date.
+
+| Checkpoint `source` | Reading | Passes when |
+|---|---|---|
+| `positions` | The capped name's share, then each bucket's share | The capped name is at or under its cap and every bucket is within 3 points of its `after_december`. With `expect` on the checkpoint (`shares`, `value_usd`, `cash_usd`, `within_pct`) those are checked instead of the buckets |
+| `realized gains` | Realized short plus long term for the checkpoint's year | Only judged against `expect.realized_usd` (within `within_usd`, else 15%); with no target the reading has no verdict |
+
+### FI view against the plan
+
+Code: `desk.engine.fiplan`. Computed in the nightly run, stored as the `fi_plan` view, served by `GET /api/engine/fi-plan`. `desk.engine.flight.scenario_line(cfg, today)` returns its `line` (at most 80 characters) for the flight card.
+
+| Item | Rule |
+|---|---|
+| Lines | Each scenario's `results.<case>.median_path_k`, one point a year from `simulation.first_point` (else `horizon.to`). Values are dollars as the accounts read. With `simulation.start_usd` and a `monthly` list (`{date, p10, p50, p90}`) on a scenario's results, the line starts at the plan's start and follows those points first |
+| Band | The 10th and 90th percentile paths of the base case, which is `simulation.base`, else `scenario_notes.base_case`. No scenario letter or target is written in the code |
+| His balance | `start_usd` plus the change in every account the desk holds since `start_date` (`simulation.accounts` narrows them), plus the plan's payroll amount per payday for any `payroll_investing_per_check` account the desk cannot see, with no market moves. With no `start_usd` it is what the desk held that day |
+| Which line | The nearest median today. Lines within 1% of each other count as one, and the base case names it. Under the lowest or over the highest reads Below or Ahead of. When all lines are still one, the sentence says it is too early to tell them apart |
+| `too_early` | True until the first date where the medians are further apart than the base case's own band is wide (`clear_from`) |
+| No verdict | Before the first point of the lines. Without monthly points that is the first yearly point, because a straight line from the start would miss the plan's own steps |
+| Savings rate | Deposits less withdrawals into the counted accounts, plus assumed payroll, per month since the start (the last 365 days once there are more). Needs 28 days |
+| Re-run | Once a month, and again when the plan changes: 12-month blocks of US market months from `simulation.history_from`, deflated by `simulation.inflation_pct` and re-centred so each case compounds at its `simulation.returns_real_pct`; his balance today, his savings rate held steady in today's dollars; first month the balance as the accounts read it reaches the target. 10,000 paths (`DESK_MC_PATHS`), fixed seed |
+| Honest limit | A rate held steady has no raises in it, so it is nearest the plan's flattest scenario until his real deposits rise. The whole portfolio is modelled as the market |
+
+Answer: `{as_of, status, note, line, plan, target, goal_age, goal_date, progress_pct, base, case, cases, balance, history, scenarios, band, tracking, rerun, caveats}`.
+
+| Field | Shape |
+|---|---|
+| `balance` | `{date, value, start_date, start_value, counted_from, accounts, assumed [{name, per_check, checks, usd}], notes}` |
+| `history[]` | `{date, value}`, one a week since the start |
+| `scenarios[]` | `{key, name, what, base, lines {case: [{date, age, p50}]}, results {case: {median_age, age_p25, age_p75, chance_by}}}` |
+| `band` | `{key, cases {case: [{date, age, p10, p50, p90}]}}` |
+| `tracking.<case>` | `{key, word, expected, gap_usd, gap_pct, same_line, in_band, band_now, lines_now, too_early, clear_from, line}` or null |
+| `rerun` | `{status: ok\|waiting\|not_ready, month, plan_written, savings {since, days, deposits, assumed, monthly}, start_value, paths, cases {case: {real_return_pct, median_age, age_p25, age_p75, chance_by, plan_median_age, nearest}}, line, note, method}` |
+
 ## Strategy lab
 
 Where a strategy from deep research gets tested: a backtest over 3, 5 and 10 years that only sees data as it was known on each day, then forward paper trading with fake money. The research desk proposes; the engine runs the rules; nothing in the lab touches real money.
@@ -900,6 +965,16 @@ Bars land in `price_bars` in Tiingo's shape; each call is a row in `api_calls` u
 A held name Tiingo answers without the newest trading day (mutual fund NAVs land there hours after Fidelity posts them) is asked of the backups for that day, Alpha Vantage and FMP at most every 2 hours, YH Finance at most every 12 hours; `late_filled` in the run names who got it. Every error, with the provider's own words (never the key), is kept per provider in `provider_errors` (newest only) and shown on `GET /api/engine/backfill`.
 
 **Earnings history** (`desk/engine/avhistory.py`, job `av-history`, 21:10 ET). Alpha Vantage `EARNINGS` and `INCOME_STATEMENT` for the public list in rank order, then held, plan, watched and past names: two calls a company, at most 100 calls a night (`DESK_AV_HISTORY_CALLS`) and never past 490 Alpha Vantage calls in the last 24 hours. Calls are paced to 4 a minute, so a full night takes about 26 minutes. Each company is refreshed after 80 days, so the 200 names load in about four nights. One company's error never stops the night: it is recorded and asked again after 14 days (no data) or the next night, 20 hours on (anything else). Only running out of calls, a refused key or no answer stops it early. The run fails only when the key is refused, or when nothing loaded and something failed.
+
+**Forward P/E** (`desk/engine/estimates.py`, job `estimates` "Forward P/E", weekdays 20:50 ET, before `av-history`). For the seven-gate scorecard (gate 5).
+
+| Part | How |
+|---|---|
+| Names | `desk.engine.scorecard.names(cfg)` when it exists; until then held, plan and watched names plus BRK.B. Mutual funds (`XXXXX`) skipped; 40 at most |
+| Source | Alpha Vantage `OVERVIEW` `ForwardPE`, one call a name (BRK.B retried as BRK-B), inside the 490-a-day Alpha Vantage ceiling. A name it leaves blank goes to YH Finance `default-key-statistics` (`forwardPE`, `forwardEps`), at most once a week per name and 3 a run, leaving 20 of YH's 80 a month for price backups |
+| Table | `forward_estimates (symbol, day, forward_pe, forward_eps, price, price_from, price_day, source, fetched_at)`, one row per name per ET day, earlier days never touched. Figures are kept as the source gave them; when the source gives no EPS, `forward_eps` = close / `forward_pe` with `price_from` `desk` and the close's `price_day` |
+| Read | `latest(cfg, symbols, as_of=None)` -> `{symbol: {day, forward_pe, forward_eps, price, price_from, price_day, source, age_days}}`, newest row with a figure on or before `as_of`; `history(cfg, symbol)` -> every row. A name with no figure is absent, never a pass |
+| Errors | A blank or failing name never stops the run; a refused key, running out of calls or no answer does. No key: skipped, ok |
 
 | Table | Row | What it holds |
 |---|---|---|
@@ -1168,6 +1243,8 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `POST /api/preflight` | The Preflight answer for a hypothetical trade (nothing stored); 400 on a bad trade |
 | `GET /api/engine/preflight?ticket_id=` | Stored before and after rows for a ticket |
 | `GET /api/engine/wash` | Open wash-sale windows `{symbol, kind, date, clears, account, amount}` |
+| `GET /api/engine/caps` | The flight plan's bucket shares, its four cap alerts and the no-buy list (see Flight plan) |
+| `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
 | `GET /api/lab/daily` | The newest night of the daily forward track: `night`, `tracked`, `days`, `through`, `retested`, `tried`, `leader`, `beyond_luck`, `verdict`, `words`, `left_out`, `rows[]`. Also `desk.engine.lab.daily(cfg)` |
@@ -1220,20 +1297,21 @@ A fixed shelf of experiments the lab runs without any agent: `desk/engine/lab/sh
 
 | Kind | Entries | Examples |
 |---|---|---|
-| Old and tested | 31 | Buy and hold, 60/40, three-fund, permanent portfolio, all-weather style mix, risk parity, 200-day trend, 10-month trend across five asset classes, golden cross, volatility cap, dual momentum, asset-class momentum, 12-1 momentum (sectors, stocks, industries), sector rotation, equal-weight sectors and S&P 500, dividend growers, small value, value plus momentum, small-cap reversal, low volatility, and size, momentum, value, profitability and quality tilts from the French portfolios |
-| Practical | 24 | The plan's mix, safe mix, aggressive tech tilt, core and satellite, theme funds at equal weight, today's holdings (as held, and with single stocks capped at 10%), dip-only, beaten-down sectors, deposits held back for a dip, margin dip-buy, margin debit paid first, lump sum spread over months, deposit steering, rebalance bands, tax-loss harvesting, large companies 30% under their high held a year, core plus five stock picks, the ten largest companies, the ten most beaten-down large companies, averaging down on a fallen company, capping a big position, harvesting a loss and buying back |
+| Old and tested | 33 | Buy and hold, 60/40, three-fund, permanent portfolio, all-weather style mix, risk parity, 200-day trend, 10-month trend across five asset classes, golden cross, volatility cap, dual momentum, asset-class momentum, 12-1 momentum (sectors, stocks, industries), sector rotation, equal-weight sectors and S&P 500, dividend growers, small value, value plus momentum, small-cap reversal, low volatility, and size, momentum, value, profitability and quality tilts from the French portfolios |
+| Practical | 26 | The plan's mix, safe mix, aggressive tech tilt, core and satellite, theme funds at equal weight, the strongest one or two of his five theme funds (against the S&P 500, and against holding all five), today's holdings (as held, and with single stocks capped at 10%), dip-only, beaten-down sectors, deposits held back for a dip, margin dip-buy, margin debit paid first, lump sum spread over months, deposit steering, rebalance bands, tax-loss harvesting, large companies 30% under their high held a year, core plus five stock picks, the ten largest companies, the ten most beaten-down large companies, averaging down on a fallen company, capping a big position, harvesting a loss and buying back |
 | Novel and creative | 14 | Trend-filtered dip-buy, sector momentum in uptrends only, sector momentum that stands down in rough markets, calm winners, 52-week-high breakout with a volatility cap, drawdown stop, buy after a 5% down week, canary rule, credit canary, tech tilt at a volatility target, discount-day entries (plain and in an uptrend only), insider cluster with a momentum filter, earnings drift where insiders also bought |
 
-71 entries: 60 experiments, 8 deposit rules and 3 rules tested across the public stock list. The two as-held rows are hindsight, shown but never judged (see "Hindsight rows").
+73 entries: 62 experiments, 8 deposit rules and 3 rules tested across the public stock list. The two as-held rows are hindsight, shown but never judged (see "Hindsight rows").
 
 **What a row is measured against.** Every row carries `benchmark` (a short label) and `benchmark_words` (one plain sentence); the payload's `benchmarks` lists each `{name, words, rows}`, most used first.
 
 | `benchmark` | `benchmark_words` | Rows |
 |---|---|---|
-| S&P 500 (SPY) | The S&P 500 index fund SPY, bought and held with dividends reinvested. | 47 |
+| S&P 500 (SPY) | The S&P 500 index fund SPY, bought and held with dividends reinvested. | 50 |
 | US stock market (French) | Every US stock weighted by size, from Ken French's research data. | 7 |
 | Small caps (IWM) | The small-company index fund IWM, bought and held with dividends reinvested. | 3 |
 | Your plan's mix | The funds in your plan at their target weights. With no plan loaded this is the S&P 500. | 1 |
+| All five theme funds, equal weight | The space, nuclear, grid, clean-energy and tech funds at a fifth each, put back to equal weights monthly. | 1 |
 | A deposit rule's own baseline (four labels) | The same money into the same funds without the rule | 8 |
 | A list rule's own baseline (three labels) | The same money in the S&P 500, the same start never trimmed, or the same losing position simply held | 3 |
 
@@ -1248,12 +1326,26 @@ A fixed shelf of experiments the lab runs without any agent: `desk/engine/lab/sh
 
 | Step | When | What happens |
 |---|---|---|
-| Queue | End of `lab-export` (00:55), before the offer to a worker; `lab-offer` repeats it each minute of the lab hours, so a build that lands after 00:55 still queues that night | `shelf.queue_missing` writes a request for every entry with no result and none waiting. Each entry has a revision (`rev`, default `shelf.REV`); the request carries it as `library_rev` and the result stores it. A tested entry is queued again at once when its result is from an older revision, or when it is 30 days old. If a rerun leaves no new result, the next try waits 12 hours. A rerun keeps version 1, so it replaces the same trials and never adds to the trial count. Experiments sort before rules. An entry the lab refused is queued again once 12 hours have passed, or at once when the lab's code has changed since the refusal (each refusal records `lab_build`, a hash of the lab's source files). A second run the same night queues nothing |
+| Queue | End of `lab-export` (00:55), before the offer to a worker; `lab-offer` repeats it each minute of the lab hours, so a build that lands after 00:55 still queues that night | `shelf.queue_missing` writes a request for every entry with no result and none waiting. Each entry has a revision (`rev`, default `shelf.REV`); the request carries it as `library_rev` and the result stores it. A tested entry is queued again at once when its result is from an older revision, on its own night of the week, or when it missed that night (see "Nightly training"). If a rerun leaves no new result, the next try waits 12 hours. A rerun keeps version 1, so the same settings never add to the trial count; only a new setting does. Experiments sort before rules. An entry the lab refused is queued again once 12 hours have passed, or at once when the lab's code has changed since the refusal (each refusal records `lab_build`, a hash of the lab's source files). A second run the same night queues nothing |
 | Run | Lab, on the NAS | The lab runs every row itself. Only with `DESK_LAB_TO_WORKER=1` are experiments offered to a worker first as `lab.sims` jobs (see "With a worker" below); deposit rules always run in the lab itself |
 | Count | Ledger | Every shelf strategy has `parent_id: "library"`, so they are one family and each variant counts toward the trial count. `insider-` and `drift-` ids also count in those gate families |
 | Report | `GET /api/lab/library` | One row per entry, sorted by kind, verdict, then excess |
 
 `lab-export` is a light job (54 MB), so low-memory mode never makes it wait for its turn. Shelf results never queue a Strategy desk review, and they are never finalized by the shelf, so the two-year holdout stays untouched and nothing goes to paper.
+
+**Nightly training.** No model calls; all of it is `shelf.queue_missing` choosing what the lab runs that night.
+
+| Part | Rule |
+|---|---|
+| Weekly turn | Every row but the as-held ones has one night of the week, by its place in the library (`shelf.TURN`, five turns: the nights after Monday to Friday's closes). On its night a row is queued again unless it was already tested that day. About 14 rows a night; none on the two nights with no new bars. Once a row has had a turn (its result carries `library_turn`), it is also queued whenever that result is 7 days old, so a missed night is caught up the next night. A result from before the turns began is never forced, so the first week is spread over the five turns and no night runs the whole library |
+| What a retest does | The walk-forward is refit on the newest data and picks its settings again; the forward track follows the new settings from that day on |
+| Challengers | Up to `shelf.SWEEP_NIGHTLY` (3) rows a night get one new setting each, the untried value nearest the row's default on a fixed ladder (`shelf.LADDER`) inside the range the spec declares in `params`. Rows due that night go first, then the ones tested longest ago. Never right after a refusal, and never twice for a row in one night however often the queue step repeats |
+| Counted | A challenger joins the row's grid for good (`shelf.grid_with` reads the settings ever tried from the trial ledger), so it competes inside the walk-forward like any other variant and adds one to the library's trial count. The luck bar rises for every row |
+| Cap | A row never has more than `shelf.TRIAL_BUDGET` (12) variants. Eleven rows declare settings; 49 challengers exist in all, so the sweep ends by itself after about 17 nights with 136 variants counted (79 before it starts) and the weekly refits go on |
+| Theme rows | `lib-theme-leaders` and `lib-theme-leaders-equal`: each month the one or two strongest of UFO, NLR, GRID, ICLN and FTEC by past return (`top_n` 1 or 2, lookback 126 or 252 days), from 2019-05-01, when all five had traded. Funds only. One is measured against the S&P 500, the other against all five at a fifth each |
+| A mix as benchmark | A spec's `benchmark` may be weights (`{"UFO": 20, ...}`) instead of one symbol: rebalanced monthly, and the test starts no earlier than the first day every fund in it was trading |
+
+Measured on a box-sized file (2.2M bars) in one long-lived process inside a 512 MB group, forward track included: a usual night (about 14 retests plus 3 challengers) takes 9 to 16 seconds at a 170 MB process peak; the whole library at once with every challenger in, which the turns never ask for, takes 94 seconds at 178 MB.
 
 **New deposit rules.** `dip_reserve` (`hold_pct`, `dip_pct`): that share of each deposit waits in cash and is all invested when the mix is that far below its high. `spread` (`months`): the starting sum goes in over that many monthly parts; the baseline invests it on day one. Waiting cash earns the three-month Treasury rate.
 

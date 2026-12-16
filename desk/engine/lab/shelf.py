@@ -14,6 +14,7 @@ from desk.engine.lab.rulebook import LIST_RULES, STAND_IN
 from desk.engine.lab.runner import PBO_BAR
 from desk.engine.lab.simcache import queue_dir
 from desk.engine.lab.spec import SCREEN_HINDSIGHT
+from desk.engine.market import ET
 
 FAMILY = "library"
 HINDSIGHT_FAMILY = "library-hindsight"
@@ -27,6 +28,7 @@ THIN_WORDS = "Research only: under 90% of the stock list has prices."
 HINDSIGHT_NOTE = "The rows for what you hold today are hindsight, not a test, and are never counted as held up."
 KINDS = (("classic", "Old and tested"), ("practical", "Practical"), ("novel", "Novel and creative"))
 SPY, PLAN, MARKET, SMALL = "S&P 500 (SPY)", "Your plan's mix", "US stock market (French)", "Small caps (IWM)"
+ALL_FIVE = "All five theme funds, equal weight"
 PLAINLY = "The same deposits, invested plainly"
 RULE_BENCH = {
     "spread": "Investing it all on day one",
@@ -41,6 +43,7 @@ BENCH_WORDS = {
     PLAN: "The funds in your plan at their target weights. With no plan loaded this is the S&P 500.",
     MARKET: "Every US stock weighted by size, from Ken French's research data.",
     SMALL: "The small-company index fund IWM, bought and held with dividends reinvested.",
+    ALL_FIVE: "The space, nuclear, grid, clean-energy and tech funds at a fifth each, put back to equal weights monthly.",
     PLAINLY: "The same starting money and monthly deposits put into the same funds, without the rule.",
     RULE_BENCH["spread"]: "The whole sum invested in the same funds on the first day.",
     RULE_BENCH["margin"]: "The same deposits into the same funds, with no borrowing.",
@@ -59,7 +62,11 @@ N = NormalDist()
 RETRY_AFTER = timedelta(hours=12)
 NIGHTS_SHOWN = 7
 LOADING_RETRY = timedelta(hours=20)
-REFRESH_AFTER = timedelta(days=30)
+REFRESH_AFTER = timedelta(days=7)
+SLOTS = 5
+SWEEP_NIGHTLY = 3
+TRIAL_BUDGET = 12
+LADDER = (1, 2, 3, 4, 5, 10, 21, 42, 63, 84, 126, 189, 252, 378, 504)
 HINDSIGHT_REFRESH = timedelta(days=7)
 REV = 2
 MIX_REV = 3
@@ -89,6 +96,8 @@ SMALL_CAPS = {"type": "small_caps"}
 SAFE_MIX = {s: round(w * 100, 2) for s, w in catalog.proxied(catalog.OCTOBER_MIX)[0].items()}
 TECH_TILT = {s: round(w * 100, 2) for s, w in catalog.TECH_TILT.items()}
 THEMES = ("UFO", "NLR", "GRID", "SMH", "ICLN")
+HIS_THEMES = ("UFO", "NLR", "GRID", "ICLN", "FTEC")
+ALL_LISTED = "2019-05-01"
 ASSETS = ("SPY", "EFA", "IEF", "VNQ", "DBC")
 
 
@@ -140,6 +149,13 @@ DISCOUNT_DAY = {
     "benchmark": "SPY",
 }
 LOOK = {"lookback": {"min": 21, "max": 504, "default": 126}}
+THEME_LEADERS = {
+    "universe": {"type": "fund_list", "symbols": list(HIS_THEMES)},
+    "signals": [_sig("ret", "{lookback}d")],
+    "entry": {"top_n": "param:top_n"},
+    "params": {"top_n": {"min": 1, "max": 2, "default": 2}, **LOOK},
+}
+THEME_GRID = {"top_n": [1, 2], "lookback": [126, 252]}
 
 LIBRARY: tuple[dict, ...] = (
     # ---- Old and tested ----
@@ -631,6 +647,28 @@ LIBRARY: tuple[dict, ...] = (
         _mix(dict.fromkeys(THEMES, 20), benchmark="SPY"),
     ),
     _exp(
+        "lib-theme-leaders",
+        "practical",
+        "Momentum",
+        "Strongest of your themes",
+        "Each month hold the one or two strongest of the space, nuclear, grid, clean-energy and tech funds, measured since all five have traded.",
+        SPY,
+        THEME_LEADERS | {"benchmark": "SPY"},
+        THEME_GRID,
+        date_range={"start": ALL_LISTED},
+    ),
+    _exp(
+        "lib-theme-leaders-equal",
+        "practical",
+        "Momentum",
+        "Strongest themes against all five",
+        "The same one or two strongest theme funds, measured against simply holding all five at a fifth each.",
+        ALL_FIVE,
+        THEME_LEADERS | {"benchmark": dict.fromkeys(HIS_THEMES, 20)},
+        THEME_GRID,
+        date_range={"start": ALL_LISTED},
+    ),
+    _exp(
         "lib-as-held-capped",
         "practical",
         "Allocation",
@@ -902,14 +940,15 @@ LIBRARY: tuple[dict, ...] = (
     ),
 )
 IDS = frozenset(e["id"] for e in LIBRARY)
+TURN = {e["id"]: i % SLOTS for i, e in enumerate(LIBRARY)}
 
 
 # ---- Requests ----
 
 
-def request(entry: dict, written_at: str) -> dict:
+def request(entry: dict, written_at: str, grid: dict | None = None) -> dict:
     if entry["type"] == "rule":
-        return {"request": "rule", "id": entry["id"], "version": 1, "written_at": written_at, "library_rev": entry["rev"], **entry["body"]}
+        return {"request": "rule", "id": entry["id"], "version": 1, "written_at": written_at, "library_rev": entry["rev"], "library_turn": 1, **entry["body"]}
     spec = {
         "id": entry["id"],
         "version": 1,
@@ -920,8 +959,9 @@ def request(entry: dict, written_at: str) -> dict:
         "horizons": [3, 5],
         **entry["spec"],
     }
-    body = {"request": "experiment", "spec": spec, "grid": entry["grid"], "seed": 7, "trial_budget": 12, "analyses": ["turnover_cost"], "model": "library"}
-    return body | entry["request"] | {"written_at": written_at, "library_rev": entry["rev"]}
+    body = {"request": "experiment", "spec": spec, "grid": entry["grid"] if grid is None else grid, "seed": 7, "trial_budget": TRIAL_BUDGET}
+    body |= {"analyses": ["turnover_cost"], "model": "library"}
+    return body | entry["request"] | {"written_at": written_at, "library_rev": entry["rev"], "library_turn": 1}
 
 
 def _latest(cfg: Config, bodies: bool = True, only: list[str] | None = None) -> tuple[dict[str, dict], set[str], int]:
@@ -931,10 +971,11 @@ def _latest(cfg: Config, bodies: bool = True, only: list[str] | None = None) -> 
     conn = connect(path, readonly=True)
     try:
         body = "body" if bodies else "CASE WHEN kind='rejected' THEN body END AS body"
-        which = "" if only is None else f"WHERE strategy_id IN ({', '.join('?' * len(only))}) "
+        which = "" if only is None else f"strategy_id IN ({', '.join('?' * len(only))}) AND "
         rows = conn.execute(
-            f"SELECT strategy_id, kind, result_at, json_extract(body, '$.library_rev') AS rev, "
-            f"json_extract(body, '$.{PUBLIC_COVERAGE}.loading') AS loading, {body} FROM lab_results {which}ORDER BY result_at",
+            f"SELECT strategy_id, kind, result_at, json_extract(body, '$.library_rev') AS rev, json_extract(body, '$.library_turn') AS turn, "
+            f"json_extract(body, '$.{PUBLIC_COVERAGE}.loading') AS loading, {body} FROM lab_results AS r "
+            f"WHERE {which}result_at = (SELECT max(result_at) FROM lab_results WHERE strategy_id = r.strategy_id) ORDER BY result_at",
             only or (),
         ).fetchall()
         done = {r[0] for r in conn.execute("SELECT file FROM queue_done")}
@@ -949,6 +990,7 @@ def _latest(cfg: Config, bodies: bool = True, only: list[str] | None = None) -> 
         conn.close()
     latest = {
         r["strategy_id"]: {"kind": r["kind"], "result_at": r["result_at"], "rev": r["rev"] or 1, "loading": r["loading"] or 0, "body": r["body"]}
+        | {"turn": bool(r["turn"])}
         for r in rows
         if r["strategy_id"] in IDS
     }
@@ -988,9 +1030,105 @@ def _due(entry: dict, seen: dict, now: datetime, done: set[str]) -> bool:
     if not _outdated(entry, seen):
         if seen.get("loading"):
             return now - made >= LOADING_RETRY
-        return now - made >= (HINDSIGHT_REFRESH if entry.get("hindsight") else REFRESH_AFTER)
+        if entry.get("hindsight"):
+            return now - made >= HINDSIGHT_REFRESH
+        if _turn(entry["id"], now):
+            return _night(made) < _night(now)
+        return now - made >= REFRESH_AFTER and bool(seen.get("turn"))
     tried = _tried(entry["id"], done)
     return tried is None or tried <= made.astimezone(UTC) or now - tried >= RETRY_AFTER
+
+
+# ---- Nightly training: a weekly turn for every row, and a few new settings a night ----
+
+
+def _night(at: datetime) -> date:
+    return at.astimezone(ET).date()
+
+
+def _turn(sid: str, now: datetime) -> bool:
+    return _night(now).weekday() - 1 == TURN.get(sid)
+
+
+def _ladder(p) -> list:
+    if isinstance(p, list):
+        return list(p)
+    if isinstance(p, dict) and "min" in p and "max" in p:
+        return sorted({v for v in LADDER if p["min"] <= v <= p["max"]} | {p.get("default", p["min"])})
+    return []
+
+
+def _base(p) -> object:
+    return p[0] if isinstance(p, list) else p.get("default", p.get("min")) if isinstance(p, dict) else p
+
+
+def _settings(cfg: Config) -> dict[str, list[dict]]:
+    ids = [e["id"] for e in LIBRARY if e["type"] == "experiment" and e["spec"].get("params")]
+    path = ledger_path(cfg)
+    if not ids or not path.exists():
+        return {}
+    conn = connect(path, readonly=True)
+    try:
+        marks = ", ".join("?" * len(ids))
+        query = f"SELECT strategy_id, params FROM strategy_trials WHERE kind='full' AND version=1 AND strategy_id IN ({marks}) ORDER BY id"
+        rows = conn.execute(query, ids).fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    out: dict[str, list[dict]] = {}
+    for sid, params in dict.fromkeys((r[0], r[1]) for r in rows):
+        out.setdefault(sid, []).append(json.loads(params))
+    return out
+
+
+def grid_with(entry: dict, tried: list[dict]) -> dict:
+    params, grid = entry["spec"].get("params") or {}, {k: list(v) for k, v in entry["grid"].items()}
+    for key in sorted(params):
+        known = grid.get(key) or [_base(params[key])]
+        more = sorted({t[key] for t in tried if key in t and t[key] in _ladder(params[key])} - set(known))
+        if more:
+            grid[key] = [*known, *more]
+    return grid
+
+
+def _variants(grid: dict) -> int:
+    n = 1
+    for values in grid.values():
+        n *= len(values)
+    return n
+
+
+def challenger(entry: dict, grid: dict) -> dict | None:
+    params, best = entry["spec"].get("params") or {}, None
+    for key in sorted(params):
+        known, base = grid.get(key) or [_base(params[key])], _base(params[key])
+        if _variants(grid) // len(grid.get(key) or [1]) * (len(known) + 1) > TRIAL_BUDGET:
+            continue
+        for i, v in enumerate(_ladder(params[key])):
+            if v in known:
+                continue
+            numbers = all(isinstance(x, int | float) and not isinstance(x, bool) for x in (v, base)) and base
+            option = (abs(v - base) / abs(base) if numbers else float(i), key, i, v, known)
+            if best is None or option[:3] < best[:3]:
+                best = option
+    return None if best is None else grid | {best[1]: [*best[4], best[3]]}
+
+
+def _sweep(latest: dict, waiting: set[str], due: set[str], grids: dict[str, dict], now: datetime) -> dict[str, dict]:
+    entries = {e["id"]: e for e in LIBRARY if e["id"] in grids}
+    tonight = {sid for sid in entries if sid in latest and _night(datetime.fromisoformat(latest[sid]["result_at"])) == _night(now)}
+    room = SWEEP_NIGHTLY - len(tonight | (waiting & set(entries)))
+    out: dict[str, dict] = {}
+    for sid in sorted(entries, key=lambda s: (s not in due, (latest.get(s) or {}).get("result_at") or "")):
+        if len(out) >= room:
+            break
+        if sid in waiting or sid in tonight or (latest.get(sid) or {}).get("kind") != "experiment":
+            continue
+        wider = challenger(entries[sid], grids[sid])
+        if wider:
+            out[sid] = wider
+    return out
 
 
 def queue_missing(cfg: Config, *, now: datetime | None = None) -> dict:
@@ -1002,18 +1140,23 @@ def queue_missing(cfg: Config, *, now: datetime | None = None) -> dict:
         folder.mkdir(parents=True, exist_ok=True)
         stamp, made = now.strftime("%Y%m%dT%H%M%SZ"), []
         ordered = sorted(LIBRARY, key=lambda e: e["type"] == "rule")
+        due = {e["id"] for e in ordered if e["id"] not in waiting and (e["id"] not in latest or _due(e, latest[e["id"]], now, done))}
+        tried = _settings(cfg)
+        grids = {e["id"]: grid_with(e, tried.get(e["id"], [])) for e in ordered if e["type"] == "experiment" and e["spec"].get("params")}
+        sweep = _sweep(latest, waiting, due, grids, now)
         for i, entry in enumerate(ordered):
-            seen = latest.get(entry["id"])
-            if entry["id"] in waiting or (seen and not _due(entry, seen, now, done)):
+            sid = entry["id"]
+            if sid not in due and sid not in sweep:
                 continue
-            final = folder / f"{stamp}-{i:02d}-{entry['id']}-v1-{entry['type']}.json"
+            final = folder / f"{stamp}-{i:02d}-{sid}-v1-{entry['type']}.json"
             tmp = folder / f".{final.name}.tmp"
-            tmp.write_text(json.dumps(request(entry, now.isoformat(timespec="seconds")), indent=1, sort_keys=True))
+            body = request(entry, now.isoformat(timespec="seconds"), sweep.get(sid) or grids.get(sid))
+            tmp.write_text(json.dumps(body, indent=1, sort_keys=True))
             os.replace(tmp, final)
-            made.append(entry["id"])
-    except (OSError, sqlite3.Error) as e:
+            made.append(sid)
+    except (OSError, sqlite3.Error, ValueError) as e:
         return {"queued": 0, "error": f"{e.__class__.__name__}: {e}"[:200]}
-    return {"queued": len(made), "of": len(LIBRARY)}
+    return {"queued": len(made), "of": len(LIBRARY), "challengers": len(sweep)}
 
 
 # ---- Results ----

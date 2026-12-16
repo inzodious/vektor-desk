@@ -146,6 +146,38 @@ def wash_windows(activity: list[dict], realized_rows: list[dict], lots: list[dic
     return sorted(out.values(), key=lambda w: (w["clears"], w["symbol"], w["kind"]))
 
 
+def no_buy(realized_rows: list[dict], today: str, hsa: bool = False) -> list[dict]:
+    since = (date.fromisoformat(today) - timedelta(days=WASH_DAYS)).isoformat()
+    found: dict[str, dict] = {}
+    for r in realized_rows:
+        sold = str(r.get("sold") or "")[:10]
+        gain = r.get("gain")
+        if gain is None:
+            gain = (r.get("proceeds") or 0) - (r.get("cost") or 0)
+        if not sold or not since <= sold <= today or gain >= 0:
+            continue
+        row = found.setdefault(r["symbol"], {"symbol": r["symbol"], "sold": sold, "loss": 0.0, "accounts": set()})
+        row["sold"] = max(row["sold"], sold)
+        row["loss"] += -gain
+        row["accounts"].add(r["account"])
+    where = "any account, the HSA included," if hsa else "any account"
+    out = []
+    for row in found.values():
+        until = _clears(row["sold"])
+        out.append(
+            {
+                "symbol": row["symbol"],
+                "sold": row["sold"],
+                "until": until,
+                "days_left": (date.fromisoformat(until) - date.fromisoformat(today)).days,
+                "loss": round(row["loss"], 2),
+                "sold_in": sorted(row["accounts"]),
+                "line": f"No {row['symbol']} buy in {where} until {until}: it would wash the ${row['loss']:,.0f} loss from {row['sold']}.",
+            }
+        )
+    return sorted(out, key=lambda r: (r["until"], r["symbol"]))
+
+
 def shared(windows: list[dict], accounts: list[str] | None, trade_account: str | None) -> list[dict]:
     if not accounts:
         return windows
@@ -158,7 +190,8 @@ def wash_check(symbol: str, side: str, loss: bool, windows: list[dict], upcoming
         same = [w for w in windows if w["kind"] == "loss_sale" and w["symbol"] == symbol]
         if same:
             w = max(same, key=lambda w: w["clears"])
-            return "act", f"Buying now washes the ${-w['amount']:,.0f} loss from {w['date']}. Clear on {w['clears']}.", w["clears"]
+            lost = -sum(x["amount"] for x in same)
+            return "act", f"{symbol} was sold at a ${lost:,.0f} loss on {w['date']}. A buy in any account before {w['clears']} washes it.", w["clears"]
         near = [w for w in windows if w["kind"] == "loss_sale" and similar(w["symbol"], symbol)]
         if near:
             w = max(near, key=lambda w: w["clears"])
