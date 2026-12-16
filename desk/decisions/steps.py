@@ -422,8 +422,10 @@ def next_steps(cfg: Config, *, days: int = DAYS, now: datetime | None = None) ->
     dated += _deposit_rows(upcoming_deposits(cfg, days=days, now=moment), today.isoformat(), dated, agreed, routes, owing, lib, rate, tz)
     mine = [s for s in loose(cfg, now=moment) if not (s["due"] and s["symbol"] and (s["symbol"], s["kind"] in SELLS) in planned)]
     dated += [_you_row(s, lib, tz) for s in mine if s["due"] and (s["status"] == "open" or s["due"] <= ahead)]
-    dated += [_given_row(s, today.isoformat(), tz) for s in given_steps(cfg) if s["due"] <= ahead]
-    items = sorted(dated, key=lambda r: (r["date"], r["symbol"] or "", r["id"]))
+    given = [s for s in given_steps(cfg) if s["due"] <= ahead]
+    dated += [_given_row(s, today.isoformat(), tz) for s in given]
+    order = {f"given:{s['id']}": n for n, s in enumerate(given)}
+    items = sorted(dated, key=lambda r: (r["date"], r["id"] not in order, order.get(r["id"], 0), r["symbol"] or "", r["id"]))
     said = [_you_row(s, lib, tz) for s in mine if not s["due"]]
     standing = [*windows, *(_agreed_row(d, lib, tz) for d in agreed), *_rule_rows(cfg, lib, rate), *said, *undated]
     return {"as_of": today.isoformat(), "days": days, "count": len(items), "items": items, "standing": standing, "readings": READINGS}
