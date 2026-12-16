@@ -21,6 +21,8 @@ TAX_RANGE = (0.0, 0.5)
 SPLITS = (1.5, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 50)
 SPLIT_ROOM = 0.04
 EST_MAX_AGE = 7
+DEBT_FREE_INTEREST = 0.02
+PRICE_TABLES = ("prices_daily", "price_bars")
 FLAG_DAYS = 120
 FLAG_ITEMS = {"4.01": "a change of auditor", "4.02": "earlier statements withdrawn", "5.02": "an officer or director change"}
 LIMITS = {
@@ -34,9 +36,13 @@ LIMITS = {
     "share_room_pct": 1.0,
     "lookthrough_pct": 3.0,
 }
-DEBT_NOTE = "Debt is the largest total the filing's debt lines support, so leverage errs high rather than low."
+DEBT_NOTE = "Debt is the largest total the debt lines support, so leverage errs high. With no balance-sheet line, the notes' fair value or face amount."
+NO_DEBT_NOTE = "Where a year's filing has no debt line and interest paid is under 2% of operating income, debt is read as zero."
+PRETAX_NOTE = "The filing has no operating income line, so pre-tax income plus interest paid stands in for it."
 NO_PLAN = "No flight plan is loaded yet, so there is no watchlist to score."
 NO_NAMES = "The flight plan lists no companies to score."
+NO_RUN = "The flight plan is loaded. Its companies are scored on the Desk's first engine run."
+SCORED_NOW = "Scored just now from the figures the Desk already holds. A gate with no figure yet fills in after the next research run."
 PASS, FAIL, NO_DATA, FLAGGED = "pass", "fail", "no_data", "flagged"
 
 
@@ -111,12 +117,15 @@ def figures(conn: sqlite3.Connection, symbol: str) -> dict:
     flows: dict[str, dict[str, tuple[str, float]]] = {}
     points: dict[str, dict[str, tuple[str, float]]] = {}
     newest = None
+    units: dict[str, int] = {}
     if not _has(conn, "fundamentals"):
-        return {"years": [], "flows": {}, "points": {}, "filed": None}
-    for r in conn.execute("SELECT concept, start, period_end, form, filed, value FROM fundamentals WHERE symbol=?", (symbol,)):
+        return {"years": [], "flows": {}, "points": {}, "filed": None, "currency": None, "operating_from_pretax": []}
+    for r in conn.execute("SELECT concept, start, period_end, form, filed, value, unit FROM fundamentals WHERE symbol=?", (symbol,)):
         if r["form"] not in ANNUAL_FORMS:
             continue
         filed = r["filed"] or ""
+        if r["concept"] in ("revenue", "net_income"):
+            units[r["unit"]] = units.get(r["unit"], 0) + 1
         if r["start"]:
             if not YEAR_DAYS[0] <= _days(r["start"], r["period_end"]) <= YEAR_DAYS[1]:
                 continue
@@ -127,11 +136,19 @@ def figures(conn: sqlite3.Connection, symbol: str) -> dict:
             store[r["period_end"]] = (filed, r["value"])
         newest = max(newest or "", filed) or None
     years = sorted(set(flows.get("revenue", {})) | set(flows.get("net_income", {})))
+    told = {c: {d: v for d, (_, v) in rows.items()} for c, rows in flows.items()}
+    operating, stood_in = told.setdefault("operating_income", {}), []
+    for y, pretax in told.get("pretax_income", {}).items():
+        if y not in operating:
+            operating[y] = pretax + abs(told.get("interest_expense", {}).get(y) or 0.0)
+            stood_in.append(y)
     return {
         "years": years,
-        "flows": {c: {d: v for d, (_, v) in rows.items()} for c, rows in flows.items()},
+        "flows": told,
         "points": {c: {d: v for d, (_, v) in rows.items()} for c, rows in points.items()},
         "filed": newest,
+        "currency": max(units, key=units.get) if units else None,
+        "operating_from_pretax": sorted(stood_in),
     }
 
 
@@ -149,7 +166,31 @@ def debt(fig: dict, year: str) -> float | None:
         totals.append(get("long_term_debt_noncurrent") + max(get("debt_current") or 0.0, (get("long_term_debt_current") or 0.0) + short))
     if not totals and get("debt_current") is not None:
         totals.append(get("debt_current"))
+    if not totals and get("debt_stand_in") is not None:
+        totals.append(get("debt_stand_in"))
     return max(totals) if totals else None
+
+
+def owed(fig: dict, year: str) -> tuple[float | None, bool]:
+    stated = debt(fig, year)
+    if stated is not None:
+        return stated, False
+    if fig["points"].get("equity", {}).get(year) is None:
+        return None, False
+    earned = fig["flows"].get("operating_income", {}).get(year)
+    paid = abs(fig["flows"].get("interest_expense", {}).get(year) or 0.0)
+    if paid and (earned is None or earned <= 0 or paid > DEBT_FREE_INTEREST * earned):
+        return None, False
+    return 0.0, True
+
+
+def _notes(fig: dict, years: list[str], read_as_zero: bool) -> list[str]:
+    out = [DEBT_NOTE]
+    if read_as_zero:
+        out.append(NO_DEBT_NOTE)
+    if any(y in fig.get("operating_from_pretax", []) for y in years):
+        out.append(PRETAX_NOTE)
+    return out
 
 
 def share_counts(fig: dict) -> tuple[dict[str, float], list[str]]:
@@ -177,12 +218,15 @@ def share_counts(fig: dict) -> tuple[dict[str, float], list[str]]:
 
 
 def _close(conn: sqlite3.Connection, symbol: str, day: str) -> tuple[float | None, str | None]:
-    if not _has(conn, "prices_daily"):
+    best = None
+    for table in PRICE_TABLES:
+        if _has(conn, table):
+            row = conn.execute(f"SELECT close, date FROM {table} WHERE symbol=? AND date<=? AND close > 0 ORDER BY date DESC LIMIT 1", (symbol, day)).fetchone()
+            if row is not None and (best is None or row[1] > best[1]):
+                best = (row[0], row[1])
+    if best is None or _days(best[1], day) > PRICE_DAYS:
         return None, None
-    row = conn.execute("SELECT close, date FROM prices_daily WHERE symbol=? AND date<=? ORDER BY date DESC LIMIT 1", (symbol, day)).fetchone()
-    if row is None or _days(row[1], day) > PRICE_DAYS:
-        return None, None
-    return row[0], row[1]
+    return best
 
 
 # ---- The gates ----
@@ -198,16 +242,13 @@ def _cagr(first: float, last: float, years: int) -> float:
 
 def gate_roic(fig: dict, lim: dict) -> dict:
     years = fig["years"][-YEARS:]
-    rows, flat = [], []
+    rows, flat, zero = [], [], False
     for y in years:
-        op, net, equity, owed = (
-            fig["flows"].get("operating_income", {}).get(y),
-            fig["flows"].get("net_income", {}).get(y),
-            fig["points"].get("equity", {}).get(y),
-            debt(fig, y),
-        )
-        if op is None or equity is None or owed is None:
+        op, net, equity = fig["flows"].get("operating_income", {}).get(y), fig["flows"].get("net_income", {}).get(y), fig["points"].get("equity", {}).get(y)
+        due, assumed = owed(fig, y)
+        if op is None or equity is None or due is None:
             continue
+        zero = zero or assumed
         tax = fig["flows"].get("income_tax", {}).get(y)
         if tax is not None and net is not None and net + tax > 0:
             rate = min(TAX_RANGE[1], max(TAX_RANGE[0], tax / (net + tax)))
@@ -216,9 +257,10 @@ def gate_roic(fig: dict, lim: dict) -> dict:
             flat.append(y)
         before = fig["years"][fig["years"].index(y) - 1] if fig["years"].index(y) else None
         earlier = None
-        if before and fig["points"].get("equity", {}).get(before) is not None and debt(fig, before) is not None:
-            earlier = fig["points"]["equity"][before] + debt(fig, before)
-        capital = (equity + owed + earlier) / 2 if earlier is not None else equity + owed
+        if before and fig["points"].get("equity", {}).get(before) is not None and owed(fig, before)[0] is not None:
+            earlier = fig["points"]["equity"][before] + owed(fig, before)[0]
+            zero = zero or owed(fig, before)[1]
+        capital = (equity + due + earlier) / 2 if earlier is not None else equity + due
         rows.append(
             {
                 "year": y,
@@ -229,7 +271,7 @@ def gate_roic(fig: dict, lim: dict) -> dict:
         )
     if len(rows) < YEARS:
         return _gate(1, NO_DATA, f"Only {len(rows)} of {YEARS} years have operating income, equity and debt in the filings.", years=rows)
-    notes = [DEBT_NOTE]
+    notes = _notes(fig, years, zero)
     if flat:
         notes.append(f"No tax figure for {len(flat)} of {YEARS} years, so a flat {FLAT_TAX:.0%} was used there.")
     if any(r["roic_pct"] is None for r in rows):
@@ -246,13 +288,13 @@ def gate_debt(fig: dict, lim: dict) -> dict:
     if not fig["years"]:
         return _gate(2, NO_DATA, "No annual filing figures yet.")
     y = fig["years"][-1]
-    owed, cash, op = debt(fig, y), fig["points"].get("cash", {}).get(y), fig["flows"].get("operating_income", {}).get(y)
+    (due, assumed), cash, op = owed(fig, y), fig["points"].get("cash", {}).get(y), fig["flows"].get("operating_income", {}).get(y)
     da = fig["flows"].get("depreciation_amortization", {}).get(y)
-    if owed is None or cash is None or op is None:
-        missing = [n for n, v in (("debt", owed), ("cash", cash), ("operating income", op)) if v is None]
+    if due is None or cash is None or op is None:
+        missing = [n for n, v in (("debt", due), ("cash", cash), ("operating income", op)) if v is None]
         return _gate(2, NO_DATA, f"The latest annual filing gives no {' or '.join(missing)} figure the desk can read.", year=y)
-    net = owed - cash
-    detail = {"year": y, "debt": owed, "cash": cash, "operating_income": op, "depreciation_amortization": da, "notes": [DEBT_NOTE]}
+    net = due - cash
+    detail = {"year": y, "debt": due, "cash": cash, "operating_income": op, "depreciation_amortization": da, "notes": _notes(fig, [y], assumed)}
     if net <= 0:
         return _gate(2, PASS, "More cash than debt.", 0.0, "x", **detail)
     earned = op + (da or 0.0)
@@ -303,9 +345,11 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
     net, cash_flow, capex = fig["flows"].get("net_income", {}), fig["flows"].get("operating_cash_flow", {}), fig["flows"].get("capex", {})
     raw = {y: v for cover, v in fig["points"].get("shares_outstanding", {}).items() for y in years if y <= cover and _days(y, cover) <= COVER_DAYS}
     multiples, yields, rows = [], [], []
+    money = fig.get("currency")
+    in_dollars = money in (None, "USD")
     for y in years:
         close, _ = _close(conn, symbol, y)
-        if close is None or y not in raw:
+        if close is None or y not in raw or not in_dollars:
             continue
         cap = close * raw[y]
         pe = cap / net[y] if net.get(y) and net[y] > 0 else None
@@ -321,7 +365,7 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
     close, price_day = _close(conn, symbol, today)
     latest = fig["years"][-1] if fig["years"] else None
     now_yield = None
-    if close and latest in raw and cash_flow.get(latest) is not None and capex.get(latest) is not None:
+    if close and in_dollars and latest in raw and cash_flow.get(latest) is not None and capex.get(latest) is not None:
         now_yield = (cash_flow[latest] - abs(capex[latest])) / (close * raw[latest]) * 100
     detail = {
         "forward_pe": now_pe,
@@ -349,9 +393,11 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
     missing = []
     if now_pe is None:
         missing.append("a forward P/E from the last week")
-    if avg_pe is None:
+    if not in_dollars:
+        missing.append(f"earnings in dollars (the filings are in {money}, so they cannot be set against a dollar price)")
+    elif avg_pe is None:
         missing.append("three years of trailing P/E")
-    if now_yield is None or avg_yield is None:
+    if in_dollars and (now_yield is None or avg_yield is None):
         missing.append("free cash flow against price")
     return _gate(5, NO_DATA, f"Missing: {', '.join(missing)}.", now_pe, "x", **detail)
 
@@ -446,12 +492,16 @@ def score(conn: sqlite3.Connection, row: dict, lim: dict, forward: dict | None, 
         gate_lookthrough(conn, symbol, lim),
     ]
     passed = sum(1 for g in gates if g["status"] == PASS)
+    scored_ = sum(1 for g in gates if g["status"] != NO_DATA)
+    said = str(row.get("plan_status") or "").strip().lower()
     price = gates[4]["detail"]
     cheap = price["forward_pe"] / price["average_pe"] if price.get("forward_pe") and price.get("average_pe") else None
     return row | {
         "held": any(_norm(h) == _norm(symbol) for h in held),
         "passed": passed,
+        "scored": scored_,
         "of": OF,
+        "plan_says": f"Plan says {said}" if said and scored_ < OF else None,
         "passes_today": passed == OF,
         "verdict": _verdict(gates),
         "price_to_average": round(cheap, 3) if cheap is not None else None,
@@ -459,6 +509,15 @@ def score(conn: sqlite3.Connection, row: dict, lim: dict, forward: dict | None, 
         "filed": fig["filed"],
         "gates": gates,
     }
+
+
+def headline(counts: dict) -> str:
+    parts = [f"{counts['passing']} of {counts['scored']} fully scored pass today" if counts["scored"] else "None fully scored yet"]
+    if counts["flagged"]:
+        parts.append(f"{counts['flagged']} flagged")
+    if counts["no_data"]:
+        parts.append(f"{counts['no_data']} short on data")
+    return " · ".join(parts)
 
 
 def _order(r: dict) -> tuple:
@@ -482,20 +541,23 @@ def build(conn: sqlite3.Connection, plan: dict | None, forward: dict[str, dict],
     for i, r in enumerate(rows, start=1):
         r["rank"] = i
     said = {g["n"]: g for g in plan.get("gates") or [] if isinstance(g, dict) and isinstance(g.get("n"), int)}
+    counts = {
+        "names": len(rows),
+        "scored": sum(1 for r in rows if r["scored"] == OF),
+        "passing": sum(1 for r in rows if r["passes_today"]),
+        "flagged": sum(1 for r in rows if any(g["status"] == FLAGGED for g in r["gates"])),
+        "no_data": sum(1 for r in rows if any(g["status"] == NO_DATA for g in r["gates"])),
+    }
     return view | {
         "status": "ok",
         "plan": {"name": plan.get("plan"), "written": plan.get("written")},
         "gates": [{"n": n, "short": (said.get(n) or {}).get("short"), "rule": (said.get(n) or {}).get("rule")} for n in range(1, OF + 1)],
         "limits": lim,
-        "counts": {
-            "names": len(rows),
-            "passing": sum(1 for r in rows if r["passes_today"]),
-            "flagged": sum(1 for r in rows if any(g["status"] == FLAGGED for g in r["gates"])),
-            "no_data": sum(1 for r in rows if any(g["status"] == NO_DATA for g in r["gates"])),
-        },
+        "counts": counts,
+        "headline": headline(counts),
         "rows": rows,
         "caveats": [
-            "Figures are from each company's annual filings with the SEC. A company that files under other accounting rules has no figures here.",
+            "Figures are from each company's annual filings with the SEC, under US or international accounting rules.",
             "Gate 6 only flags filings. It does not judge them: read the filing, then clear the flag or leave it.",
             "Ranked by gates passed, then by forward P/E against the company's own average.",
         ],
@@ -517,6 +579,28 @@ def run(conn: sqlite3.Connection, cfg: Config, *, now: datetime | None = None) -
         conn.execute("INSERT OR REPLACE INTO engine_views VALUES (?, ?, ?)", (NAME, today, json.dumps(view)))
     counts = view.get("counts") or {}
     return {"ok": True, "names": counts.get("names", 0), "passing": counts.get("passing", 0), "note": view["note"]}
+
+
+def view(cfg: Config, *, now: datetime | None = None) -> dict:
+    from desk.engine import flight
+
+    plan = flight.plan(cfg)
+    empty = {"as_of": None, "status": "not_ready", "note": NO_PLAN if not plan else NO_RUN, "disclosure": (plan or {}).get("disclosure"), "rows": []}
+    if not plan or not cfg.desk_db.exists():
+        return empty
+    conn = connect(cfg.desk_db, readonly=True)
+    try:
+        row = conn.execute("SELECT body FROM engine_views WHERE name=?", (NAME,)).fetchone() if _has(conn, "engine_views") else None
+        kept = json.loads(row[0]) if row else None
+        asked = sorted(r["symbol"] for r in scored(plan, conn, _funds(conn)))
+        loaded = {"name": plan.get("plan"), "written": plan.get("written")}
+        if kept and kept.get("status") == "ok" and kept.get("plan") == loaded and sorted(r["symbol"] for r in kept.get("rows") or []) == asked:
+            return kept | {"scored": "run"}
+        today = et_day(now or datetime.now(UTC))
+        built = build(conn, plan, estimates.latest(cfg, asked, as_of=today, conn=conn), today)
+        return built | {"scored": "now", "note": built["note"] or SCORED_NOW}
+    finally:
+        conn.close()
 
 
 def set_flag(conn: sqlite3.Connection, cfg: Config, accession: str, cleared: bool, *, now: datetime | None = None) -> dict:

@@ -326,7 +326,7 @@ def fi_plan(request: Request) -> JSONResponse:
 
 @router.get("/api/engine/gates")
 def gates_view(request: Request) -> JSONResponse:
-    return _view(request, scorecard.NAME, {"as_of": None, "status": "not_ready", "note": scorecard.NO_PLAN, "disclosure": None, "rows": []})
+    return _json(scorecard.view(get_cfg(request)))
 
 
 @router.post("/api/engine/gates/flag")

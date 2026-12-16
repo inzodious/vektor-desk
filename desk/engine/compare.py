@@ -89,7 +89,9 @@ def compare(conn: sqlite3.Connection, ids: list[str], window: str = "1Y") -> dic
     tr = price_book(conn, [k for k in keys if ":" not in k and k != "portfolio"] + list(SP500))
     loaded = {k: load(conn, tr, k) for k in keys}
     missing = [k for k, (_, s) in loaded.items() if len(s) < 2]
-    if missing:
+    keys = [k for k in keys if k not in missing]
+    loaded = {k: loaded[k] for k in keys}
+    if not keys:
         raise CompareError(f"No history for {', '.join(missing)}.")
     end = min(max(s) for _, s in loaded.values())
     first_by = {k: min(s) for k, (_, s) in loaded.items()}
@@ -101,7 +103,10 @@ def compare(conn: sqlite3.Connection, ids: list[str], window: str = "1Y") -> dic
     if len(common) < 2:
         raise CompareError("These series share fewer than two days.")
     setter = max(first_by, key=lambda k: first_by[k])
-    note = f"{setter} starts on {first_by[setter]}, so the comparison starts there." if clipped else None
+    notes = [f"{setter} starts on {first_by[setter]}, so the comparison starts there."] if clipped else []
+    if missing:
+        notes.append(f"Left out, no price history: {', '.join(missing)}.")
+    note = " ".join(notes) or None
     series = {k: [{"date": d, "value": round(s[d] / s[common[0]] * 100, 4)} for d in common] for k, (_, s) in loaded.items()}
     mkt = next((s for s in SP500 if tr.starts(s) and tr.starts(s) <= common[0]), None)
     mrets = _rets([tr.price(mkt, d) for d in common]) if mkt else None
@@ -148,6 +153,7 @@ def compare(conn: sqlite3.Connection, ids: list[str], window: str = "1Y") -> dic
         table.append(row)
     return {
         "ids": keys,
+        "missing": missing,
         "window": window,
         "start": common[0],
         "end": common[-1],

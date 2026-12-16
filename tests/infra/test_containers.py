@@ -60,6 +60,7 @@ def test_every_service_running_reads_as_ok_with_the_tailnet_address(cfg):
         "up_seconds": 172800,
         "exit_code": None,
         "restarted_alone": False,
+        "waiting": None,
         "words": "The Tailscale link has been running for 2 days.",
     }
     assert got["tailnet"] == {
@@ -127,3 +128,22 @@ def test_a_stale_report_says_how_old_it_is_instead_of_guessing(cfg):
     got = containers.status(cfg, NOW)
     assert got["state"] == "unknown" and not got["fresh"] and got["note"] == "The box last reported its services 2 hours ago, so this may be out of date."
     assert len(got["services"]) == 7
+
+
+def test_an_eval_session_waiting_on_remote_control_says_why_and_is_not_trouble(cfg):
+    export(cfg, UP, GOOD_LOG)
+    log = containers.folder(cfg) / "eval.log"
+    log.write_text("2026-11-12T01:00:00Z session started\n2026-11-12T01:10:00Z eval: remote control stopped (exit 1); next try in 2 min\n")
+    got = containers.status(cfg, NOW)
+    row = next(s for s in got["services"] if s["name"] == "eval")
+    assert got["state"] == "ok" and row["words"].startswith("The eval session's Remote Control stopped; it tries again by itself")
+    log.write_text(
+        "eval: remote control stopped (exit 1); next try in 1 min\n"
+        "Error: Remote Control requires a full-scope login token\n"
+        "eval: remote control stopped (exit 1); next try in 2 min\n"
+    )
+    row = next(s for s in containers.status(cfg, NOW)["services"] if s["name"] == "eval")
+    assert "claude auth login" in row["words"] and row["waiting"] == row["words"]
+    log.write_text("eval: remote control stopped (exit 1); next try in 1 min\nRemote Control connected\n")
+    row = next(s for s in containers.status(cfg, NOW)["services"] if s["name"] == "eval")
+    assert row["waiting"] is None and row["words"].endswith("has been running for 3 hours.")

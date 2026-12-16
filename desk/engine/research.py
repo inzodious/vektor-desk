@@ -31,28 +31,80 @@ FRED_SERIES = {
 CONCEPTS = {
     ("us-gaap", "Revenues"): "revenue",
     ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"): "revenue",
+    ("us-gaap", "RevenueFromContractWithCustomerIncludingAssessedTax"): "revenue",
+    ("us-gaap", "SalesRevenueNet"): "revenue",
+    ("ifrs-full", "Revenue"): "revenue",
     ("us-gaap", "NetIncomeLoss"): "net_income",
+    ("ifrs-full", "ProfitLossAttributableToOwnersOfParent"): "net_income",
+    ("us-gaap", "ProfitLoss"): "net_income",
+    ("ifrs-full", "ProfitLoss"): "net_income",
     ("us-gaap", "GrossProfit"): "gross_profit",
+    ("ifrs-full", "GrossProfit"): "gross_profit",
     ("us-gaap", "OperatingIncomeLoss"): "operating_income",
+    ("ifrs-full", "ProfitLossFromOperatingActivities"): "operating_income",
+    ("us-gaap", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"): "pretax_income",
+    ("us-gaap", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"): "pretax_income",
+    ("ifrs-full", "ProfitLossBeforeTax"): "pretax_income",
+    ("us-gaap", "InterestExpense"): "interest_expense",
+    ("us-gaap", "InterestExpenseNonoperating"): "interest_expense",
+    ("us-gaap", "InterestExpenseDebt"): "interest_expense",
+    ("us-gaap", "InterestAndDebtExpense"): "interest_expense",
+    ("ifrs-full", "FinanceCosts"): "interest_expense",
     ("us-gaap", "CashAndCashEquivalentsAtCarryingValue"): "cash",
+    ("us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"): "cash",
+    ("us-gaap", "Cash"): "cash",
+    ("ifrs-full", "CashAndCashEquivalents"): "cash",
     ("us-gaap", "LongTermDebt"): "long_term_debt",
+    ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"): "long_term_debt",
     ("us-gaap", "StockholdersEquity"): "equity",
+    ("ifrs-full", "EquityAttributableToOwnersOfParent"): "equity",
+    ("us-gaap", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"): "equity",
+    ("ifrs-full", "Equity"): "equity",
     ("us-gaap", "EarningsPerShareDiluted"): "eps_diluted",
+    ("ifrs-full", "DilutedEarningsLossPerShare"): "eps_diluted",
     ("us-gaap", "NetCashProvidedByUsedInOperatingActivities"): "operating_cash_flow",
+    ("us-gaap", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"): "operating_cash_flow",
+    ("ifrs-full", "CashFlowsFromUsedInOperatingActivities"): "operating_cash_flow",
     ("us-gaap", "IncomeTaxExpenseBenefit"): "income_tax",
+    ("ifrs-full", "IncomeTaxExpenseContinuingOperations"): "income_tax",
     ("us-gaap", "DepreciationDepletionAndAmortization"): "depreciation_amortization",
     ("us-gaap", "DepreciationAndAmortization"): "depreciation_amortization",
     ("us-gaap", "DepreciationAmortizationAndAccretionNet"): "depreciation_amortization",
+    ("ifrs-full", "DepreciationAndAmortisationExpense"): "depreciation_amortization",
     ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"): "capex",
     ("us-gaap", "PaymentsToAcquireProductiveAssets"): "capex",
+    ("us-gaap", "PaymentsForCapitalImprovements"): "capex",
+    ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"): "capex",
     ("us-gaap", "DebtCurrent"): "debt_current",
+    ("ifrs-full", "CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"): "debt_current",
     ("us-gaap", "LongTermDebtCurrent"): "long_term_debt_current",
+    ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsCurrent"): "long_term_debt_current",
     ("us-gaap", "LongTermDebtNoncurrent"): "long_term_debt_noncurrent",
+    ("us-gaap", "LongTermDebtAndCapitalLeaseObligations"): "long_term_debt_noncurrent",
+    ("us-gaap", "SeniorNotes"): "long_term_debt_noncurrent",
+    ("us-gaap", "ConvertibleNotesPayable"): "long_term_debt_noncurrent",
+    ("us-gaap", "LongTermNotesPayable"): "long_term_debt_noncurrent",
+    ("us-gaap", "SeniorLongTermNotes"): "long_term_debt_noncurrent",
+    ("us-gaap", "UnsecuredLongTermDebt"): "long_term_debt_noncurrent",
+    ("us-gaap", "LongTermLineOfCredit"): "long_term_debt_noncurrent",
+    ("us-gaap", "OtherLongTermDebtNoncurrent"): "long_term_debt_noncurrent",
+    ("ifrs-full", "NoncurrentPortionOfNoncurrentBorrowings"): "long_term_debt_noncurrent",
+    ("ifrs-full", "LongtermBorrowings"): "long_term_debt_noncurrent",
     ("us-gaap", "ShortTermBorrowings"): "short_term_borrowings",
+    ("us-gaap", "LineOfCredit"): "short_term_borrowings",
     ("us-gaap", "CommercialPaper"): "commercial_paper",
     ("us-gaap", "DebtLongtermAndShorttermCombinedAmount"): "debt_total",
+    ("us-gaap", "DebtAndCapitalLeaseObligations"): "debt_total",
+    ("us-gaap", "DebtInstrumentCarryingAmount"): "debt_total",
+    ("ifrs-full", "Borrowings"): "debt_total",
+    ("us-gaap", "NotesPayable"): "debt_total",
+    ("us-gaap", "UnsecuredDebt"): "debt_total",
+    ("us-gaap", "SecuredDebt"): "debt_total",
+    ("us-gaap", "LongTermDebtFairValue"): "debt_stand_in",
+    ("us-gaap", "DebtInstrumentFaceAmount"): "debt_stand_in",
     ("dei", "EntityCommonStockSharesOutstanding"): "shares_outstanding",
 }
+FACTS_READ_SINCE = datetime(2026, 12, 16, 23, 0, tzinfo=UTC)
 OPEN_MARKET = ("P", "S")
 
 
@@ -138,18 +190,25 @@ def parse_filings(symbol: str, cik: int, body: dict, today: str) -> list[tuple]:
 
 def parse_facts(symbol: str, body: dict) -> list[tuple]:
     facts = (body or {}).get("facts") or {}
-    out = {}
-    for (ns, concept), name in CONCEPTS.items():
+    out: dict[tuple, tuple[int, tuple]] = {}
+    for rank, ((ns, concept), name) in enumerate(CONCEPTS.items()):
         units = ((facts.get(ns) or {}).get(concept) or {}).get("units") or {}
         for unit, rows in units.items():
             for r in rows:
                 if r.get("val") is None or not r.get("end"):
                     continue
-                key = (symbol, name, r["end"], r.get("fp") or "", r.get("form") or "")
+                key = (symbol, name, r.get("start") or "", r["end"], r.get("fp") or "", r.get("form") or "")
                 row = (symbol, name, r.get("start"), r["end"], r.get("fy"), r.get("fp"), r.get("form"), r.get("filed"), float(r["val"]), unit)
-                if key not in out or (row[7] or "") > (out[key][7] or ""):
-                    out[key] = row
-    return list(out.values())
+                held = out.get(key)
+                if held is None or rank < held[0] or (rank == held[0] and (row[7] or "") > (held[1][7] or "")):
+                    out[key] = (rank, row)
+    return [row for _, row in out.values()]
+
+
+def _facts_fresh(conn: sqlite3.Connection, symbol: str, now: datetime) -> bool:
+    cut = now - timedelta(hours=REFRESH_HOURS)
+    since = _stamp(max(cut, FACTS_READ_SINCE) if now >= FACTS_READ_SINCE else cut)
+    return conn.execute("SELECT 1 FROM api_calls WHERE provider='sec' AND symbol=? AND ok=1 AND at >= ? LIMIT 1", (symbol, since)).fetchone() is not None
 
 
 def run_edgar(conn: sqlite3.Connection, http, symbols: list[str], *, now: datetime, sleep=time.sleep) -> dict:
@@ -159,7 +218,7 @@ def run_edgar(conn: sqlite3.Connection, http, symbols: list[str], *, now: dateti
     ciks = sec_ciks(conn, http, agent, now, sleep)
     done, missing, errors = [], [], []
     for sym in symbols:
-        if _fresh(conn, "sec", sym, now):
+        if _facts_fresh(conn, sym, now):
             continue
         cik = ciks.get(sym) or ciks.get(sym.replace(".", "-"))
         if cik is None:

@@ -32,6 +32,7 @@ Remote Control needs a full sign-in. The year-long `setup-token` the desks use i
 |---|---|
 | Logs now, not in 5 minutes | `bash /mnt/Manifest/apps/vektor-desk-src/deploy/deploy.sh logs` |
 | A project session didn't start | Read Remote Control's debug log from inside the eval session: `~/logs/remote-control.log` (on the NAS, `eval/home/logs/remote-control.log`). `Declined session` lines say why. Each start keeps the previous run as `.1`, and `deploy.sh logs` empties it past 100 MB. It holds the session's raw tool output, so it is never copied into `data/run/logs` |
+| Remote Control stopped | The container stays up and tries again by itself (1 minute, doubling to 30). Settings → Box → Services says so, and says when the sign-in needs step 4 again |
 | Pause it | `rm /mnt/Manifest/apps/vektor-desk/eval/home/.claude/.credentials.json && docker restart vektor-desk-eval`; it waits, idle, until step 4 is done again |
 | Remove it | Delete the `eval` service in Apps → `vektor-desk` → Edit, then `rm -rf /mnt/Manifest/apps/vektor-desk/eval` |
 | Clear scratch | `rm -rf /mnt/Manifest/apps/vektor-desk/eval/work/*` |
