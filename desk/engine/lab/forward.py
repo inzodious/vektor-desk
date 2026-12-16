@@ -18,6 +18,7 @@ SINCE_DEFAULT = timedelta(hours=24)
 STICK, WATCH, SWITCH = "stick", "watch", "switch"
 WORDS_MAX = 200
 BENCH_SAY = {shelf.SPY: "the S&P 500", shelf.PLAN: "your plan's mix", shelf.MARKET: "the US market", shelf.SMALL: "small caps"}
+BENCH_SAY |= {shelf.ALL_FIVE: "holding all five themes"}
 NOT_YET = "The daily track has no trading days yet; it starts the day after a strategy is tested. Stick with the plan."
 
 # ---- Is tonight's file tracked yet ----

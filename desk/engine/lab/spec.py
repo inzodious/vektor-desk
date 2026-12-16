@@ -78,6 +78,7 @@ class Spec:
     start: str | None = None
     vol_target: float | None = None
     idle: str | None = None
+    bench_mix: dict[str, float] | None = None
 
     @property
     def hash(self) -> str:
@@ -222,6 +223,23 @@ def mix_start(data: LabData, weights: dict[str, float]) -> tuple[str | None, lis
             start = first
             break
     return start, [s for first, s in firsts if start and first > start]
+
+
+def _bench_mix(raw, data: LabData | None, problems: list[str]) -> dict[str, float] | None:
+    if not isinstance(raw, dict):
+        return None
+    try:
+        mix = {str(s).upper(): float(w) for s, w in raw.items() if float(w) > 0}
+    except (TypeError, ValueError):
+        mix = {}
+    if not mix:
+        problems.append("a benchmark mix needs funds with weights above zero")
+        return None
+    missing = sorted(s for s in mix if data is not None and s not in data.series)
+    if missing:
+        problems.append(f"{', '.join(missing)} in the benchmark mix have no price history in the lab yet")
+    total = sum(mix.values())
+    return {s: w / total for s, w in mix.items()}
 
 
 def _filters(raw, data: LabData | None, problems: list[str]) -> list[tuple[str, int, float | None, float | None, str | None]]:
@@ -491,6 +509,12 @@ def parse(raw: dict, data: LabData | None = None, *, model: str = "") -> Spec:
         else:
             start = max(str(start or ""), mine["from"])
             caveats += [FIGURES_WORDS.format(have=mine["have"], listed=cov["listed"], start=mine["from"]), FIGURE_NOTES[metric]]
+    bench_mix = _bench_mix(raw.get("benchmark"), data, problems)
+    if bench_mix and data is not None and all(s in data.series for s in bench_mix):
+        listed = max(data.series[s].dates[0] for s in bench_mix)
+        if data.calendar and listed > data.calendar[0]:
+            start = max(str(start or ""), listed)
+            caveats.append(f"Measured from {listed} on, the first day every fund in the benchmark was trading.")
     if idle and weights is not None:
         problems.append("sizing idle cannot be combined with fixed weights")
     if exit_days(raw.get("exit")) and (weights is not None or universe.get("members")):
@@ -529,7 +553,11 @@ def parse(raw: dict, data: LabData | None = None, *, model: str = "") -> Spec:
         success_criteria=raw.get("success_criteria") or {},
         horizons=sorted(set(horizons)),
         benchmark=(
-            str(raw["benchmark"]).upper() if raw.get("benchmark") else {FRENCH_KIND: FRENCH_MARKET, SMALL_CAPS: SMALLCAP_BENCHMARK}.get(universe.get("kind"))
+            None
+            if bench_mix
+            else str(raw["benchmark"]).upper()
+            if raw.get("benchmark")
+            else {FRENCH_KIND: FRENCH_MARKET, SMALL_CAPS: SMALLCAP_BENCHMARK}.get(universe.get("kind"))
         ),
         taxable=not any(k in account for k in SHELTERED),
         model=model or str(raw.get("model") or ""),
@@ -538,6 +566,7 @@ def parse(raw: dict, data: LabData | None = None, *, model: str = "") -> Spec:
         weights=weights,
         start=start,
         vol_target=vol_target,
+        bench_mix=bench_mix,
         idle=idle,
     )
 
