@@ -1180,7 +1180,7 @@ Nothing a worker runs needs `own.db`: a screen reads only role `public`, a hand-
 | Table | From | Holds |
 |---|---|---|
 | `factors_daily(series, date, value)` | 5 factors (2x3) and momentum, daily; 3 factors monthly | `mkt_rf`, `smb`, `hml`, `rmw`, `cma`, `rf`, `mom`, and monthly `mkt_rf_m`, `rf_m` (dated the 1st), in percent |
-| `french_returns(set_name, name, date, ret)` | Value-weighted block only | `industry_12`, `industry_49`, and deciles by name: `size_deciles`, `momentum_deciles`, `value_deciles` (book-to-market), `profitability_deciles` (operating profitability), `investment_deciles`. Monthly sets, dated the 1st, suffix `_m`: `size_momentum_25_m` (25 size x prior 12-2), `size_profitability_25_m` (25 size x operating profitability), `earnings_price_m` (all E/P columns: `<= 0`, terciles, quintiles, deciles), `long_reversal_m` (10 by prior 60-13) |
+| `french_returns(set_name, name, date, ret)` | Value-weighted block only | `industry_12`, `industry_49`, and deciles by name: `size_deciles`, `momentum_deciles`, `value_deciles` (book-to-market), `profitability_deciles` (operating profitability), `investment_deciles`. Monthly sets, dated the 1st, suffix `_m`: `size_momentum_25_m` (25 size x prior 12-2), `size_profitability_25_m` (25 size x operating profitability), `earnings_price_m` (all E/P columns: `<= 0`, terciles, quintiles, deciles), `long_reversal_m` (10 by prior 60-13). A set whose name ends in `_m` is monthly and is never a strategy universe; the lab refuses it |
 
 The lab loads a French set only when a spec asks for it, sharing one calendar across the set, so 49 industries over 60 years cost about 40 MB per worker. `FF.MKT` (market plus bill) is built from the factors.
 

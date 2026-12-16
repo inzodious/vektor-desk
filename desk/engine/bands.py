@@ -580,7 +580,7 @@ def run(
     view = {"as_of": out.as_of, "status": "not_ready", "rows": [], "book": "as-held"}
     history = fi.monthly_history(desk)
     if len(history) < 10 * 12:
-        return view | {"note": "The bands need the French monthly market history; the engine's monthly french job fetches it."}
+        return view | {"note": "The bands need the French monthly market history; the engine's french job fetches it."}
     if not value:
         return view | {"note": "No portfolio value yet."}
     deposit, source, n_months = fi.monthly_deposit(deposits, out.as_of)
