@@ -1,3 +1,4 @@
+import importlib
 import re
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -23,7 +24,7 @@ LIBRARY_AT = "/api/lab/library"
 
 def stored(cfg: Config) -> dict | None:
     try:
-        from desk.decisions import strategyboard
+        strategyboard = importlib.import_module("desk.decisions.strategyboard")
     except ImportError:
         return None
     try:
