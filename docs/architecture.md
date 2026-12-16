@@ -135,6 +135,20 @@ publish("alerts", "Plan keeper: rule breach", "Satellite cap passed. Open Decisi
 
 The fallback, if self-hosting ever gets in the way, is the public ntfy.sh with a long random topic. It's simpler, but the text then passes through a third party.
 
+**Daily brief email** (`desk/notify/email.py`). One email each weekday at 6:50 AM ET, job `notify-email` ("Daily brief").
+
+| Part | How |
+|---|---|
+| Sender | Resend's HTTP API with `RESEND_API_KEY` (free plan), from `onboarding@resend.dev`. Resend delivers that sender only to its account's own address, which is the one reader |
+| Recipient | `DESK_EMAIL_TO`; when empty, the address Resend names as the account's own (asked once per send, never stored or logged) |
+| Feeds | `desk.decisions.steps.reminders(cfg, today)` (Concept) for the `now` and `soon` steps, 8 at most, and `desk.engine.lab.daily(cfg)` (Statistics) for one lab line. Each loads lazily; a missing, empty or failing feed just drops its lines |
+| Shape | Subject `Desk: N to do today` (or `N coming up`, or `nothing to do today`); one line per step with its date (`today`, `by Fri Dec 18`, `from Mon Dec 21` or `overdue since …`), one lab line, a link to the desk. Plain text plus simple HTML. Lab text gets `$…` for amounts, and any 6+ digit number becomes `…` |
+| Once a day | `data/run/email.json` holds the last try; a second run that day does nothing. `python -m desk.notify email --force` resends, `--preview` prints it |
+| Missing keys | Status `off`, exit 0, no alert. Demo mode logs `demo` and sends nothing |
+| Errors | One retry after 30 s on a network error, 429 or 5xx; then `failed` (exit 1) with Resend's words, addresses masked |
+| `GET /api/notify/email` | `{on, key_set, to_set, schedule, sender, last_tried, last_status: sent\|already\|off\|failed\|demo, last_sent, last_subject, last_error}`; `key_set` and `to_set` come from the box's key list, never the values |
+| `GET /api/notify/email/preview` | `{day, subject, text, html, items, lab, feeds: {reminders, lab}, feed_errors}`: what the next email would say |
+
 ## Secrets
 
 Never in the repo, a chat or an issue. Everything lives in root-only files beside the data folder, outside the containers' `/data`. Templates with names only are in `deploy/env/`.
@@ -142,7 +156,7 @@ Never in the repo, a chat or an issue. Everything lives in root-only files besid
 | File in `/mnt/Manifest/apps/vektor-desk/` | Names | Read by |
 |---|---|---|
 | `settings.env` | `DESK_FIREBASE_PROJECT`, `DESK_UID`, `DESK_CLAUDE_TOKEN_EXPIRES` (settings, not secret) | api, cron |
-| `desk.env` | `CLAUDE_CODE_OAUTH_TOKEN`, `TIINGO_API_KEY`, `FINNHUB_API_KEY`, `FRED_API_KEY`, `RAPIDAPI_KEY`, `DESK_SEC_USER_AGENT`, `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` (Alpaca **paper** only) | cron |
+| `desk.env` | `CLAUDE_CODE_OAUTH_TOKEN`, `TIINGO_API_KEY`, `FINNHUB_API_KEY`, `FRED_API_KEY`, `RAPIDAPI_KEY`, `RESEND_API_KEY`, `DESK_EMAIL_TO`, `DESK_SEC_USER_AGENT`, `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` (Alpaca **paper** only) | cron |
 | `caddy.env` | `PORKBUN_API_KEY`, `PORKBUN_API_SECRET_KEY` | caddy |
 | `tailscale.env` | `TS_AUTHKEY` (first sign-in only) | tailscale |
 | `firestore-reader.json` | the service account key, owned by `apps`, mode 400 | cron |

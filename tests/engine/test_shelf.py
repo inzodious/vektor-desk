@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from desk.api.app import create_app
 from desk.engine import kinds, lab
 from desk.engine.jobs import JOBS
-from desk.engine.lab import fund, listrules, rulebook, runner, shelf, sim, simcache
+from desk.engine.lab import forward, fund, listrules, rulebook, runner, shelf, sim, simcache
 from desk.engine.lab.data import EXPORT_SCHEMA, PLAN_FILE, PUBLIC_COVERAGE, PUBLIC_ROLE, PUBLIC_SIZES, data_path, held_path, load, plan_path
 from desk.engine.lab.runner import process_queue
 from desk.engine.lab.sim import pick, simulate
@@ -1149,3 +1149,137 @@ def test_the_lab_keeps_waiting_while_the_worker_keeps_answering(stocked, monkeyp
     assert len(process_queue(cfg, now=NOW + timedelta(minutes=18))["waiting_for_worker"]) == 1
     late = process_queue(cfg, now=NOW + timedelta(minutes=19))
     assert len(late["done"]) == 1 and late["cache"]["computed"] > 0 and "waiting_for_worker" not in late
+
+
+# ---- The daily forward track ----
+
+
+TRACKED = ("lib-buy-hold-sp500", "lib-60-40", "lib-dual-momentum", "lib-size-small", "lib-dip-reserve", "lib-as-held")
+
+
+def more_days(cfg, start: str, end: str, seed: int = 9) -> list[str]:
+    rng = random.Random(seed)
+    days = weekdays(start, end)
+    conn = sqlite3.connect(data_path(cfg))
+    with conn:
+        for (sym,) in conn.execute("SELECT symbol FROM symbols").fetchall():
+            px = conn.execute("SELECT adj_close FROM bars WHERE symbol=? ORDER BY date DESC LIMIT 1", (sym,)).fetchone()[0]
+            rows = []
+            for d in days:
+                px *= 1 + rng.gauss(0.0004, 0.01)
+                rows.append((sym, d, px * (1 + rng.gauss(0, 0.002)), px, px, 5e6))
+            conn.executemany("INSERT INTO bars VALUES (?, ?, ?, ?, ?, ?)", rows)
+            conn.execute("UPDATE symbols SET last=? WHERE symbol=?", (days[-1], sym))
+    conn.close()
+    return days
+
+
+def test_every_tested_strategy_is_carried_forward_each_night_from_the_day_after_its_test_saw(stocked, monkeypatch):
+    cfg = stocked
+    monkeypatch.setattr(shelf, "LIBRARY", tuple(e for e in shelf.LIBRARY if e["id"] in TRACKED))
+    monkeypatch.setattr(shelf, "IDS", frozenset(TRACKED))
+    assert lab.daily(cfg)["words"] == forward.NOT_YET and lab.daily(cfg)["verdict"] == "stick"
+    shelf.queue_missing(cfg, now=NOW)
+    first = process_queue(cfg, now=NOW)
+    assert len(first["done"]) == 6 and first["forward"] == {"night": "2024-12-31", "tracked": 0, "verdict": "stick"}
+    start = lab.daily(cfg)
+    assert start["retested"] == 6 and start["tried"] >= 4 and start["words"] == forward.NOT_YET
+    assert start["left_out"] == {"deposit_rules": 1, "as_held": 1, "not_tested": 0, "could_not_run": 0}
+    assert process_queue(cfg, now=NOW + timedelta(minutes=1)) == {"ok": True, "done": []}
+    days = more_days(cfg, "2025-01-01", "2025-02-11")
+    night = process_queue(cfg, now=NOW + timedelta(days=41))
+    assert night["done"] == [] and night["forward"] == {"night": "2025-02-11", "tracked": 3, "verdict": "stick"} and night["memory"]["copies"] == 1
+    assert process_queue(cfg, now=NOW + timedelta(days=41, minutes=1)) == {"ok": True, "done": []}
+    body = lab.daily(cfg)
+    n = len(days) - 1
+    assert (body["night"], body["through"], body["tracked"], body["days"], body["retested"], body["tried"]) == ("2025-02-11", "2025-02-11", 3, n, 0, 0)
+    assert body["words"] == (
+        f"3 strategies tracked for {n} trading days; none is ahead of its benchmark by more than luck, "
+        f"and {n} trading days is too short to count as proof. Stick with the plan."
+    )
+    rows = {r["id"]: r for r in body["rows"]}
+    assert set(rows) == {"lib-buy-hold-sp500", "lib-60-40", "lib-dual-momentum", "lib-size-small"}
+    assert rows["lib-size-small"] == rows["lib-size-small"] | {"days": 0, "since": None, "excess_pts": None}
+    data = load(data_path(cfg))
+    spy = data.series["SPY"]
+    held = (spy.adj[spy.index["2025-02-11"]] / spy.adj[spy.index["2025-01-01"]] - 1) * 100
+    sp = rows["lib-buy-hold-sp500"]
+    assert (sp["since"], sp["through"], sp["days"], sp["settings"]) == ("2025-01-01", "2025-02-11", n, 1) and sp["return_pct"] == pytest.approx(held, abs=0.02)
+    assert rows["lib-60-40"]["bench_pct"] == pytest.approx(held, abs=0.01) and rows["lib-60-40"]["band_pts"] >= 1.0
+    if body["leader"]:
+        assert body["leader"]["id"] in rows and body["leader"]["excess_pts"] > 0 and not body["beyond_luck"]
+    client = TestClient(create_app(cfg, packages=["engine"]))
+    assert client.get("/api/lab/daily").json() == body
+
+
+def test_a_retest_changes_the_settings_from_its_own_day_on_and_never_rewrites_the_days_before(stocked, monkeypatch):
+    cfg = stocked
+    monkeypatch.setattr(shelf, "LIBRARY", tuple(e for e in shelf.LIBRARY if e["id"] == "lib-dual-momentum"))
+    monkeypatch.setattr(shelf, "IDS", frozenset({"lib-dual-momentum"}))
+    shelf.queue_missing(cfg, now=NOW)
+    process_queue(cfg, now=NOW)
+    more_days(cfg, "2025-01-01", "2025-03-14")
+    process_queue(cfg, now=NOW + timedelta(days=72))
+    conn = runner.ledger(cfg)
+
+    def track():
+        return json.loads(conn.execute("SELECT body FROM forward_tracks WHERE strategy_id='lib-dual-momentum'").fetchone()[0])
+
+    before = track()
+    assert before["settings"] == 1 and before["days"][0] == "2025-01-01" and before["days"][-1] == "2025-03-14"
+    old = json.loads(conn.execute("SELECT body FROM lab_results WHERE kind='experiment'").fetchone()[0])
+    tried = {r[0] for r in conn.execute("SELECT DISTINCT params FROM strategy_trials")}
+    other = next(json.loads(p) for p in sorted(tried) if json.loads(p) != old["deploy_params"])
+    for stamp, hold, params in (("2025-02-01T06:00:00+00:00", "2023-01-31", other), ("2025-02-08T06:00:00+00:00", "2023-02-07", other)):
+        body = old | {"result_at": stamp, "deploy_params": params, "windows": old["windows"] | {"holdout_start": hold}}
+        with conn:
+            conn.execute("INSERT INTO lab_results VALUES ('lib-dual-momentum', 1, 'experiment', ?, ?)", (stamp, json.dumps(body)))
+    forward.run(cfg, conn, load(data_path(cfg)), now=NOW + timedelta(days=73))
+    after = track()
+    conn.close()
+    cut = after["days"].index("2025-02-03")
+    assert after["settings"] == 2 and after["days"] == before["days"]
+    assert after["values"][: cut + 1] == before["values"][: cut + 1] and after["bench"] == before["bench"]
+    assert after["values"][cut + 1 :] != before["values"][cut + 1 :]
+    cal = weekdays("2024-12-20", "2025-03-14")
+    assert forward.segments([("2022-12-31", {"a": 1}), ("2023-01-31", {"a": 1}), ("2023-02-07", {"a": 2}), ("2023-02-07", {"a": 3})], cal) == [
+        ("2025-01-01", {"a": 1}),
+        ("2025-02-10", {"a": 3}),
+    ]
+    assert forward.segments([("2023-03-14", {"a": 1})], cal) == []
+
+
+def test_the_daily_sentence_never_calls_a_short_or_lucky_lead_proof():
+    def row(sid, days, excess, band, score=1.0):
+        return {"id": sid, "title": f"Strategy {sid}", "benchmark": shelf.SPY, "since": "2025-01-01", "through": "2025-06-30", "days": days} | {
+            "excess_pts": excess,
+            "band_pts": band,
+            "score": score,
+        }
+
+    quiet = forward.summary([row("a", 70, 2.0, 5.0), row("b", 70, -1.0, 5.0, -0.4)], set())
+    assert quiet["verdict"] == "stick" and quiet["leader"]["id"] == "a" and not quiet["beyond_luck"]
+    assert quiet["words"] == "2 strategies tracked for 70 trading days; none is ahead of its benchmark by more than luck. Stick with the plan."
+    young = forward.summary([row("a", 30, 9.0, 5.0, 3.5)], {"a"})
+    assert young["verdict"] == "stick" and not young["beyond_luck"] and "30 trading days is too short to count as proof" in young["words"]
+    early = forward.summary([row("a", 80, 9.0, 5.0, 3.5), row("b", 80, 1.0, 5.0)], {"a"})
+    assert early["verdict"] == "watch" and early["beyond_luck"]
+    assert early["words"] == (
+        "Strategy a is 9.0 points ahead of the S&P 500 after 80 days, more than luck allows across 2, but under six months in. Watch it; no change yet."
+    )
+    unproven = forward.summary([row("a", 130, 9.0, 5.0, 3.5)], set())
+    assert unproven["verdict"] == "watch" and unproven["words"].endswith("across 1, but its long test did not hold up. Watch it; no change yet.")
+    earned = forward.summary([row("a", 130, 9.0, 5.0, 3.5)], {"a"})
+    assert earned["verdict"] == "switch" and earned["words"].endswith(
+        "after 130 days, more than luck allows across 1, and its long test held up. It has earned a decision."
+    )
+    tracked = [e for e in shelf.LIBRARY if e["type"] == "experiment" and not e.get("hindsight")]
+    for e in tracked:
+        wide = [row(x["id"], 1234, 123.4, 5.0, 3.5 if x is e else 1.0) | {"title": x["title"], "benchmark": x["benchmark"]} for x in tracked]
+        for days, held in ((80, set()), (1234, set()), (1234, {e["id"]})):
+            said = forward.summary([r | {"days": days} for r in wide], held)
+            assert said["leader"]["id"] == e["id"] and said["verdict"] != "stick" and len(said["words"]) <= forward.WORDS_MAX
+    assert len(forward.summary([row(e["id"], 1234, -1.0, 5.0, -1.0) for e in tracked], set())["words"]) <= forward.WORDS_MAX
+    behind = forward.summary([row("a", 70, -2.0, 5.0, -1.0)], set())
+    assert behind["leader"] is None and behind["verdict"] == "stick"
+    assert forward.summary([], set())["words"] == forward.NOT_YET

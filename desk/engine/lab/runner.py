@@ -72,6 +72,17 @@ CREATE TABLE IF NOT EXISTS lab_nights (
   group_peak_mb INTEGER,
   limit_mb INTEGER
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS forward_tracks (
+  strategy_id TEXT PRIMARY KEY,
+  night TEXT NOT NULL,
+  body TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS forward_nights (
+  night TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  data TEXT NOT NULL,
+  body TEXT NOT NULL
+) WITHOUT ROWID;
 """
 NIGHTS_KEPT = 60
 CGROUP = Path("/sys/fs/cgroup")
@@ -691,11 +702,14 @@ def process_queue(cfg: Config, *, now: datetime | None = None) -> dict:
         return {"ok": True, "done": []}
     if not data_path(cfg).exists():
         load(data_path(cfg))
+    from desk.engine.lab import forward
+
     conn = ledger(cfg)
-    done, cache, held, staged, mem = [], None, [], [], None
+    done, cache, held, staged, mem, tracked = [], None, [], [], None, None
     try:
         waiting = [p for p in sorted(folder.glob("*.json")) if not conn.execute("SELECT 1 FROM queue_done WHERE file=?", (p.name,)).fetchone()]
-        if not waiting and not simcache.staged(cfg):
+        behind = forward.due(cfg, conn)
+        if not waiting and not simcache.staged(cfg) and not behind:
             return {"ok": True, "done": []}
         cache = simcache.open_cache(cfg, simcache.snapshot_hash(data_path(cfg)), now=now)
         offers = simcache.open_offers(cfg, cache.snapshot, now, cache.last_answer())
@@ -737,7 +751,9 @@ def process_queue(cfg: Config, *, now: datetime | None = None) -> dict:
             with conn:
                 conn.execute("INSERT OR REPLACE INTO queue_done VALUES (?, ?, ?)", (path.name, status, _stamp(now)))
             done.append({"file": path.name, "status": status})
-        if done or staged:
+        if behind and not held:
+            tracked = forward.run(cfg, conn, data, now=now)
+        if done or staged or tracked:
             mem = footprint(loaded)
             _night(conn, now, len(done), time.monotonic() - began, mem)
     finally:
@@ -745,6 +761,8 @@ def process_queue(cfg: Config, *, now: datetime | None = None) -> dict:
         if cache is not None:
             cache.close()
     out = {"ok": True, "done": done}
+    if tracked:
+        out["forward"] = tracked
     if staged:
         out["sims"] = staged
     if cache.hits or cache.misses:
