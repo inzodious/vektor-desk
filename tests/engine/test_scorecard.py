@@ -109,7 +109,12 @@ def test_a_company_that_clears_every_gate_passes_today_and_ranks_first(desk):
     assert five["status"] == "pass" and five["line"] == "Forward P/E 20.0 against a 25.0 average." and five["detail"]["average_pe_kind"] == "trailing"
     assert six["line"] == "No auditor, restatement or leadership filing in the last 120 days."
     assert seven["value"] == 1.2 and seven["detail"]["as_of"] == TODAY
-    assert view["counts"] == {"names": 5, "passing": 1, "flagged": 1, "no_data": 2}
+    assert view["counts"] == {"names": 5, "scored": 3, "passing": 1, "flagged": 1, "no_data": 2}
+    assert view["headline"] == "1 of 3 fully scored pass today · 1 flagged · 2 short on data"
+    assert good["scored"] == 7 and good["plan_says"] is None
+    new = rows_by(view)["NEWCO"]
+    assert new["scored"] < 7 and new["plan_says"] == "Plan says watch"
+    assert scorecard.headline({"names": 2, "scored": 0, "passing": 0, "flagged": 1, "no_data": 2}) == "None fully scored yet · 1 flagged · 2 short on data"
 
 
 def test_heavy_debt_fails_the_return_and_debt_gates_and_the_verdict_names_them(desk):
@@ -215,6 +220,121 @@ def test_a_flagged_filing_blocks_passes_today_until_he_clears_it(cfg, desk, app_
     assert row["passes_today"] is True and row["gates"][5]["line"] == "1 flagged filing, all cleared by you."
     client.post("/api/engine/gates/flag", json={"accession": "SPLTCO-0", "cleared": False})
     assert rows_by(client.get("/api/engine/gates").json())["SPLTCO"]["verdict"] == "Flagged, your call"
+
+
+# ---- Filings that say less than the gates ask ----
+
+
+def test_a_year_with_no_debt_line_reads_as_no_debt_unless_real_interest_was_paid(desk):
+    company(desk, "FREECO", debt={"cash": 200.0})
+    row = scorecard.score(desk, {"symbol": "FREECO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())
+    one, two = row["gates"][0], row["gates"][1]
+    assert one["status"] == "pass" and scorecard.NO_DEBT_NOTE in one["detail"]["notes"]
+    assert two["line"] == "More cash than debt." and two["detail"]["debt"] == 0.0 and scorecard.NO_DEBT_NOTE in two["detail"]["notes"]
+    with desk:
+        desk.executemany(
+            "INSERT INTO fundamentals VALUES ('FREECO', 'interest_expense', ?, ?, ?, 'FY', '10-K', ?, 40.0, 'USD')",
+            [(f"{int(y[:4]) - 1}-12-31", y, int(y[:4]), y) for y in YEARS],
+        )
+    row = scorecard.score(desk, {"symbol": "FREECO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())
+    assert row["gates"][0]["line"] == "Only 0 of 5 years have operating income, equity and debt in the filings."
+    assert row["gates"][1]["line"] == "The latest annual filing gives no debt figure the desk can read."
+    with desk:
+        desk.execute("INSERT INTO fundamentals VALUES ('FREECO', 'debt_stand_in', NULL, ?, 2025, 'FY', '10-K', ?, 900.0, 'USD')", (YEARS[-1], YEARS[-1]))
+    assert scorecard.score(desk, {"symbol": "FREECO"}, scorecard.LIMITS, None, TODAY, set())["gates"][1]["detail"]["debt"] == 900.0
+    good = scorecard.score(desk, {"symbol": "GOODCO"}, scorecard.LIMITS, None, TODAY, set())
+    assert scorecard.NO_DEBT_NOTE not in good["gates"][0]["detail"].get("notes", [])
+
+
+def test_with_no_operating_income_line_pre_tax_income_plus_interest_stands_in(desk):
+    company(desk, "PLAINCO")
+    with desk:
+        desk.execute("UPDATE fundamentals SET concept='pretax_income', value=value * 28 / 30 WHERE symbol='PLAINCO' AND concept='operating_income'")
+        desk.execute(
+            "INSERT INTO fundamentals SELECT symbol, 'interest_expense', start, period_end, fy, fp, form, filed, value / 14, unit"
+            " FROM fundamentals WHERE symbol='PLAINCO' AND concept='pretax_income'"
+        )
+    one, two = scorecard.score(desk, {"symbol": "PLAINCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())["gates"][:2]
+    assert one["line"] == "Return on capital averaged 20.1% over 5 years, lowest year 16.5%." and scorecard.PRETAX_NOTE in one["detail"]["notes"]
+    assert two["line"] == "Net debt is 0.2 times EBITDA." and scorecard.PRETAX_NOTE in two["detail"]["notes"]
+
+
+def test_year_end_prices_come_from_the_full_history_and_foreign_currency_filings_are_not_priced_in_dollars(desk):
+    company(desk, "BARCO")
+    with desk:
+        desk.execute("INSERT INTO price_bars (symbol, date, close) SELECT symbol, date, close FROM prices_daily WHERE symbol='BARCO'")
+        desk.execute("DELETE FROM prices_daily WHERE symbol='BARCO'")
+    five = scorecard.score(desk, {"symbol": "BARCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())["gates"][4]
+    assert five["status"] == "pass" and five["line"] == "Forward P/E 20.0 against a 25.0 average." and len(five["detail"]["years"]) == 5
+    with desk:
+        desk.execute("UPDATE fundamentals SET unit='EUR' WHERE symbol='BARCO' AND unit='USD'")
+    row = scorecard.score(desk, {"symbol": "BARCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())
+    assert row["gates"][0]["status"] == "pass" and row["gates"][4]["status"] == "no_data"
+    assert row["gates"][4]["line"] == "Missing: earnings in dollars (the filings are in EUR, so they cannot be set against a dollar price)."
+
+
+def test_the_facts_reader_keeps_the_full_year_beside_a_quarter_and_prefers_the_main_tag():
+    def fact(start, end, value, filed, fy=2025):
+        return {"start": start, "end": end, "val": value, "fy": fy, "fp": "FY", "form": "10-K", "filed": filed}
+
+    body = {
+        "facts": {
+            "us-gaap": {
+                "Revenues": {"units": {"USD": [fact("2025-10-01", "2025-12-31", 30.0, "2026-02-10"), fact("2025-01-01", "2025-12-31", 100.0, "2026-02-10")]}},
+                "RevenueFromContractWithCustomerExcludingAssessedTax": {"units": {"USD": [fact("2025-01-01", "2025-12-31", 90.0, "2027-02-10", 2026)]}},
+                "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents": {"units": {"USD": [fact(None, "2025-12-31", 5.0, "2026-02-10")]}},
+            },
+            "ifrs-full": {"ProfitLossFromOperatingActivities": {"units": {"EUR": [fact("2025-01-01", "2025-12-31", 7.0, "2026-02-10")]}}},
+        }
+    }
+    rows = {(r[1], r[2]): (r[8], r[9]) for r in research.parse_facts("ANYCO", body)}
+    assert rows == {
+        ("revenue", "2025-10-01"): (30.0, "USD"),
+        ("revenue", "2025-01-01"): (100.0, "USD"),
+        ("cash", None): (5.0, "USD"),
+        ("operating_income", "2025-01-01"): (7.0, "EUR"),
+    }
+    assert {"pretax_income", "interest_expense"} <= set(research.CONCEPTS.values())
+
+
+def test_facts_read_before_the_reader_changed_are_fetched_again(desk):
+    from datetime import UTC, datetime
+
+    def logged(at):
+        with desk:
+            desk.execute("DELETE FROM api_calls")
+            research._log(desk, "sec", "ANYCO", True, at)
+
+    logged(datetime(2026, 12, 16, 22, 45, tzinfo=UTC))
+    assert not research._facts_fresh(desk, "ANYCO", datetime(2026, 12, 17, 0, 30, tzinfo=UTC))
+    logged(datetime(2026, 12, 16, 23, 30, tzinfo=UTC))
+    assert research._facts_fresh(desk, "ANYCO", datetime(2026, 12, 17, 5, 40, tzinfo=UTC))
+    assert not research._facts_fresh(desk, "ANYCO", datetime(2026, 12, 17, 20, 0, tzinfo=UTC))
+    logged(datetime(2026, 11, 4, 20, 0, tzinfo=UTC))
+    assert research._facts_fresh(desk, "ANYCO", NOW)
+
+
+# ---- A loaded plan is scored on request until the run has scored it ----
+
+
+def test_a_loaded_plan_is_scored_on_request_and_never_reads_as_no_plan(cfg, desk, app_client, monkeypatch):
+    monkeypatch.setattr(scorecard, "et_day", lambda now=None: TODAY)
+    client = app_client(packages=["engine"])
+    assert client.get("/api/engine/gates").json()["note"] == scorecard.NO_PLAN
+    world(desk)
+    flightplan.save(cfg, PLAN, now=NOW)
+    now = client.get("/api/engine/gates").json()
+    assert now["status"] == "ok" and now["scored"] == "now" and now["note"] == scorecard.SCORED_NOW and now["as_of"] == TODAY
+    assert set(rows_by(now)) == {"GOODCO", "DEBTCO", "SPLTCO", "NEWCO", "FORCO"} and rows_by(now)["GOODCO"]["gates"][0]["status"] == "pass"
+    assert desk.execute("SELECT count(*) FROM engine_views WHERE name='gates'").fetchone()[0] == 0
+    scorecard.run(desk, cfg, now=NOW)
+    ran = client.get("/api/engine/gates").json()
+    assert ran["scored"] == "run" and ran["note"] is None and set(rows_by(ran)) == set(rows_by(now))
+    more = PLAN | {"watchlist": [*PLAN["watchlist"], {"symbol": "LATECO", "name": "Late Company", "status": "watch"}]}
+    flightplan.save(cfg, more, now=NOW)
+    again = client.get("/api/engine/gates").json()
+    assert again["scored"] == "now" and "LATECO" in rows_by(again) and rows_by(again)["LATECO"]["passes_today"] is False
+    assert {g["status"] for g in rows_by(again)["LATECO"]["gates"]} <= {"no_data", "pass"}
 
 
 # ---- Which names, and what gets fetched for them ----

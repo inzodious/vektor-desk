@@ -421,8 +421,9 @@ def test_compare_aligns_rebases_and_clips(demo_cfg, app_client):
         long = compare(desk, ["FXAIX", "account:hsa-0002"], "10Y")
         with pytest.raises(CompareError):
             compare(desk, ["FXAIX"], "1Y")
-        with pytest.raises(CompareError):
-            compare(desk, ["FXAIX", "NOPE"], "1Y")
+        short = compare(desk, ["NOPE", "FXAIX", "NADA"], "1Y")
+        with pytest.raises(CompareError, match="No history for NOPE, NADA"):
+            compare(desk, ["NOPE", "NADA"], "1Y")
         with pytest.raises(CompareError):
             compare(desk, ["FXAIX", "FTEC"], "2W")
     finally:
@@ -432,6 +433,8 @@ def test_compare_aligns_rebases_and_clips(demo_cfg, app_client):
     table = {r["id"]: r for r in body["table"]}
     assert table["FXAIX"]["corr"] == 1.0 and table["portfolio"]["kind"] == "portfolio" and table["FTEC"]["vol_pct"] > 0
     assert long["clipped"] and "starts on" in long["note"] and long["start"] >= "2024-11-08"
+    assert body["missing"] == [] and short["ids"] == ["FXAIX"] and short["missing"] == ["NOPE", "NADA"] and list(short["series"]) == ["FXAIX"]
+    assert short["note"] == "Left out, no price history: NOPE, NADA." and short["table"][0]["corr"] == 1.0 and short["table"][0]["vol_pct"] > 0
     client = app_client(packages=["engine"])
     assert client.get("/api/compare", params={"ids": "FXAIX,FTEC", "window": "6M"}).status_code == 200
     assert client.get("/api/compare", params={"ids": "FXAIX", "window": "1Y"}).status_code == 400
