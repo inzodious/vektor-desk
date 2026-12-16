@@ -140,13 +140,14 @@ The fallback, if self-hosting ever gets in the way, is the public ntfy.sh with a
 | Part | How |
 |---|---|
 | Sender | Resend's HTTP API with `RESEND_API_KEY` (free plan), from `onboarding@resend.dev`. Resend delivers that sender only to its account's own address, which is the one reader |
-| Recipient | `DESK_EMAIL_TO`; when empty, the address Resend names as the account's own (asked once per send, never stored or logged) |
+| Recipient | `DESK_EMAIL_TO`, required (the Resend account's own address, since `onboarding@resend.dev` delivers only there). Never logged |
 | Feeds | `desk.decisions.steps.reminders(cfg, today)` (Concept) for the `now` and `soon` steps, 8 at most, and `desk.engine.lab.daily(cfg)` (Statistics) for one lab line. Each loads lazily; a missing, empty or failing feed just drops its lines |
 | Shape | Subject `Desk: N to do today` (or `N coming up`, or `nothing to do today`); one line per step with its date (`today`, `by Fri Dec 18`, `from Mon Dec 21` or `overdue since …`), one lab line, a link to the desk. Plain text plus simple HTML. Lab text gets `$…` for amounts, and any 6+ digit number becomes `…` |
 | Once a day | `data/run/email.json` holds the last try; a second run that day does nothing. `python -m desk.notify email --force` resends, `--preview` prints it |
-| Missing keys | Status `off`, exit 0, no alert. Demo mode logs `demo` and sends nothing |
+| Missing keys | No `RESEND_API_KEY`: status `off`, exit 0, nothing shown (email not set up). Key but no `DESK_EMAIL_TO`: `failed`, exit 1. Demo mode logs `demo` and sends nothing |
+| Health | With the key set, the engine's data health carries an `email` row (`desk.notify.email.health`): `warn`, needs you, when the recipient is missing, the last send failed, or nothing went out in 4 days after a try; `ok` otherwise |
 | Errors | One retry after 30 s on a network error, 429 or 5xx; then `failed` (exit 1) with Resend's words, addresses masked |
-| `GET /api/notify/email` | `{on, key_set, to_set, schedule, sender, last_tried, last_status: sent\|already\|off\|failed\|demo, last_sent, last_subject, last_error}`; `key_set` and `to_set` come from the box's key list, never the values |
+| `GET /api/notify/email` | `{on (key and recipient set), key_set, to_set, schedule, sender, last_tried, last_status: sent\|already\|off\|failed\|demo, last_sent, last_subject, last_error}`; `key_set` and `to_set` come from the box's key list, never the values |
 | `GET /api/notify/email/preview` | `{day, subject, text, html, items, lab, feeds: {reminders, lab}, feed_errors}`: what the next email would say |
 
 ## Secrets

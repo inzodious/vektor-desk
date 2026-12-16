@@ -5,14 +5,15 @@ import os
 import re
 import time
 from collections.abc import Callable, Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
 
 from desk.config import Config
-from desk.jobrun import _read, _write, now_utc, stamp
+from desk.engine import KEYS_AT
+from desk.jobrun import _read, _write, now_utc, parse_stamp, stamp
 from desk.runlock import run_dir
 
 log = logging.getLogger("desk.notify.email")
@@ -23,8 +24,8 @@ KEY = "RESEND_API_KEY"
 TO = "DESK_EMAIL_TO"
 SENDER = "Vektor Desk <onboarding@resend.dev>"
 API = "https://api.resend.com/emails"
-PROBE_TO = "owner-check@example.com"
-OWNER = re.compile(r"own email address \(([^()\s]+@[^()\s]+)\)")
+NO_TO = f"{TO} isn't set, so the desk doesn't know where to send the Daily brief"
+STALE_DAYS = 4
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 AMOUNT = re.compile(r"[-+]?\$\s?\d[\d,]*(?:\.\d+)?(?:\s?[kKmMbB]\b)?")
 LONG_NUMBER = re.compile(r"\b\d{6,}\b")
@@ -175,15 +176,6 @@ def _post(session, key: str, body: dict):
     return (session or requests).post(API, json=body, headers={"Authorization": f"Bearer {key}"}, timeout=TIMEOUT)
 
 
-def owner_address(key: str, session=None) -> str | None:
-    try:
-        res = _post(session, key, {"from": SENDER, "to": [PROBE_TO], "subject": "Vektor Desk address check", "text": "Address check."})
-        found = OWNER.search(res.text or "") if res.status_code == 403 else None
-    except requests.RequestException:
-        return None
-    return found.group(1) if found else None
-
-
 def _send(session, key: str, to: str, mail: dict, sleep: Callable[[float], None]) -> tuple[str | None, str | None]:
     body = {"from": SENDER, "to": [to], "subject": mail["subject"], "text": mail["text"], "html": mail["html"]}
     error = None
@@ -223,28 +215,61 @@ def send_brief(
         return before | {"status": "already", "tried": stamp(now)}
     elif not key:
         out |= {"status": "off", "why": f"{KEY} isn't set"}
+    elif not to:
+        out |= {"status": "failed", "error": NO_TO}
     else:
-        to = to or owner_address(key, session) or ""
-        if not to:
-            out |= {"status": "off", "why": f"{TO} isn't set and Resend didn't name the account's address"}
+        mail = compose(cfg, day)
+        sent_id, error = _send(session, key, to, mail, sleep or time.sleep)
+        out |= {"subject": mail["subject"], "items": mail["items"], "lab": mail["lab"], "feed_errors": mail["feed_errors"]}
+        if sent_id is not None or error is None:
+            out |= {"status": "sent", "id": sent_id, "sent": stamp(now), "sent_day": day.isoformat(), "error": None}
         else:
-            mail = compose(cfg, day)
-            sent_id, error = _send(session, key, to, mail, sleep or time.sleep)
-            out |= {"subject": mail["subject"], "items": mail["items"], "lab": mail["lab"], "feed_errors": mail["feed_errors"]}
-            if sent_id is not None or error is None:
-                out |= {"status": "sent", "id": sent_id, "sent": stamp(now), "sent_day": day.isoformat(), "error": None}
-            else:
-                out |= {"status": "failed", "error": error}
+            out |= {"status": "failed", "error": error}
     keep = {k: before[k] for k in ("sent", "sent_day", "subject", "id") if k in before and k not in out}
     state = keep | out
     _write(state_file(cfg), state)
     return state
 
 
+def health(cfg: Config, env: Mapping[str, str] | None = None, now: datetime | None = None) -> dict | None:
+    env = os.environ if env is None else env
+    if cfg.demo or not env.get(KEY, "").strip():
+        return None
+    now = now or now_utc()
+    state = _read(state_file(cfg)) or {}
+    fix = f"Fix: add {TO}, the address to send it to, in {KEYS_AT}."
+    if not env.get(TO, "").strip():
+        return {
+            "status": "warn",
+            "detail": f"{NO_TO}. {fix}",
+            "say": "Your morning email isn't going out: the desk doesn't know which address to send it to.",
+        }
+    sent = parse_stamp(state.get("sent"))
+    if state.get("status") == "failed":
+        return {
+            "status": "warn",
+            "detail": f"The Daily brief failed on {state.get('day')}: {state.get('error')}",
+            "say": "Your morning email didn't go out. The desk tries again on the next weekday.",
+        }
+    if state.get("tried") and (sent is None or now - sent > timedelta(days=STALE_DAYS)):
+        return {
+            "status": "warn",
+            "detail": f"No Daily brief has gone out in {STALE_DAYS} days (last {state.get('sent') or 'never'}).",
+            "say": "Your morning email hasn't gone out lately.",
+        }
+    if sent is None:
+        return {
+            "status": "ok",
+            "detail": "The first Daily brief goes out on the next weekday at 6:50 AM ET.",
+            "say": "Your morning email starts on the next weekday.",
+        }
+    return {"status": "ok", "detail": f"Daily brief sent {state.get('sent')}.", "say": "Your morning email is going out."}
+
+
 def describe(cfg: Config, keys: Mapping[str, str]) -> dict:
     state = _read(state_file(cfg)) or {}
     return {
-        "on": KEY in keys and not cfg.demo,
+        "on": KEY in keys and TO in keys and not cfg.demo,
         "key_set": KEY in keys,
         "to_set": TO in keys,
         "schedule": SCHEDULE,
