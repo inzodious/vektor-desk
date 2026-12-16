@@ -270,7 +270,50 @@ def test_year_end_prices_come_from_the_full_history_and_foreign_currency_filings
         desk.execute("UPDATE fundamentals SET unit='EUR' WHERE symbol='BARCO' AND unit='USD'")
     row = scorecard.score(desk, {"symbol": "BARCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())
     assert row["gates"][0]["status"] == "pass" and row["gates"][4]["status"] == "no_data"
-    assert row["gates"][4]["line"] == "Missing: earnings in dollars (the filings are in EUR, so they cannot be set against a dollar price)."
+    assert row["gates"][4]["line"] == "Missing: three years of trailing P/E and free cash flow against price (no EUR exchange rate at 5 of 5 fiscal year ends)."
+    assert row["gates"][4]["detail"]["short"]["no_rate"] == YEARS[-5:]
+
+
+def test_euro_filings_are_turned_into_dollars_at_each_fiscal_year_end(desk):
+    company(desk, "EUROCO")
+    with desk:
+        desk.execute("UPDATE fundamentals SET unit='EUR' WHERE symbol='EUROCO' AND unit='USD'")
+        desk.executemany("INSERT INTO macro_daily VALUES ('DEXUSEU', ?, 1.25)", [((date.fromisoformat(y) - timedelta(days=2)).isoformat(),) for y in YEARS])
+        desk.execute("INSERT INTO macro_daily VALUES ('DEXUSEU', ?, 1.25)", (TODAY,))
+    near = {"day": "2026-11-03", "forward_pe": 18.0, "age_days": 1}
+    five = scorecard.score(desk, {"symbol": "EUROCO"}, scorecard.LIMITS, near, TODAY, set())["gates"][4]
+    assert five["status"] == "pass" and five["line"] == "Forward P/E 18.0 against a 20.0 average."
+    assert five["detail"]["currency"] == "EUR" and [r["trailing_pe"] for r in five["detail"]["years"]] == [20.0] * 5
+    assert five["detail"]["notes"][-1] == "The filings are in EUR. Each year's figures are turned into dollars at the rate on that fiscal year end (FRED)."
+    with desk:
+        desk.execute("DELETE FROM macro_daily WHERE date=?", (TODAY,))
+        desk.execute("INSERT INTO macro_daily VALUES ('DEXUSEU', ?, 1.25)", ((date.fromisoformat(TODAY) - timedelta(days=30)).isoformat(),))
+    late = scorecard.score(desk, {"symbol": "EUROCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())["gates"][4]
+    assert late["detail"]["fcf_yield_pct"] is None and late["detail"]["average_fcf_yield_pct"] is not None
+
+
+def test_the_price_gate_says_which_input_is_missing(desk):
+    company(desk, "THINCO")
+    with desk:
+        desk.execute("DELETE FROM prices_daily WHERE symbol='THINCO' AND date < ?", (YEARS[-1],))
+    five = scorecard.score(desk, {"symbol": "THINCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]
+    assert five["line"] == (
+        "Missing: a forward P/E from the last week, three years of trailing P/E and free cash flow against price (no share price at 4 of 5 fiscal year ends)."
+    )
+    assert five["detail"]["short"]["no_price"] == YEARS[-5:-1]
+    company(desk, "NOCAPCO")
+    with desk:
+        desk.execute("DELETE FROM fundamentals WHERE symbol='NOCAPCO' AND concept='capex'")
+    five = scorecard.score(desk, {"symbol": "NOCAPCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]
+    assert five["line"] == (
+        "Missing: a forward P/E from the last week, free cash flow against price (the Desk reads capital spending for fewer than three of those years)."
+    )
+    assert five["detail"]["short"]["no_capex"] == YEARS[-5:] and five["detail"]["short"]["no_operating_cash_flow"] == []
+    company(desk, "NOSHRCO")
+    with desk:
+        desk.execute("DELETE FROM fundamentals WHERE symbol='NOSHRCO' AND concept='shares_outstanding' AND period_end < '2025-06-01'")
+    five = scorecard.score(desk, {"symbol": "NOSHRCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())["gates"][4]
+    assert five["line"] == "Missing: three years of trailing P/E and free cash flow against price (no share count near 4 of 5 fiscal year ends)."
 
 
 def test_the_facts_reader_keeps_the_full_year_beside_a_quarter_and_prefers_the_main_tag():
@@ -297,21 +340,65 @@ def test_the_facts_reader_keeps_the_full_year_beside_a_quarter_and_prefers_the_m
     assert {"pretax_income", "interest_expense"} <= set(research.CONCEPTS.values())
 
 
-def test_facts_read_before_the_reader_changed_are_fetched_again(desk):
-    from datetime import UTC, datetime
+def test_facts_read_by_an_older_reader_are_fetched_again(desk):
+    import json
 
-    def logged(at):
-        with desk:
-            desk.execute("DELETE FROM api_calls")
-            research._log(desk, "sec", "ANYCO", True, at)
-
-    logged(datetime(2026, 12, 16, 22, 45, tzinfo=UTC))
-    assert not research._facts_fresh(desk, "ANYCO", datetime(2026, 12, 17, 0, 30, tzinfo=UTC))
-    logged(datetime(2026, 12, 16, 23, 30, tzinfo=UTC))
-    assert research._facts_fresh(desk, "ANYCO", datetime(2026, 12, 17, 5, 40, tzinfo=UTC))
-    assert not research._facts_fresh(desk, "ANYCO", datetime(2026, 12, 17, 20, 0, tzinfo=UTC))
-    logged(datetime(2026, 11, 4, 20, 0, tzinfo=UTC))
+    with desk:
+        research._log(desk, "sec", "ANYCO", True, NOW)
+    assert not research._facts_fresh(desk, "ANYCO", NOW)
+    waiting = research.tags(desk, "anyco")
+    assert waiting == {"symbol": "ANYCO", "as_of": None, "status": "not_ready", "reader": research.READER, "note": research.NO_TAGS, "figures": {}}
+    old = research.tag_census("ANYCO", {}, TODAY) | {"reader": research.READER - 1}
+    with desk:
+        desk.execute("INSERT OR REPLACE INTO engine_views VALUES (?, ?, ?)", (research.TAGS_VIEW + "ANYCO", TODAY, json.dumps(old)))
+    assert not research._facts_fresh(desk, "ANYCO", NOW)
+    new = json.dumps(old | {"reader": research.READER})
+    with desk:
+        desk.execute("INSERT OR REPLACE INTO engine_views VALUES (?, ?, ?)", (research.TAGS_VIEW + "ANYCO", TODAY, new))
     assert research._facts_fresh(desk, "ANYCO", NOW)
+    assert not research._facts_fresh(desk, "ANYCO", NOW + timedelta(hours=research.REFRESH_HOURS + 1))
+
+
+def test_the_tag_list_names_every_candidate_line_for_a_figure_and_which_the_desk_reads():
+    def fact(start, end, value, form="10-K"):
+        return {"start": start, "end": end, "val": value, "fy": int(end[:4]), "fp": "FY", "form": form, "filed": f"{int(end[:4]) + 1}-02-10"}
+
+    def years(first, last, value):
+        return [fact(f"{y}-01-01", f"{y}-12-31", value + y) for y in range(first, last + 1)]
+
+    proxy = fact("2025-01-01", "2025-12-31", 99.0, "DEF 14A")
+    body = {
+        "facts": {
+            "us-gaap": {
+                "NetIncomeLoss": {"label": "Net Income", "units": {"USD": years(2013, 2015, 10.0) + [proxy]}},
+                "NetIncomeLossAvailableToCommonStockholdersBasic": {"label": "Net Income Available to Common", "units": {"USD": years(2016, 2025, 50.0)}},
+                "PaymentsToAcquireOddAssets": {"label": "Odd capital spending", "units": {"USD": years(2021, 2025, 7.0)}},
+                "PaymentsToAcquireBusinessesNetOfCashAcquired": {"units": {"USD": [fact("2025-07-01", "2025-09-30", 3.0, "10-Q")]}},
+                "Goodwill": {"units": {"USD": [fact(None, "2025-12-31", 1.0)]}},
+            }
+        }
+    }
+    got = research.tag_census("ANYCO", body, TODAY)
+    assert got["status"] == "ok" and got["reader"] == research.READER and set(got["figures"]) == set(research.TAG_LIKE)
+    net = got["figures"]["net_income"]
+    assert [(r["tag"], r["reads_as"], r["years"], r["first"], r["last"], r["value"]) for r in net] == [
+        ("us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic", "net_income", 10, "2016-12-31", "2025-12-31", 2075.0),
+        ("us-gaap:NetIncomeLoss", "net_income", 3, "2013-12-31", "2015-12-31", 2025.0),
+    ]
+    assert got["figures"]["capex"] == [
+        {
+            "tag": "us-gaap:PaymentsToAcquireOddAssets",
+            "label": "Odd capital spending",
+            "reads_as": None,
+            "years": 5,
+            "first": "2021-12-31",
+            "last": "2025-12-31",
+            "value": 2032.0,
+            "unit": "USD",
+        }
+    ]
+    rows = {(r[1], r[3]): r[8] for r in research.parse_facts("ANYCO", body) if r[6] == "10-K"}
+    assert rows[("net_income", "2015-12-31")] == 2025.0 and rows[("net_income", "2025-12-31")] == 2075.0
 
 
 # ---- A loaded plan is scored on request until the run has scored it ----

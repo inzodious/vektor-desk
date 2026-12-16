@@ -36,6 +36,7 @@ from desk.engine.lab import shelf
 from desk.engine.live import live_view
 from desk.engine.lots import current_lots
 from desk.engine.preflight import PreflightError, check_trade
+from desk.engine.research import NO_TAGS, READER, tags
 
 router = APIRouter(tags=["engine"])
 
@@ -419,6 +420,17 @@ def filing_signals(conn: sqlite3.Connection, sym: str, limit: int = FILING_SIGNA
         r["in_lane"] = lane.entry_session(lane._stamp(r["scored_at"])).isoformat() in bought
         r["lane_open"] = r["in_lane"] and held
     return rows
+
+
+@router.get("/api/engine/research/tags")
+def research_tags(request: Request, symbol: str) -> JSONResponse:
+    conn = _open(get_cfg(request))
+    if conn is None:
+        return _json({"symbol": symbol.upper(), "as_of": None, "status": "not_ready", "reader": READER, "note": NO_TAGS, "figures": {}})
+    try:
+        return _json(tags(conn, symbol))
+    finally:
+        conn.close()
 
 
 @router.get("/api/engine/macro")
