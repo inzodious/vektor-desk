@@ -128,8 +128,12 @@ def finnhub_quote(http, symbol: str, key: str) -> dict | None:
     }
 
 
+def wire(symbol: str) -> str:
+    return symbol.strip().upper().replace(".", "-").replace("/", "-")
+
+
 def tiingo_daily(http, symbol: str, key: str, start: str) -> list[dict]:
-    res = http.get(TIINGO_DAILY.format(symbol=symbol.lower()), params={"startDate": start}, headers={"Authorization": f"Token {key}"}, timeout=60)
+    res = http.get(TIINGO_DAILY.format(symbol=wire(symbol).lower()), params={"startDate": start}, headers={"Authorization": f"Token {key}"}, timeout=60)
     if res.status_code == 404:
         raise ProviderError(f"Tiingo has no daily prices for {symbol}")
     if res.status_code == 429:

@@ -76,17 +76,17 @@ def test_a_night_saves_forward_pe_and_derives_eps_from_the_desk_close(cfg):
 
 def test_rows_build_history_and_a_rerun_skips_names_done_today(cfg):
     conn = ledger(cfg, [("CPRT", "watch", "2026-12-16", None, None)])
-    estimates.run(conn, Rapid(av={"CPRT": "20.7", "BRK.B": "22"}), cfg, NOW)
-    again = Rapid(av={"CPRT": "21.0", "BRK.B": "22"})
+    estimates.run(conn, Rapid(av={"CPRT": "20.7", "BRK-B": "22"}), cfg, NOW)
+    again = Rapid(av={"CPRT": "21.0", "BRK-B": "22"})
     assert estimates.run(conn, again, cfg, NOW)["loaded"] == [] and again.calls == []
-    estimates.run(conn, Rapid(av={"CPRT": "19.9", "BRK.B": "22"}), cfg, datetime(2026, 12, 18, 1, 50, tzinfo=UTC))
+    estimates.run(conn, Rapid(av={"CPRT": "19.9", "BRK-B": "22"}), cfg, datetime(2026, 12, 18, 1, 50, tzinfo=UTC))
     assert [(r["day"], r["forward_pe"]) for r in estimates.history(cfg, "CPRT", conn=conn)] == [("2026-12-16", 20.7), ("2026-12-17", 19.9)]
     assert estimates.latest(cfg, ["CPRT"], date(2026, 12, 20), conn=conn)["CPRT"]["age_days"] == 3
 
 
 def test_yh_is_asked_once_a_week_per_name(cfg):
     conn = ledger(cfg, [("ASML", "held", "2026-12-16", None, None)])
-    http = Rapid(av={"BRK.B": "22"}, yh={"ASML": (24.0, 55.1)})
+    http = Rapid(av={"BRK-B": "22"}, yh={"ASML": (24.0, 55.1)})
     estimates.run(conn, http, cfg, NOW)
     estimates.run(conn, http, cfg, datetime(2026, 12, 18, 1, 50, tzinfo=UTC))
     assert hosts(http).count("yahoo-finance15") == 1
@@ -94,7 +94,7 @@ def test_yh_is_asked_once_a_week_per_name(cfg):
 
 def test_no_figure_anywhere_is_a_blank_row_not_a_pass(cfg):
     conn = ledger(cfg, [("ODD", "watch", "2026-12-16", None, None)])
-    out = estimates.run(conn, Rapid(av={"ODD": "-", "BRK.B": "22"}), cfg, NOW)
+    out = estimates.run(conn, Rapid(av={"ODD": "-", "BRK-B": "22"}), cfg, NOW)
     assert out["blank"] == ["ODD"] and "No forward figure for ODD" in out["detail"]
     assert "ODD" not in estimates.latest(cfg, ["ODD"], "2026-12-16", conn=conn)
 

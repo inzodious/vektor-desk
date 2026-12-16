@@ -75,7 +75,7 @@ def names(cfg: Config | None, conn: sqlite3.Connection) -> list[str]:
 
 def _av(http, api_key: str, symbol: str) -> dict:
     src = rapid.BY_NAME[rapid.AV]
-    body = rapid.ask(http, src, "/query", {"function": "OVERVIEW", "symbol": symbol}, api_key, symbol) or {}
+    body = rapid.ask(http, src, "/query", {"function": "OVERVIEW", "symbol": rapid.wire(symbol)}, api_key, symbol) or {}
     if not isinstance(body, dict):
         raise ProviderError(f"{src.title} sent something other than figures for {symbol}")
     if body.get("Error Message"):
@@ -90,7 +90,7 @@ def _raw(value) -> float | None:
 
 def _yh(http, api_key: str, symbol: str) -> dict:
     src = rapid.BY_NAME[rapid.YH]
-    params = {"ticker": symbol.replace(".", "-"), "module": "default-key-statistics"}
+    params = {"ticker": rapid.wire(symbol), "module": "default-key-statistics"}
     body = rapid.ask(http, src, "/api/v1/markets/stock/modules", params, api_key, symbol) or {}
     stats = body.get("body") if isinstance(body, dict) else None
     if not isinstance(stats, dict):
