@@ -12,6 +12,7 @@ from desk.engine import (
     asof,
     avhistory,
     backfill,
+    board,
     caps,
     discounts,
     fiplan,
@@ -299,6 +300,11 @@ def get_preflight(request: Request, ticket_id: str) -> JSONResponse:
 def plan_caps(request: Request) -> JSONResponse:
     cfg = get_cfg(request)
     return _json(caps.view(cfg, flight.plan(cfg)))
+
+
+@router.get("/api/engine/strategy-board")
+def strategy_board(request: Request) -> JSONResponse:
+    return _json(board.view(get_cfg(request)))
 
 
 @router.get("/api/engine/slot")
