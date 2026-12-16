@@ -180,6 +180,8 @@ The plan desk writes through `desk.decisions.plans.save_draft`. It never changes
   | Read | `desk.decisions.reminders(cfg, today)` or `GET /api/decisions/reminders?days=30` returns `{as_of, items: [{id, text, due_from, due_to, days_left, state, why}]}`, ordered by date |
   | Which steps | Dated steps he acts on: his plan file, his own words, approved stock plan trades and reviews (he places the trades; the fill closes them) and a deposit route he approved or has waiting. Nothing that completes without him (a deposit landing, a debit repay, a desk note he agreed to) and no standing rules |
   | State | `now`: window open, due today, or past due and still open. `soon`: starts within 7 days. `later`: within `days` |
+  | Order | Open steps (`now`) by nearest deadline (`due_to`), then the list's order (the plan file's order inside a day); then `soon` and `later` by date. The Bridge card's next action is the first |
+  | Covered | His own-words step whose symbol and side (sell or buy) match a plan-file step starting inside his window stays on the list with `covered_by` `{id, text, date}` and leaves the reminders. It is never retired for him |
   | Repeats | Every weekday until done, passed, or filled at the broker. This replaces the one-alert-at-window-open rule for the email only; phone alerts stay as they are |
 
   | Order | Inside the same day, plan-file steps keep the file's order, so a buy with a sale's proceeds stays below the sale |

@@ -1580,7 +1580,7 @@ A long test says how a rule would have done. The forward track says how it has d
 
 ## Memory budget
 
-The NAS containers are small (cron 544 MB, lab 512 MB, API 192 MB; docs/architecture.md "Shared NAS rules"), so no job may hold a whole table in Python. Measured 2026-11-11 on a synthetic database of 191k price bars, 85k insider rows, 2.2M Alpaca bars, the full French sets and three years of mirror:
+The NAS containers are capped (cron 2 GB, lab 2 GB, API 1 GB since 2026-12-16; docs/architecture.md "Shared NAS rules"), so no job may hold a whole table in Python. Measured 2026-11-11 on a synthetic database of 191k price bars, 85k insider rows, 2.2M Alpaca bars, the full French sets and three years of mirror:
 
 | Job | Peak MB | Seconds | How it stays small |
 |---|---|---|---|
