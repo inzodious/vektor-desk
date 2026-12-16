@@ -1086,7 +1086,9 @@ def test_an_outdated_row_whose_rerun_left_no_result_waits_before_another_try():
     assert not shelf._due(entry, seen, now, {made, tried})
     assert shelf._due(entry, seen, now + timedelta(hours=12), {made, tried})
     current = seen | {"rev": 2}
-    assert not shelf._due(entry, current, now, {made}) and shelf._due(entry, current, now + timedelta(days=31), {made})
+    assert not shelf._due(entry, current, now, {made}) and not shelf._due(entry, current, now + timedelta(days=5), {made})
+    assert shelf._due(entry, current, now + timedelta(days=7), {made}) and not shelf._due(entry, current, now + timedelta(days=31), {made})
+    assert shelf._due(entry, current | {"turn": True}, now + timedelta(days=31), {made})
 
 
 def test_every_fund_in_a_built_in_mix_is_known_to_the_lab():
@@ -1297,22 +1299,34 @@ def queued_grids(cfg) -> dict[str, dict]:
     return {b["spec"]["id"]: b["grid"] for b in waiting if b["request"] == "experiment"}
 
 
-def test_every_row_has_its_own_night_and_is_tested_again_within_a_week():
-    rows = [e for e in shelf.LIBRARY if not e.get("hindsight")]
-    made = {e["id"]: NOW + timedelta(minutes=15) for e in rows}
-    per_night, widest = [], timedelta(0)
-    for night in range(1, 22):
+def nights_run(rows, made: dict, first: int, last: int, skip: tuple = (), turns: set | None = None) -> list[tuple[int, int]]:
+    out, turns = [], set() if turns is None else turns
+    for night in range(first, last):
         now = NOW + timedelta(days=night)
-        due = [e["id"] for e in rows if shelf._due(e, {"kind": e["type"], "result_at": made[e["id"]].isoformat(), "rev": e["rev"]}, now, set())]
-        for sid in due:
-            widest = max(widest, now - made[sid])
-            made[sid] = now + timedelta(minutes=15)
-        per_night.append((now.astimezone(shelf.ET).weekday(), len(due)))
-    assert widest <= timedelta(days=7) and all(NOW + timedelta(days=21) - at <= timedelta(days=7) for at in made.values())
-    assert all(n == 0 for day, n in per_night if day in (6, 0))
-    assert all(abs(n - len(rows) / shelf.SLOTS) < 2 for day, n in per_night if day not in (6, 0))
-    late = {"kind": "experiment", "result_at": (NOW - timedelta(days=9)).isoformat(), "rev": rows[0]["rev"]}
-    assert all(shelf._due(e, late | {"rev": e["rev"]}, NOW + timedelta(days=k), set()) for e in rows[:5] for k in range(3))
+        seen = {e["id"]: {"kind": e["type"], "result_at": made[e["id"]].isoformat(), "rev": e["rev"], "turn": e["id"] in turns} for e in rows}
+        due = [] if night in skip else [e["id"] for e in rows if shelf._due(e, seen[e["id"]], now, set())]
+        made |= dict.fromkeys(due, now + timedelta(minutes=15))
+        turns |= set(due)
+        out.append((now.astimezone(shelf.ET).weekday(), len(due)))
+    return out
+
+
+def test_every_row_has_its_own_night_and_the_first_week_is_spread_not_one_whole_library_night():
+    rows = [e for e in shelf.LIBRARY if not e.get("hindsight")]
+    a_turn = len(rows) / shelf.SLOTS
+    for back in (8, 20, 21, 23, 40):
+        made, turns = dict.fromkeys((e["id"] for e in rows), NOW - timedelta(days=back)), set()
+        week = nights_run(rows, made, 0, 7, turns=turns)
+        assert sum(n for _, n in week) == len(rows) == len(turns) and all(at >= NOW for at in made.values())
+        later = nights_run(rows, made, 7, 28, turns=turns)
+        assert all(n == 0 for day, n in week + later if day in (6, 0)) and all(abs(n - a_turn) < 2 for day, n in week + later if day not in (6, 0))
+        before = dict(made)
+        missed = nights_run(rows, made, 28, 35, skip=(29,), turns=turns)
+        assert missed[1][1] == 0 and missed[2][1] > a_turn + 2 and sum(n for _, n in missed) == len(rows)
+        assert all(made[sid] - before[sid] <= timedelta(days=8) for sid in made)
+        assert all(abs(n - a_turn) < 2 for day, n in nights_run(rows, made, 35, 42, turns=turns) if day not in (6, 0))
+    request = shelf.request(rows[0], "2025-01-02T00:00:00+00:00")
+    assert request["library_turn"] == 1 and shelf.request(next(e for e in rows if e["type"] == "rule"), "x")["library_turn"] == 1
 
 
 def test_a_few_new_settings_are_tried_each_night_and_every_one_raises_the_luck_bar(stocked, monkeypatch):

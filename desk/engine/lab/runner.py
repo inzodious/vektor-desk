@@ -373,7 +373,7 @@ def run_experiment(cfg: Config | None, conn, data: LabData, request: dict, *, no
         "factor_check": factor,
         "analyses": _analyses(cfg, data, spec, request.get("analyses") or [], full, favorite, win, factor, cache),
         "caveats": spec.caveats + _caveats(spec, factor),
-    } | ({"library_rev": int(request["library_rev"])} if request.get("library_rev") else {})
+    } | {k: int(request[k]) for k in ("library_rev", "library_turn") if request.get(k)}
     if spec.universe.get("kind") == SCREEN_KIND:
         body[PUBLIC_COVERAGE] = data.coverage(PUBLIC_COVERAGE)
     return _record(conn, spec, "experiment", body, now)

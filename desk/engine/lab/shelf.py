@@ -948,7 +948,7 @@ TURN = {e["id"]: i % SLOTS for i, e in enumerate(LIBRARY)}
 
 def request(entry: dict, written_at: str, grid: dict | None = None) -> dict:
     if entry["type"] == "rule":
-        return {"request": "rule", "id": entry["id"], "version": 1, "written_at": written_at, "library_rev": entry["rev"], **entry["body"]}
+        return {"request": "rule", "id": entry["id"], "version": 1, "written_at": written_at, "library_rev": entry["rev"], "library_turn": 1, **entry["body"]}
     spec = {
         "id": entry["id"],
         "version": 1,
@@ -961,7 +961,7 @@ def request(entry: dict, written_at: str, grid: dict | None = None) -> dict:
     }
     body = {"request": "experiment", "spec": spec, "grid": entry["grid"] if grid is None else grid, "seed": 7, "trial_budget": TRIAL_BUDGET}
     body |= {"analyses": ["turnover_cost"], "model": "library"}
-    return body | entry["request"] | {"written_at": written_at, "library_rev": entry["rev"]}
+    return body | entry["request"] | {"written_at": written_at, "library_rev": entry["rev"], "library_turn": 1}
 
 
 def _latest(cfg: Config, bodies: bool = True, only: list[str] | None = None) -> tuple[dict[str, dict], set[str], int]:
@@ -973,7 +973,7 @@ def _latest(cfg: Config, bodies: bool = True, only: list[str] | None = None) -> 
         body = "body" if bodies else "CASE WHEN kind='rejected' THEN body END AS body"
         which = "" if only is None else f"strategy_id IN ({', '.join('?' * len(only))}) AND "
         rows = conn.execute(
-            f"SELECT strategy_id, kind, result_at, json_extract(body, '$.library_rev') AS rev, "
+            f"SELECT strategy_id, kind, result_at, json_extract(body, '$.library_rev') AS rev, json_extract(body, '$.library_turn') AS turn, "
             f"json_extract(body, '$.{PUBLIC_COVERAGE}.loading') AS loading, {body} FROM lab_results AS r "
             f"WHERE {which}result_at = (SELECT max(result_at) FROM lab_results WHERE strategy_id = r.strategy_id) ORDER BY result_at",
             only or (),
@@ -990,6 +990,7 @@ def _latest(cfg: Config, bodies: bool = True, only: list[str] | None = None) -> 
         conn.close()
     latest = {
         r["strategy_id"]: {"kind": r["kind"], "result_at": r["result_at"], "rev": r["rev"] or 1, "loading": r["loading"] or 0, "body": r["body"]}
+        | {"turn": bool(r["turn"])}
         for r in rows
         if r["strategy_id"] in IDS
     }
@@ -1031,7 +1032,9 @@ def _due(entry: dict, seen: dict, now: datetime, done: set[str]) -> bool:
             return now - made >= LOADING_RETRY
         if entry.get("hindsight"):
             return now - made >= HINDSIGHT_REFRESH
-        return now - made >= REFRESH_AFTER or (_turn(entry["id"], now) and _night(made) < _night(now))
+        if _turn(entry["id"], now):
+            return _night(made) < _night(now)
+        return now - made >= REFRESH_AFTER and bool(seen.get("turn"))
     tried = _tried(entry["id"], done)
     return tried is None or tried <= made.astimezone(UTC) or now - tried >= RETRY_AFTER
 
