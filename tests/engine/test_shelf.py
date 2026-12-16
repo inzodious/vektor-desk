@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from desk.api.app import create_app
 from desk.engine import kinds, lab
 from desk.engine.jobs import JOBS
+from desk.engine.lab import data as lab_data
 from desk.engine.lab import forward, fund, listrules, rulebook, runner, shelf, sim, simcache
 from desk.engine.lab.data import EXPORT_SCHEMA, PLAN_FILE, PUBLIC_COVERAGE, PUBLIC_ROLE, PUBLIC_SIZES, data_path, held_path, load, plan_path
 from desk.engine.lab.runner import process_queue
@@ -46,6 +47,8 @@ FIGURES = {
 FIGURE_ROWS = ("lib-stock-profitability", "lib-stock-earnings-yield")
 NEW_SCREENS = ("lib-stock-dip-hold", "lib-core-stock-picks", "lib-ten-largest", "lib-ten-beaten")
 LIST_ROWS = ("lib-average-down", "lib-cap-position", "lib-harvest-return")
+THEME_ROWS = ("lib-theme-leaders", "lib-theme-leaders-equal")
+SETTINGS = ("lib-dual-momentum", "lib-sector-rotation", "lib-sector-low-vol", "lib-asset-momentum", "lib-trend-dip", "lib-60-40")
 SUBSET = ("lib-60-40", "lib-vol-cap", "lib-size-small", "lib-trend-dip", "lib-plan-mix", "insider-momentum-filter", "lib-dip-reserve", "lib-lump-sum-spread")
 
 
@@ -264,14 +267,14 @@ def test_the_library_is_queued_once_run_and_reported_out_of_sample_only(stocked,
     )
     monkeypatch.setattr(shelf, "LIBRARY", tuple(e for e in shelf.LIBRARY if e["id"] in SUBSET))
     monkeypatch.setattr(shelf, "IDS", frozenset(SUBSET))
-    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 8, "of": 8}
-    assert shelf.queue_missing(cfg, now=NOW + timedelta(hours=1)) == {"queued": 0, "of": 8}
+    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 8, "of": 8, "challengers": 0}
+    assert shelf.queue_missing(cfg, now=NOW + timedelta(hours=1)) == {"queued": 0, "of": 8, "challengers": 0}
     names = sorted(p.name for p in simcache.queue_dir(cfg).glob("*.json"))
     assert [n.rsplit("-", 1)[1] for n in names] == ["experiment.json"] * 6 + ["rule.json"] * 2
     assert {r["status"] for r in shelf.view(cfg)["rows"]} == {"waiting"} and "Queued for tonight" in shelf.view(cfg)["rows"][0]["reason"]
     out = process_queue(cfg, now=NOW)
     assert {d["status"] for d in out["done"]} == {"experiment", "rule"}
-    assert shelf.queue_missing(cfg, now=NOW + timedelta(days=1)) == {"queued": 0, "of": 8}
+    assert shelf.queue_missing(cfg, now=NOW + timedelta(hours=3)) == {"queued": 0, "of": 8, "challengers": 0}
     view = shelf.view(cfg)
     assert view["counts"]["tested"] == 8 and view["as_of"] == NOW.isoformat(timespec="seconds") and view["trials"] >= 7
     assert sum(view["counts"][k] for k in ("held_up", "within_noise", "fell_short", "inconclusive")) == 8
@@ -445,7 +448,7 @@ def test_the_three_list_rules_run_from_the_queue_outside_the_luck_bar(stocked, m
     cfg = stocked
     monkeypatch.setattr(shelf, "LIBRARY", tuple(e for e in shelf.LIBRARY if e["id"] in LIST_ROWS))
     monkeypatch.setattr(shelf, "IDS", frozenset(LIST_ROWS))
-    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 3, "of": 3}
+    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 3, "of": 3, "challengers": 0}
     process_queue(cfg, now=NOW)
     view = shelf.view(cfg)
     rows = {r["id"]: r for r in view["rows"]}
@@ -506,7 +509,7 @@ def test_built_in_mixes_run_without_a_plan_when_their_funds_are_unlabelled(stock
     before = {r["id"]: r for r in shelf.view(cfg)["rows"]}
     assert all(r["status"] == "not_run" and "{" not in r["reason"] and "top_n" not in r["reason"] for r in before.values())
     later = NOW + timedelta(minutes=5)
-    assert shelf.queue_missing(cfg, now=later) == {"queued": 4, "of": 4}
+    assert shelf.queue_missing(cfg, now=later) == {"queued": 4, "of": 4, "challengers": 0}
     process_queue(cfg, now=later)
     rows = {r["id"]: r for r in shelf.view(cfg)["rows"]}
     assert rows["lib-safe-mix"]["status"] == "tested" and rows["lib-tech-tilt"]["status"] == "tested"
@@ -587,7 +590,7 @@ def test_a_result_from_an_older_revision_is_flagged_and_run_again(stocked, monke
     ids = ("lib-60-40", "lib-dip-reserve")
     monkeypatch.setattr(shelf, "LIBRARY", tuple(e for e in shelf.LIBRARY if e["id"] in ids))
     monkeypatch.setattr(shelf, "IDS", frozenset(ids))
-    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 2, "of": 2}
+    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 2, "of": 2, "challengers": 0}
     process_queue(cfg, now=NOW)
     ledger = sqlite3.connect(runner.ledger_path(cfg))
     assert [r[0] for r in ledger.execute("SELECT json_extract(body, '$.library_rev') FROM lab_results")] == [shelf.REV, shelf.REV]
@@ -598,7 +601,7 @@ def test_a_result_from_an_older_revision_is_flagged_and_run_again(stocked, monke
     assert before["counts"]["outdated"] == 2 and all(r["outdated"] and r["status"] == "tested" for r in before["rows"])
     assert before["note"] == f"{shelf.NOTE} All of these {shelf.OUTDATED}"
     later = NOW + timedelta(minutes=5)
-    assert shelf.queue_missing(cfg, now=later) == {"queued": 2, "of": 2}
+    assert shelf.queue_missing(cfg, now=later) == {"queued": 2, "of": 2, "challengers": 0}
     assert shelf.queue_missing(cfg, now=later + timedelta(minutes=1))["queued"] == 0
     waiting = shelf.view(cfg)
     assert all(r["status"] == "tested" and r["reason"] is None and r["outdated"] for r in waiting["rows"])
@@ -608,8 +611,8 @@ def test_a_result_from_an_older_revision_is_flagged_and_run_again(stocked, monke
     assert after["trials"] == before["trials"] and after["self_check"] is None
     assert ledger.execute("SELECT count(DISTINCT strategy_id || params || window || kind) FROM strategy_trials").fetchone()[0] == trials
     ledger.close()
-    assert shelf.queue_missing(cfg, now=later + timedelta(days=29))["queued"] == 0
-    assert shelf.queue_missing(cfg, now=later + timedelta(days=31)) == {"queued": 2, "of": 2}
+    assert shelf.queue_missing(cfg, now=later + timedelta(days=5))["queued"] == 0
+    assert shelf.queue_missing(cfg, now=later + timedelta(days=7)) == {"queued": 2, "of": 2, "challengers": 0}
     monkeypatch.setattr(shelf, "LIBRARY", tuple(e | {"rev": e["rev"] + (e["id"] == "lib-60-40")} for e in shelf.LIBRARY))
     bumped = {r["id"]: r["outdated"] for r in shelf.view(cfg)["rows"]}
     assert bumped == {"lib-60-40": True, "lib-dip-reserve": False}
@@ -627,7 +630,7 @@ def test_what_you_hold_today_is_shown_as_hindsight_and_never_judged(stocked, mon
     ids = ("lib-as-held", "lib-60-40", "lib-safe-mix")
     monkeypatch.setattr(shelf, "LIBRARY", tuple(e for e in shelf.LIBRARY if e["id"] in ids))
     monkeypatch.setattr(shelf, "IDS", frozenset(ids))
-    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 3, "of": 3}
+    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 3, "of": 3, "challengers": 0}
     process_queue(cfg, now=NOW)
     view = shelf.view(cfg)
     row = next(r for r in view["rows"] if r["kind"] == "practical")
@@ -637,7 +640,7 @@ def test_what_you_hold_today_is_shown_as_hindsight_and_never_judged(stocked, mon
     assert view["counts"]["hindsight"] == 1 and view["counts"]["tested"] == 3 and sum(view["counts"][v] for v in ("held_up", "within_noise", "fell_short")) == 2
     assert view["note"] == f"{BAR} {shelf.HINDSIGHT_NOTE}" and sum(r["hindsight"] for r in view["rows"]) == 1
     assert shelf.queue_missing(cfg, now=NOW + timedelta(days=6))["queued"] == 0
-    assert shelf.queue_missing(cfg, now=NOW + timedelta(days=8)) == {"queued": 1, "of": 3}
+    assert shelf.queue_missing(cfg, now=NOW + timedelta(days=8)) == {"queued": 3, "of": 3, "challengers": 0}
     ledger = sqlite3.connect(runner.ledger_path(cfg))
     families = dict(ledger.execute("SELECT id, parent_id FROM strategies"))
     assert families["lib-as-held"] == shelf.HINDSIGHT_FAMILY and families["lib-60-40"] == shelf.FAMILY
@@ -1024,12 +1027,12 @@ def test_a_screen_waits_while_the_list_loads_and_a_result_from_mid_load_runs_aga
 
 def test_the_library_grew_and_each_kind_names_its_new_rows():
     by = {e["id"]: e for e in shelf.LIBRARY}
-    assert len(shelf.LIBRARY) == 71 and len(by) == 71 and sum(e["type"] == "rule" for e in shelf.LIBRARY) == 11
+    assert len(shelf.LIBRARY) == 73 and len(by) == 73 and sum(e["type"] == "rule" for e in shelf.LIBRARY) == 11
     new = {
         "classic": ("lib-three-fund", "lib-permanent", "lib-all-weather", "lib-trend-five", "lib-golden-cross", "lib-asset-momentum")
         + ("lib-equal-sectors", "lib-equal-weight-500", "lib-dividend-growers", "lib-small-value-fund", "lib-value-momentum", "lib-small-reversal")
         + FIGURE_ROWS,
-        "practical": ("lib-core-satellite", "lib-themes-equal", "lib-as-held-capped", "lib-margin-paydown", *NEW_SCREENS, *LIST_ROWS),
+        "practical": ("lib-core-satellite", "lib-themes-equal", "lib-as-held-capped", "lib-margin-paydown", *NEW_SCREENS, *LIST_ROWS, *THEME_ROWS),
         "novel": ("lib-momentum-calm", "lib-drawdown-stop", "lib-down-week", "lib-canary", "lib-credit-canary", "lib-tech-tilt-vol-target")
         + ("lib-discount-day-uptrend",),
     }
@@ -1083,7 +1086,9 @@ def test_an_outdated_row_whose_rerun_left_no_result_waits_before_another_try():
     assert not shelf._due(entry, seen, now, {made, tried})
     assert shelf._due(entry, seen, now + timedelta(hours=12), {made, tried})
     current = seen | {"rev": 2}
-    assert not shelf._due(entry, current, now, {made}) and shelf._due(entry, current, now + timedelta(days=31), {made})
+    assert not shelf._due(entry, current, now, {made}) and not shelf._due(entry, current, now + timedelta(days=5), {made})
+    assert shelf._due(entry, current, now + timedelta(days=7), {made}) and not shelf._due(entry, current, now + timedelta(days=31), {made})
+    assert shelf._due(entry, current | {"turn": True}, now + timedelta(days=31), {made})
 
 
 def test_every_fund_in_a_built_in_mix_is_known_to_the_lab():
@@ -1114,7 +1119,7 @@ def test_a_build_that_lands_after_the_export_still_queues_the_library_that_night
     made = store.add_worker(cfg, "Horizon")
     store.beat(cfg, made["id"], {})
     first = run_lab_offer(cfg)
-    assert first["library"] == {"queued": 2, "of": 2} and first["offered"] == 1
+    assert first["library"] == {"queued": 2, "of": 2, "challengers": 0} and first["offered"] == 1
     again = run_lab_offer(cfg)
     assert "library" not in again and again["offered"] == 0 and len(list(simcache.queue_dir(cfg).glob("*.json"))) == 2
 
@@ -1127,7 +1132,7 @@ def test_the_export_queues_the_library_before_it_offers_and_never_waits_its_turn
     store.beat(cfg, made["id"], {})
     out = run_lab_export(cfg)
     experiments = sum(e["type"] == "experiment" and not local_only(e["spec"]) for e in shelf.LIBRARY)
-    assert out["library"] == {"queued": len(shelf.LIBRARY), "of": len(shelf.LIBRARY)}
+    assert out["library"] == {"queued": len(shelf.LIBRARY), "of": len(shelf.LIBRARY), "challengers": 0}
     assert out["worker"]["offered"] == experiments == len(store.in_state(cfg, "queued"))
     entry = next(e for e in JOBS if isinstance(e, dict) and e["command"].endswith("lab-export"))
     assert entry == {"schedule": "55 0 * * *", "command": "python -m desk.engine lab-export", "heavy": False}
@@ -1283,3 +1288,132 @@ def test_the_daily_sentence_never_calls_a_short_or_lucky_lead_proof():
     behind = forward.summary([row("a", 70, -2.0, 5.0, -1.0)], set())
     assert behind["leader"] is None and behind["verdict"] == "stick"
     assert forward.summary([], set())["words"] == forward.NOT_YET
+
+
+# ---- Nightly training: weekly turns, a few new settings a night, and his theme funds ----
+
+
+def queued_grids(cfg) -> dict[str, dict]:
+    done = shelf._latest(cfg, bodies=False)[1]
+    waiting = [json.loads(p.read_text()) for p in sorted(simcache.queue_dir(cfg).glob("*.json")) if p.name not in done]
+    return {b["spec"]["id"]: b["grid"] for b in waiting if b["request"] == "experiment"}
+
+
+def nights_run(rows, made: dict, first: int, last: int, skip: tuple = (), turns: set | None = None) -> list[tuple[int, int]]:
+    out, turns = [], set() if turns is None else turns
+    for night in range(first, last):
+        now = NOW + timedelta(days=night)
+        seen = {e["id"]: {"kind": e["type"], "result_at": made[e["id"]].isoformat(), "rev": e["rev"], "turn": e["id"] in turns} for e in rows}
+        due = [] if night in skip else [e["id"] for e in rows if shelf._due(e, seen[e["id"]], now, set())]
+        made |= dict.fromkeys(due, now + timedelta(minutes=15))
+        turns |= set(due)
+        out.append((now.astimezone(shelf.ET).weekday(), len(due)))
+    return out
+
+
+def test_every_row_has_its_own_night_and_the_first_week_is_spread_not_one_whole_library_night():
+    rows = [e for e in shelf.LIBRARY if not e.get("hindsight")]
+    a_turn = len(rows) / shelf.SLOTS
+    for back in (8, 20, 21, 23, 40):
+        made, turns = dict.fromkeys((e["id"] for e in rows), NOW - timedelta(days=back)), set()
+        week = nights_run(rows, made, 0, 7, turns=turns)
+        assert sum(n for _, n in week) == len(rows) == len(turns) and all(at >= NOW for at in made.values())
+        later = nights_run(rows, made, 7, 28, turns=turns)
+        assert all(n == 0 for day, n in week + later if day in (6, 0)) and all(abs(n - a_turn) < 2 for day, n in week + later if day not in (6, 0))
+        before = dict(made)
+        missed = nights_run(rows, made, 28, 35, skip=(29,), turns=turns)
+        assert missed[1][1] == 0 and missed[2][1] > a_turn + 2 and sum(n for _, n in missed) == len(rows)
+        assert all(made[sid] - before[sid] <= timedelta(days=8) for sid in made)
+        assert all(abs(n - a_turn) < 2 for day, n in nights_run(rows, made, 35, 42, turns=turns) if day not in (6, 0))
+    request = shelf.request(rows[0], "2025-01-02T00:00:00+00:00")
+    assert request["library_turn"] == 1 and shelf.request(next(e for e in rows if e["type"] == "rule"), "x")["library_turn"] == 1
+
+
+def test_a_few_new_settings_are_tried_each_night_and_every_one_raises_the_luck_bar(stocked, monkeypatch):
+    cfg = stocked
+    data = load(data_path(cfg))
+    for entry in shelf.LIBRARY:
+        if entry["type"] != "experiment" or not entry["spec"].get("params"):
+            continue
+        grid, steps = shelf.grid_with(entry, []), 0
+        while wider := shelf.challenger(entry, grid):
+            grid, steps = wider, steps + 1
+        spec = parse(shelf.request(entry, "2025-01-02T00:00:00+00:00")["spec"], data, model="library")
+        assert len(variants(spec, grid, shelf.TRIAL_BUDGET, 7)) == shelf._variants(grid) <= shelf.TRIAL_BUDGET and steps <= shelf.TRIAL_BUDGET
+        assert all(set(entry["grid"].get(k, [])) <= set(v) for k, v in grid.items())
+    by = {e["id"]: e for e in shelf.LIBRARY}
+    monkeypatch.setattr(shelf, "LIBRARY", tuple(by[sid] for sid in SETTINGS))
+    monkeypatch.setattr(shelf, "IDS", frozenset(SETTINGS))
+    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 6, "of": 6, "challengers": 0}
+    assert queued_grids(cfg) == {sid: by[sid]["grid"] for sid in SETTINGS}
+    process_queue(cfg, now=NOW)
+    before = shelf.view(cfg)["trials"]
+    night = NOW + timedelta(days=3)
+    first = shelf.queue_missing(cfg, now=night)
+    grids = queued_grids(cfg)
+    assert first == {"queued": 3, "of": 6, "challengers": shelf.SWEEP_NIGHTLY} and "lib-60-40" not in grids
+    for sid, grid in grids.items():
+        ((key, values),) = grid.items()
+        (new,) = set(values) - set(by[sid]["grid"][key])
+        declared = by[sid]["spec"]["params"][key]
+        assert declared["min"] <= new <= declared["max"] and new == {"lookback": 84, "top_n": 4}[key] and values[:-1] == by[sid]["grid"][key]
+    assert shelf.queue_missing(cfg, now=night + timedelta(hours=2)) == {"queued": 0, "of": 6, "challengers": 0}
+    process_queue(cfg, now=night)
+    assert shelf.view(cfg)["trials"] == before + shelf.SWEEP_NIGHTLY
+    assert shelf.queue_missing(cfg, now=night + timedelta(hours=9)) == {"queued": 0, "of": 6, "challengers": 0}
+    swept = sorted(grids)
+    ledger = sqlite3.connect(runner.ledger_path(cfg))
+    stamp = (night + timedelta(hours=1)).isoformat(timespec="seconds")
+    ledger.execute(
+        "INSERT INTO lab_results VALUES (?, 1, 'rejected', ?, ?)", (swept[0], stamp, json.dumps({"problems": ["x"], "lab_build": lab_data.lab_build()}))
+    )
+    ledger.commit()
+    ledger.close()
+    second = shelf.queue_missing(cfg, now=night + timedelta(days=1))
+    again = queued_grids(cfg)
+    assert second["challengers"] == shelf.SWEEP_NIGHTLY and len(set(again) & set(swept)) == 2
+    (other,) = set(again) & set(swept) - {swept[0]}
+    ((key, values),) = again[other].items()
+    assert again[swept[0]] == grids[swept[0]] and values[:-1] == grids[other][key] and values[-1] not in grids[other][key]
+    assert set(again) - set(swept) == {sid for sid in SETTINGS if sid not in swept and sid != "lib-60-40"}
+
+
+def test_the_strongest_themes_are_measured_against_the_sp500_and_against_holding_all_five(stocked, monkeypatch):
+    cfg = stocked
+    by = {e["id"]: e for e in shelf.LIBRARY}
+    assert all(by[sid]["spec"]["universe"]["symbols"] == ["UFO", "NLR", "GRID", "ICLN", "FTEC"] for sid in THEME_ROWS)
+    assert (
+        [by[sid]["benchmark"] for sid in THEME_ROWS] == [shelf.SPY, shelf.ALL_FIVE]
+        and shelf.ALL_FIVE in shelf.BENCH_WORDS
+        and shelf.ALL_FIVE in forward.BENCH_SAY
+    )
+    data = load(data_path(cfg))
+    spy, five = (parse(spec_of(sid), data) for sid in THEME_ROWS)
+    assert spy.benchmark == "SPY" and spy.bench_mix is None and five.benchmark is None
+    assert five.bench_mix == pytest.approx(dict.fromkeys(shelf.HIS_THEMES, 0.2)) and five.start is None
+    one, two = (resolve(five, {"top_n": n, "lookback": 126}) for n in (1, 2))
+    assert len(pick(data, five, one, "2020-06-30", set())) == 1 and set(pick(data, five, two, "2020-06-30", set())) < set(shelf.HIS_THEMES)
+    a, b = simulate(data, spy, two, "2020-01-02", "2020-12-31"), simulate(data, five, two, "2020-01-02", "2020-12-31")
+    assert a.values == b.values and a.bench != b.bench
+    assert b.bench == pytest.approx(sim._index(data, dict.fromkeys(shelf.HIS_THEMES, 0.2), b.days))
+    assert a.bench == pytest.approx(sim._index(data, {"SPY": 1.0}, a.days))
+    with pytest.raises(SpecError, match="NOPE in the benchmark mix have no price history"):
+        parse(spec_of(THEME_ROWS[1]) | {"benchmark": {"UFO": 1, "NOPE": 1}}, data)
+    with pytest.raises(SpecError, match="benchmark mix needs funds"):
+        parse(spec_of(THEME_ROWS[1]) | {"benchmark": {"UFO": 0}}, data)
+    conn = sqlite3.connect(data_path(cfg))
+    conn.execute("DELETE FROM bars WHERE symbol='UFO' AND date < '2016-03-01'")
+    conn.execute("UPDATE symbols SET first='2016-03-01' WHERE symbol='UFO'")
+    conn.commit()
+    conn.close()
+    late = parse(spec_of(THEME_ROWS[1]), load(data_path(cfg)))
+    assert late.start == "2016-03-01" and "Measured from 2016-03-01 on, the first day every fund in the benchmark was trading." in late.caveats
+    monkeypatch.setattr(shelf, "LIBRARY", tuple(by[sid] for sid in THEME_ROWS))
+    monkeypatch.setattr(shelf, "IDS", frozenset(THEME_ROWS))
+    assert shelf.queue_missing(cfg, now=NOW) == {"queued": 2, "of": 2, "challengers": 0}
+    assert {d["status"] for d in process_queue(cfg, now=NOW)["done"]} == {"experiment"}
+    rows = {r["id"]: r for r in shelf.view(cfg)["rows"]}
+    assert [rows[sid]["benchmark"] for sid in THEME_ROWS] == [shelf.SPY, shelf.ALL_FIVE] and all(rows[sid]["verdict"] in shelf.ORDER for sid in THEME_ROWS)
+    assert rows[THEME_ROWS[0]]["out_of_sample"]["start"] >= shelf.ALL_LISTED and shelf.view(cfg)["trials"] == 8
+    assert rows[THEME_ROWS[0]]["out_of_sample"]["ann_return_pct"] == rows[THEME_ROWS[1]]["out_of_sample"]["ann_return_pct"]
+    assert rows[THEME_ROWS[0]]["out_of_sample"]["excess_pts"] != rows[THEME_ROWS[1]]["out_of_sample"]["excess_pts"]

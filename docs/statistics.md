@@ -1230,20 +1230,21 @@ A fixed shelf of experiments the lab runs without any agent: `desk/engine/lab/sh
 
 | Kind | Entries | Examples |
 |---|---|---|
-| Old and tested | 31 | Buy and hold, 60/40, three-fund, permanent portfolio, all-weather style mix, risk parity, 200-day trend, 10-month trend across five asset classes, golden cross, volatility cap, dual momentum, asset-class momentum, 12-1 momentum (sectors, stocks, industries), sector rotation, equal-weight sectors and S&P 500, dividend growers, small value, value plus momentum, small-cap reversal, low volatility, and size, momentum, value, profitability and quality tilts from the French portfolios |
-| Practical | 24 | The plan's mix, safe mix, aggressive tech tilt, core and satellite, theme funds at equal weight, today's holdings (as held, and with single stocks capped at 10%), dip-only, beaten-down sectors, deposits held back for a dip, margin dip-buy, margin debit paid first, lump sum spread over months, deposit steering, rebalance bands, tax-loss harvesting, large companies 30% under their high held a year, core plus five stock picks, the ten largest companies, the ten most beaten-down large companies, averaging down on a fallen company, capping a big position, harvesting a loss and buying back |
+| Old and tested | 33 | Buy and hold, 60/40, three-fund, permanent portfolio, all-weather style mix, risk parity, 200-day trend, 10-month trend across five asset classes, golden cross, volatility cap, dual momentum, asset-class momentum, 12-1 momentum (sectors, stocks, industries), sector rotation, equal-weight sectors and S&P 500, dividend growers, small value, value plus momentum, small-cap reversal, low volatility, and size, momentum, value, profitability and quality tilts from the French portfolios |
+| Practical | 26 | The plan's mix, safe mix, aggressive tech tilt, core and satellite, theme funds at equal weight, the strongest one or two of his five theme funds (against the S&P 500, and against holding all five), today's holdings (as held, and with single stocks capped at 10%), dip-only, beaten-down sectors, deposits held back for a dip, margin dip-buy, margin debit paid first, lump sum spread over months, deposit steering, rebalance bands, tax-loss harvesting, large companies 30% under their high held a year, core plus five stock picks, the ten largest companies, the ten most beaten-down large companies, averaging down on a fallen company, capping a big position, harvesting a loss and buying back |
 | Novel and creative | 14 | Trend-filtered dip-buy, sector momentum in uptrends only, sector momentum that stands down in rough markets, calm winners, 52-week-high breakout with a volatility cap, drawdown stop, buy after a 5% down week, canary rule, credit canary, tech tilt at a volatility target, discount-day entries (plain and in an uptrend only), insider cluster with a momentum filter, earnings drift where insiders also bought |
 
-71 entries: 60 experiments, 8 deposit rules and 3 rules tested across the public stock list. The two as-held rows are hindsight, shown but never judged (see "Hindsight rows").
+73 entries: 62 experiments, 8 deposit rules and 3 rules tested across the public stock list. The two as-held rows are hindsight, shown but never judged (see "Hindsight rows").
 
 **What a row is measured against.** Every row carries `benchmark` (a short label) and `benchmark_words` (one plain sentence); the payload's `benchmarks` lists each `{name, words, rows}`, most used first.
 
 | `benchmark` | `benchmark_words` | Rows |
 |---|---|---|
-| S&P 500 (SPY) | The S&P 500 index fund SPY, bought and held with dividends reinvested. | 47 |
+| S&P 500 (SPY) | The S&P 500 index fund SPY, bought and held with dividends reinvested. | 50 |
 | US stock market (French) | Every US stock weighted by size, from Ken French's research data. | 7 |
 | Small caps (IWM) | The small-company index fund IWM, bought and held with dividends reinvested. | 3 |
 | Your plan's mix | The funds in your plan at their target weights. With no plan loaded this is the S&P 500. | 1 |
+| All five theme funds, equal weight | The space, nuclear, grid, clean-energy and tech funds at a fifth each, put back to equal weights monthly. | 1 |
 | A deposit rule's own baseline (four labels) | The same money into the same funds without the rule | 8 |
 | A list rule's own baseline (three labels) | The same money in the S&P 500, the same start never trimmed, or the same losing position simply held | 3 |
 
@@ -1258,12 +1259,26 @@ A fixed shelf of experiments the lab runs without any agent: `desk/engine/lab/sh
 
 | Step | When | What happens |
 |---|---|---|
-| Queue | End of `lab-export` (00:55), before the offer to a worker; `lab-offer` repeats it each minute of the lab hours, so a build that lands after 00:55 still queues that night | `shelf.queue_missing` writes a request for every entry with no result and none waiting. Each entry has a revision (`rev`, default `shelf.REV`); the request carries it as `library_rev` and the result stores it. A tested entry is queued again at once when its result is from an older revision, or when it is 30 days old. If a rerun leaves no new result, the next try waits 12 hours. A rerun keeps version 1, so it replaces the same trials and never adds to the trial count. Experiments sort before rules. An entry the lab refused is queued again once 12 hours have passed, or at once when the lab's code has changed since the refusal (each refusal records `lab_build`, a hash of the lab's source files). A second run the same night queues nothing |
+| Queue | End of `lab-export` (00:55), before the offer to a worker; `lab-offer` repeats it each minute of the lab hours, so a build that lands after 00:55 still queues that night | `shelf.queue_missing` writes a request for every entry with no result and none waiting. Each entry has a revision (`rev`, default `shelf.REV`); the request carries it as `library_rev` and the result stores it. A tested entry is queued again at once when its result is from an older revision, on its own night of the week, or when it missed that night (see "Nightly training"). If a rerun leaves no new result, the next try waits 12 hours. A rerun keeps version 1, so the same settings never add to the trial count; only a new setting does. Experiments sort before rules. An entry the lab refused is queued again once 12 hours have passed, or at once when the lab's code has changed since the refusal (each refusal records `lab_build`, a hash of the lab's source files). A second run the same night queues nothing |
 | Run | Lab, on the NAS | The lab runs every row itself. Only with `DESK_LAB_TO_WORKER=1` are experiments offered to a worker first as `lab.sims` jobs (see "With a worker" below); deposit rules always run in the lab itself |
 | Count | Ledger | Every shelf strategy has `parent_id: "library"`, so they are one family and each variant counts toward the trial count. `insider-` and `drift-` ids also count in those gate families |
 | Report | `GET /api/lab/library` | One row per entry, sorted by kind, verdict, then excess |
 
 `lab-export` is a light job (54 MB), so low-memory mode never makes it wait for its turn. Shelf results never queue a Strategy desk review, and they are never finalized by the shelf, so the two-year holdout stays untouched and nothing goes to paper.
+
+**Nightly training.** No model calls; all of it is `shelf.queue_missing` choosing what the lab runs that night.
+
+| Part | Rule |
+|---|---|
+| Weekly turn | Every row but the as-held ones has one night of the week, by its place in the library (`shelf.TURN`, five turns: the nights after Monday to Friday's closes). On its night a row is queued again unless it was already tested that day. About 14 rows a night; none on the two nights with no new bars. Once a row has had a turn (its result carries `library_turn`), it is also queued whenever that result is 7 days old, so a missed night is caught up the next night. A result from before the turns began is never forced, so the first week is spread over the five turns and no night runs the whole library |
+| What a retest does | The walk-forward is refit on the newest data and picks its settings again; the forward track follows the new settings from that day on |
+| Challengers | Up to `shelf.SWEEP_NIGHTLY` (3) rows a night get one new setting each, the untried value nearest the row's default on a fixed ladder (`shelf.LADDER`) inside the range the spec declares in `params`. Rows due that night go first, then the ones tested longest ago. Never right after a refusal, and never twice for a row in one night however often the queue step repeats |
+| Counted | A challenger joins the row's grid for good (`shelf.grid_with` reads the settings ever tried from the trial ledger), so it competes inside the walk-forward like any other variant and adds one to the library's trial count. The luck bar rises for every row |
+| Cap | A row never has more than `shelf.TRIAL_BUDGET` (12) variants. Eleven rows declare settings; 49 challengers exist in all, so the sweep ends by itself after about 17 nights with 136 variants counted (79 before it starts) and the weekly refits go on |
+| Theme rows | `lib-theme-leaders` and `lib-theme-leaders-equal`: each month the one or two strongest of UFO, NLR, GRID, ICLN and FTEC by past return (`top_n` 1 or 2, lookback 126 or 252 days), from 2019-05-01, when all five had traded. Funds only. One is measured against the S&P 500, the other against all five at a fifth each |
+| A mix as benchmark | A spec's `benchmark` may be weights (`{"UFO": 20, ...}`) instead of one symbol: rebalanced monthly, and the test starts no earlier than the first day every fund in it was trading |
+
+Measured on a box-sized file (2.2M bars) in one long-lived process inside a 512 MB group, forward track included: a usual night (about 14 retests plus 3 challengers) takes 9 to 16 seconds at a 170 MB process peak; the whole library at once with every challenger in, which the turns never ask for, takes 94 seconds at 178 MB.
 
 **New deposit rules.** `dip_reserve` (`hold_pct`, `dip_pct`): that share of each deposit waits in cash and is all invested when the mix is that far below its high. `spread` (`months`): the starting sum goes in over that many monthly parts; the baseline invests it on day one. Waiting cash earns the three-month Treasury rate.
 
