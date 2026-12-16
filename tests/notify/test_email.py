@@ -1,7 +1,7 @@
 import json
 import sys
 import types
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import requests
@@ -139,30 +139,29 @@ def test_missing_key_is_quietly_off(cfg, monkeypatch, capsys):
     assert capsys.readouterr().out.startswith("off: RESEND_API_KEY isn't set")
 
 
-def test_recipient_comes_from_resend_when_unset(cfg, monkeypatch):
+def test_a_key_without_a_recipient_is_a_failure_he_can_see(cfg, monkeypatch, capsys):
     _feeds(monkeypatch)
-    probe = Res(
-        403,
-        {
-            "statusCode": 403,
-            "name": "validation_error",
-            "message": "You can only send testing emails to your own email address (owner@example.net). Verify a domain to send to others.",
-        },
-    )
-    resend = FakeResend(probe, Res(200, {"id": "em_2"}))
+    resend = FakeResend()
     state = send_brief(cfg, {"RESEND_API_KEY": "re_test"}, resend, NOW)
-    assert state["status"] == "sent"
-    assert resend.sent[0][1]["to"] == [email.PROBE_TO]
-    assert resend.sent[1][1]["to"] == ["owner@example.net"]
-    assert "owner@example.net" not in state_file(cfg).read_text()
+    assert state["status"] == "failed" and "DESK_EMAIL_TO isn't set" in state["error"] and resend.sent == []
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.delenv("DESK_EMAIL_TO", raising=False)
+    monkeypatch.setenv("DESK_DATA_DIR", str(cfg.data_dir))
+    assert main(["email"]) == 1
+    assert capsys.readouterr().out.startswith("failed: DESK_EMAIL_TO isn't set")
 
 
-def test_recipient_unknown_is_off(cfg, monkeypatch):
+def test_health_reads_the_email_state(cfg, monkeypatch):
     _feeds(monkeypatch)
-    resend = FakeResend(Res(422, {"message": "bad"}))
-    state = send_brief(cfg, {"RESEND_API_KEY": "re_test"}, resend, NOW)
-    assert state["status"] == "off" and "DESK_EMAIL_TO" in state["why"]
-    assert len(resend.sent) == 1
+    assert email.health(cfg, {}) is None
+    missing = email.health(cfg, {"RESEND_API_KEY": "re_test"})
+    assert missing["status"] == "warn" and "doesn't know which address" in missing["say"] and "Settings, Data, Keys" in missing["detail"]
+    assert email.health(cfg, KEYS, NOW)["say"] == "Your morning email starts on the next weekday."
+    send_brief(cfg, KEYS, FakeResend(Res(422, {"message": "bad from"})), NOW, sleep=lambda s: None)
+    assert email.health(cfg, KEYS, NOW)["status"] == "warn"
+    send_brief(cfg, KEYS, FakeResend(), NOW, force=True)
+    assert email.health(cfg, KEYS, NOW)["status"] == "ok"
+    assert email.health(cfg, KEYS, NOW + timedelta(days=5))["status"] == "warn"
 
 
 @pytest.mark.parametrize(
@@ -218,7 +217,7 @@ def test_routes(cfg, app_client, monkeypatch):
     _write(cfg.data_dir / "run" / "box" / "keys.json", {"present": [{"name": "RESEND_API_KEY", "file": "desk.env"}]})
     send_brief(cfg, KEYS, FakeResend(), NOW)
     body = client.get("/api/notify/email").json()
-    assert body["on"] and body["key_set"] and not body["to_set"]
+    assert not body["on"] and body["key_set"] and not body["to_set"]
     assert body["last_status"] == "sent" and body["last_subject"] == "Desk: 3 to do today"
     preview = client.get("/api/notify/email/preview").json()
     assert preview["subject"] == "Desk: 3 to do today" and preview["items"] == 4
