@@ -7,6 +7,7 @@ import { Subtabs } from '../components/Subtabs.jsx';
 import { ProposalCard } from '../decisions/ProposalCard.jsx';
 import { Detail } from '../decisions/Detail.jsx';
 import { NextSteps } from '../decisions/NextSteps.jsx';
+import { Checkpoints } from '../decisions/Checkpoints.jsx';
 import { accountLabel } from '../live/context.js';
 import { postJson, useApi } from '../lib/api.js';
 import { dayWords } from '../lib/charts.js';
@@ -304,7 +305,10 @@ export default function Decisions() {
           </>
         }
       />
-      <NextSteps api={steps} />
+      <div className="ns-pair">
+        <NextSteps api={steps} />
+        <Checkpoints />
+      </div>
       <section className="grid">
         <div className="c5">
           <div className="card" style={{ '--i': 1 }}>

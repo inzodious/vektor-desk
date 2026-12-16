@@ -9,6 +9,7 @@ import { MoverChips, WhyMovedDrawer } from '../agents/WhyMoved.jsx';
 import { TodayRun } from '../components/TodayRun.jsx';
 import { StepsDue } from './BridgeSteps.jsx';
 import { Morning } from './BridgeMorning.jsx';
+import { FlightPlan } from './BridgeFlight.jsx';
 import { CashDrawer, DiscountsDrawer, ExcessDrawer, HoldingsDrawer, MixDrawer, ValueDrawer } from './BridgeDrawers.jsx';
 import { LIVE_STATES, useLive, useSymbol } from '../live/context.js';
 import { useApi } from '../lib/api.js';
@@ -178,6 +179,7 @@ export default function Bridge() {
           </>
         }
       />
+      <FlightPlan />
       <Morning />
       <section className="kpis kpis-4" data-testid="bridge-kpis">
         <Kpi i={1} label="Market value" metric="value.market" value={usd(head.value)} line={showMove ? `${usd(head.change, { sign: true })} ${head.when}` : 'At the last close'} asOf={asOf} quality={live.quality} spark={sparkVals.length > 1 ? <Spark values={sparkVals} label="Last 30 days" /> : null} onOpen={() => setDrill('value')} />

@@ -555,6 +555,41 @@ write('decisions.next-steps', nextSteps);
 write('decisions.next-steps.given', nextStepsGiven);
 for (const name of ['fresh', 'never', 'empty']) write(`decisions.next-steps.${name}`, nextStepsNone);
 
+// ---------- flight plan ----------
+const CP_PATH = '/api/decisions/flight-plan/checkpoints';
+const judge = (key, marked) => ({ done: { method: 'POST', path: `${CP_PATH}/${key}/done` }, pass_on: { method: 'POST', path: `${CP_PATH}/${key}/pass` }, undo: marked ? { method: 'DELETE', path: `${CP_PATH}/${key}` } : null });
+const point = (key, date, name, pass, source, o = {}) => ({ key, date, name, pass, source, state: 'ahead', judged_by: 'desk', value: null, reason: null, judged_at: null, done: null, pass_on: null, undo: null, ...o });
+const POINTS = [
+  point('sample-cap', '2026-11-05', 'ACME back under its cap', 'ACME at or under 10% of the book', 'positions', { state: 'missed', value: 'ACME at 12.4%', judged_at: at('21:30:00', '2026-11-05') }),
+  point('sample-card', '2026-11-06', 'Card near $0', 'Balance under $100', 'card balance', { state: 'passed', judged_by: 'you', reason: 'You marked it passed.', judged_at: at('18:00:00', '2026-11-06'), ...judge('sample-card', true) }),
+  point('sample-transfer', '2026-11-09', 'Automatic transfer cancelled', 'No pull from checking this week', 'him', { state: 'due', judged_by: 'you', ...judge('sample-transfer', false) }),
+  point('sample-trades', '2026-11-13', 'November trades done', 'One ACME lot sold and the index buys placed', 'positions'),
+  point('sample-spend', '2026-11-30', 'Monthly spending', 'At or under $2,000 outside rent', 'transactions', { value: '$640 so far' }),
+  point('sample-tax', '2026-12-31', 'Tax result for the year', 'Realized loss booked before the year ends', 'realized gains'),
+  point('sample-income', '2027-03-31', 'Income check', 'A raise, an offer, or a search under way', 'him', { judged_by: 'you', ...judge('sample-income', false) }),
+  point('sample-auto', '2027-04-09', 'Automatic investing on', '$200 the day after each payday', 'bank activity'),
+  point('sample-review', '2027-06-18', 'Six-month review', 'Balance at or above the flat-market line', 'balances'),
+];
+const flightPoints = { as_of: '2026-11-09', plan: 'Sample flight plan', next: POINTS[2], items: POINTS };
+const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+const flightCard = {
+  card: {
+    as_of: '2026-11-09',
+    plan: { version: 1, name: 'Sample flight plan', written: '2026-11-02' },
+    next_action: { id: 'given:g_5d0c7a41e2b9', text: 'Move $200 from Individual to the bank for the card', due_from: '2026-11-09', due_to: '2026-11-12', state: 'now' },
+    next_checkpoint: pick(POINTS[2], ['key', 'name', 'date', 'pass', 'state', 'judged_by', 'value']),
+    scenario: 'Tracking line B, the spending plan',
+  },
+  checkpoint_line: 'Checkpoint due today: Automatic transfer cancelled.',
+};
+write('decisions.flight-plan.checkpoints', flightPoints);
+write('decisions.flight-plan.card', flightCard);
+write('decisions.flight-plan.card.bare', { card: { ...flightCard.card, next_action: null, scenario: null }, checkpoint_line: null });
+for (const name of ['fresh', 'never', 'empty']) {
+  write(`decisions.flight-plan.checkpoints.${name}`, { as_of: '2026-11-09', plan: null, next: null, items: [] });
+  write(`decisions.flight-plan.card.${name}`, { card: null, checkpoint_line: null });
+}
+
 // ---------- what a finished job did ----------
 const jobs = read('jobs');
 const backfill = jobs.jobs.find((j) => j.name === 'engine-backfill');
