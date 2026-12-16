@@ -1,0 +1,183 @@
+{
+ "as_of": "2026-11-09",
+ "plan": "Sample flight plan",
+ "next": {
+  "key": "sample-transfer",
+  "date": "2026-11-09",
+  "name": "Automatic transfer cancelled",
+  "pass": "No pull from checking this week",
+  "source": "him",
+  "state": "due",
+  "judged_by": "you",
+  "value": null,
+  "reason": null,
+  "judged_at": null,
+  "done": {
+   "method": "POST",
+   "path": "/api/decisions/flight-plan/checkpoints/sample-transfer/done"
+  },
+  "pass_on": {
+   "method": "POST",
+   "path": "/api/decisions/flight-plan/checkpoints/sample-transfer/pass"
+  },
+  "undo": null
+ },
+ "items": [
+  {
+   "key": "sample-cap",
+   "date": "2026-11-05",
+   "name": "ACME back under its cap",
+   "pass": "ACME at or under 10% of the book",
+   "source": "positions",
+   "state": "missed",
+   "judged_by": "desk",
+   "value": "ACME at 12.4%",
+   "reason": null,
+   "judged_at": "2026-11-05T21:30:00+00:00",
+   "done": null,
+   "pass_on": null,
+   "undo": null
+  },
+  {
+   "key": "sample-card",
+   "date": "2026-11-06",
+   "name": "Card near $0",
+   "pass": "Balance under $100",
+   "source": "card balance",
+   "state": "passed",
+   "judged_by": "you",
+   "value": null,
+   "reason": "You marked it passed.",
+   "judged_at": "2026-11-06T18:00:00+00:00",
+   "done": {
+    "method": "POST",
+    "path": "/api/decisions/flight-plan/checkpoints/sample-card/done"
+   },
+   "pass_on": {
+    "method": "POST",
+    "path": "/api/decisions/flight-plan/checkpoints/sample-card/pass"
+   },
+   "undo": {
+    "method": "DELETE",
+    "path": "/api/decisions/flight-plan/checkpoints/sample-card"
+   }
+  },
+  {
+   "key": "sample-transfer",
+   "date": "2026-11-09",
+   "name": "Automatic transfer cancelled",
+   "pass": "No pull from checking this week",
+   "source": "him",
+   "state": "due",
+   "judged_by": "you",
+   "value": null,
+   "reason": null,
+   "judged_at": null,
+   "done": {
+    "method": "POST",
+    "path": "/api/decisions/flight-plan/checkpoints/sample-transfer/done"
+   },
+   "pass_on": {
+    "method": "POST",
+    "path": "/api/decisions/flight-plan/checkpoints/sample-transfer/pass"
+   },
+   "undo": null
+  },
+  {
+   "key": "sample-trades",
+   "date": "2026-11-13",
+   "name": "November trades done",
+   "pass": "One ACME lot sold and the index buys placed",
+   "source": "positions",
+   "state": "ahead",
+   "judged_by": "desk",
+   "value": null,
+   "reason": null,
+   "judged_at": null,
+   "done": null,
+   "pass_on": null,
+   "undo": null
+  },
+  {
+   "key": "sample-spend",
+   "date": "2026-11-30",
+   "name": "Monthly spending",
+   "pass": "At or under $2,000 outside rent",
+   "source": "transactions",
+   "state": "ahead",
+   "judged_by": "desk",
+   "value": "$640 so far",
+   "reason": null,
+   "judged_at": null,
+   "done": null,
+   "pass_on": null,
+   "undo": null
+  },
+  {
+   "key": "sample-tax",
+   "date": "2026-12-31",
+   "name": "Tax result for the year",
+   "pass": "Realized loss booked before the year ends",
+   "source": "realized gains",
+   "state": "ahead",
+   "judged_by": "desk",
+   "value": null,
+   "reason": null,
+   "judged_at": null,
+   "done": null,
+   "pass_on": null,
+   "undo": null
+  },
+  {
+   "key": "sample-income",
+   "date": "2027-03-31",
+   "name": "Income check",
+   "pass": "A raise, an offer, or a search under way",
+   "source": "him",
+   "state": "ahead",
+   "judged_by": "you",
+   "value": null,
+   "reason": null,
+   "judged_at": null,
+   "done": {
+    "method": "POST",
+    "path": "/api/decisions/flight-plan/checkpoints/sample-income/done"
+   },
+   "pass_on": {
+    "method": "POST",
+    "path": "/api/decisions/flight-plan/checkpoints/sample-income/pass"
+   },
+   "undo": null
+  },
+  {
+   "key": "sample-auto",
+   "date": "2027-04-09",
+   "name": "Automatic investing on",
+   "pass": "$200 the day after each payday",
+   "source": "bank activity",
+   "state": "ahead",
+   "judged_by": "desk",
+   "value": null,
+   "reason": null,
+   "judged_at": null,
+   "done": null,
+   "pass_on": null,
+   "undo": null
+  },
+  {
+   "key": "sample-review",
+   "date": "2027-06-18",
+   "name": "Six-month review",
+   "pass": "Balance at or above the flat-market line",
+   "source": "balances",
+   "state": "ahead",
+   "judged_by": "desk",
+   "value": null,
+   "reason": null,
+   "judged_at": null,
+   "done": null,
+   "pass_on": null,
+   "undo": null
+  }
+ ]
+}

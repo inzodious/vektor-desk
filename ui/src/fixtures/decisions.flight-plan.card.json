@@ -1,0 +1,28 @@
+{
+ "card": {
+  "as_of": "2026-11-09",
+  "plan": {
+   "version": 1,
+   "name": "Sample flight plan",
+   "written": "2026-11-02"
+  },
+  "next_action": {
+   "id": "given:g_5d0c7a41e2b9",
+   "text": "Move $200 from Individual to the bank for the card",
+   "due_from": "2026-11-09",
+   "due_to": "2026-11-12",
+   "state": "now"
+  },
+  "next_checkpoint": {
+   "key": "sample-transfer",
+   "name": "Automatic transfer cancelled",
+   "date": "2026-11-09",
+   "pass": "No pull from checking this week",
+   "state": "due",
+   "judged_by": "you",
+   "value": null
+  },
+  "scenario": "Tracking line B, the spending plan"
+ },
+ "checkpoint_line": "Checkpoint due today: Automatic transfer cancelled."
+}

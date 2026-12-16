@@ -1,0 +1,22 @@
+{
+ "card": {
+  "as_of": "2026-11-09",
+  "plan": {
+   "version": 1,
+   "name": "Sample flight plan",
+   "written": "2026-11-02"
+  },
+  "next_action": null,
+  "next_checkpoint": {
+   "key": "sample-transfer",
+   "name": "Automatic transfer cancelled",
+   "date": "2026-11-09",
+   "pass": "No pull from checking this week",
+   "state": "due",
+   "judged_by": "you",
+   "value": null
+  },
+  "scenario": null
+ },
+ "checkpoint_line": null
+}
