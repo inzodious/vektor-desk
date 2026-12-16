@@ -34,6 +34,7 @@ from desk.engine import (
     public,
     review,
     schema,
+    scorecard,
     triggers,
     universe,
 )
@@ -297,7 +298,13 @@ def _kinds(cfg: Config, plan: bool = True) -> dict[str, str]:
 
 def run_research(cfg: Config, http=None) -> dict:
     kinds = _kinds(cfg)
-    return _with_desk(cfg, "research", lambda desk: run_research_all(desk, http or http_session(), kinds))
+    wanted = scorecard.names(cfg)
+
+    def work(desk) -> dict:
+        out = run_research_all(desk, http or http_session(), kinds, extra=wanted)
+        return out | {"gates": scorecard.run(desk, cfg)}
+
+    return _with_desk(cfg, "research", work)
 
 
 def run_lookthrough(cfg: Config, http=None) -> dict:

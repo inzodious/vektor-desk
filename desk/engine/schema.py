@@ -559,9 +559,15 @@ CREATE TABLE IF NOT EXISTS filings (
   filed TEXT NOT NULL,
   report_date TEXT,
   description TEXT,
-  url TEXT
+  url TEXT,
+  items TEXT
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS filings_symbol ON filings (symbol, filed);
+CREATE TABLE IF NOT EXISTS gate_flags (
+  accession TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  cleared_at TEXT NOT NULL
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS fundamentals (
   symbol TEXT NOT NULL,
   concept TEXT NOT NULL,
@@ -776,6 +782,12 @@ def apply(conn: sqlite3.Connection) -> None:
     add_health_columns(conn)
     add_case_columns(conn)
     add_lot_columns(conn)
+    add_filing_columns(conn)
+
+
+def add_filing_columns(conn: sqlite3.Connection) -> None:
+    if "items" not in {r[1] for r in conn.execute("PRAGMA table_info(filings)")}:
+        conn.execute("ALTER TABLE filings ADD COLUMN items TEXT")
 
 
 def add_lot_columns(conn: sqlite3.Connection) -> None:
