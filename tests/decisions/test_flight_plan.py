@@ -1,0 +1,187 @@
+import sys
+import types
+from datetime import date, timedelta
+
+import pytest
+
+from desk.decisions import checkpoint_line, flight_card, reminders
+from desk.decisions import steps as listing
+from desk.decisions.flightplan import FlightPlanError, check, checkpoints, current, load, mark, save
+from desk.decisions.given import load as load_steps
+
+PLAN = {
+    "plan": "Made-up flight plan",
+    "written": "2026-11-09",
+    "account": "Brokerage",
+    "buckets": [{"key": "funds", "target": 70}],
+    "checkpoints": [
+        {"key": "trades", "date": "2026-11-12", "name": "Trades done", "pass": "XYZ at or under 10%", "source": "positions"},
+        {"key": "card", "date": "2026-11-10", "name": "Card near $0", "pass": "Balance under $100", "source": "card balance"},
+        {"key": "tax", "date": "2026-11-20", "name": "Tax result", "pass": "Realized about -$1,000", "source": "realized gains"},
+        {"key": "income", "date": "2026-11-20", "name": "Income check", "pass": "A raise or an offer", "source": "him"},
+        {"key": "birthday", "date": "every 07-12", "name": "Birthday check", "pass": "Balance against the line", "source": "balances"},
+    ],
+}
+STEPS = {
+    "plan": "Made-up steps",
+    "written": "2026-11-09",
+    "steps": [
+        {"key": "sell", "text": "Sell 2 XYZ", "from": "2026-11-10", "to": "2026-11-12", "symbol": "XYZ"},
+        {"key": "proceeds", "text": "The same day, buy ABC with the proceeds", "from": "2026-11-10", "to": "2026-11-12"},
+        {"key": "card", "text": "Pay the card", "from": "2026-11-09"},
+    ],
+}
+
+
+@pytest.fixture(autouse=True)
+def quiet_lab(monkeypatch):
+    monkeypatch.setattr(listing, "_library", lambda cfg, ids: {})
+
+
+@pytest.fixture
+def engine(monkeypatch):
+    readings = {}
+    calls = []
+
+    def judge(cfg, checkpoint, today):
+        calls.append((checkpoint["key"], checkpoint["date"], today.isoformat(), checkpoint.get("account")))
+        return readings.get(checkpoint["key"])
+
+    fake = types.ModuleType("desk.engine.flight")
+    fake.judge = judge
+    fake.scenario_line = lambda cfg, today: "Tracking the B line"
+    monkeypatch.setitem(sys.modules, "desk.engine.flight", fake)
+    return readings, calls
+
+
+def states(cfg, now):
+    return {i["key"]: (i["state"], i["judged_by"], i["value"]) for i in checkpoints(cfg, now=now)["items"]}
+
+
+# ---- The plan file ----
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ([], "The flight plan must be one JSON object."),
+        ({"written": "2026-11-09"}, 'The flight plan needs a "plan" name.'),
+        ({"plan": "x", "written": "soon"}, '"written" must be a date like 2026-12-16.'),
+        ({"plan": "x", "written": "2026-11-09", "checkpoints": {}}, '"checkpoints" must be a list.'),
+        ({"plan": "x", "written": "2026-11-09", "checkpoints": [{"key": "a b", "date": "2026-11-09", "name": "n"}]}, "Checkpoint 1 key may hold"),
+        ({"plan": "x", "written": "2026-11-09", "checkpoints": [{"key": "a", "date": "every 02-30", "name": "n"}]}, "Checkpoint 1 date is not a real day"),
+        ({"plan": "x", "written": "2026-11-09", "checkpoints": [{"key": "a", "date": "2026-11-09"}]}, "Checkpoint 1 needs a name."),
+        ({"plan": "x", "written": "2026-11-09", "checkpoints": [{"key": "a", "date": "2026-11-09", "name": "n", "judged_by": "them"}]}, "judged_by must be"),
+    ],
+)
+def test_a_bad_flight_plan_is_refused_with_a_plain_reason(body, error):
+    with pytest.raises(FlightPlanError, match=error):
+        check(body)
+
+
+def test_the_plan_is_kept_whole_with_its_versions(cfg, now, app_client):
+    assert load(cfg) is None and current(cfg)["plan"] is None and flight_card(cfg, now=now) is None
+    client = app_client(packages=["decisions"])
+    first = client.put("/api/decisions/flight-plan", json=PLAN).json()
+    assert first == {"version": 1, "name": "Made-up flight plan", "written": "2026-11-09", "unchanged": False, "checkpoints": 5}
+    assert client.put("/api/decisions/flight-plan", json=PLAN).json()["unchanged"] is True
+    assert save(cfg, PLAN | {"written": "2026-11-10"}, now=now)["version"] == 2
+    assert load(cfg)["account"] == "Brokerage" and load(cfg)["buckets"] == [{"key": "funds", "target": 70}]
+    got = client.get("/api/decisions/flight-plan").json()
+    assert (got["version"], got["written"], [v["version"] for v in got["versions"]]) == (2, "2026-11-10", [2, 1])
+    assert client.put("/api/decisions/flight-plan", content=b"{").json()["detail"] == "That is not JSON."
+    assert client.put("/api/decisions/flight-plan", json={"plan": ""}).status_code == 400
+    assert load(cfg)["written"] == "2026-11-10"
+
+
+# ---- Checkpoints ----
+
+
+def test_the_desk_judges_what_it_reads_and_he_marks_the_rest(cfg, now, engine, app_client):
+    readings, calls = engine
+    save(cfg, PLAN, now=now)
+    readings["trades"] = {"value": "XYZ 12.1%", "passed": False, "as_of": "2026-11-09"}
+    out = checkpoints(cfg, now=now)
+    assert [i["key"] for i in out["items"]] == ["card", "trades", "tax", "income", "birthday-2027"]
+    assert out["next"]["key"] == "card" and out["items"][4]["date"] == "2027-07-12"
+    assert states(cfg, now) == {
+        "card": ("ahead", "you", None),
+        "trades": ("ahead", "desk", "XYZ 12.1%"),
+        "tax": ("ahead", "desk", None),
+        "income": ("ahead", "you", None),
+        "birthday-2027": ("ahead", "you", None),
+    }
+    assert calls[0] == ("trades", "2026-11-12", "2026-11-09", None)
+    later = now + timedelta(days=3)
+    assert states(cfg, later)["trades"] == ("missed", "desk", "XYZ 12.1%")
+    assert checkpoint_line(cfg, now=later) == "Checkpoint not met: Trades done. XYZ 12.1%."
+    readings["trades"] = {"value": "XYZ 9.8%", "passed": True, "as_of": "2026-11-13"}
+    assert states(cfg, later + timedelta(days=1))["trades"] == ("passed", "desk", "XYZ 9.8%")
+    readings["trades"] = {"value": "XYZ 11%", "passed": False, "as_of": "2026-11-14"}
+    assert states(cfg, later + timedelta(days=2))["trades"] == ("passed", "desk", "XYZ 9.8%")
+    card = next(i for i in checkpoints(cfg, now=later)["items"] if i["key"] == "card")
+    assert card["state"] == "due" and card["done"]["path"] == "/api/decisions/flight-plan/checkpoints/card/done"
+    client = app_client(packages=["decisions"])
+    said = client.post("/api/decisions/flight-plan/checkpoints/card/pass", json={"reason": "Paid half."}).json()
+    assert said == {"key": "card", "state": "missed", "reason": "You marked it not met. Your reason: Paid half."}
+    assert client.post("/api/decisions/flight-plan/checkpoints/card/done").json()["state"] == "passed"
+    assert client.delete("/api/decisions/flight-plan/checkpoints/card").json() == {"key": "card", "cleared": True}
+    assert client.delete("/api/decisions/flight-plan/checkpoints/card").status_code == 409
+    assert client.post("/api/decisions/flight-plan/checkpoints/nothing/done").status_code == 404
+    assert client.get("/api/decisions/flight-plan/checkpoints").json()["plan"] == "Made-up flight plan"
+
+
+def test_his_mark_wins_over_the_desk(cfg, now, engine):
+    readings, _ = engine
+    save(cfg, PLAN, now=now)
+    readings["tax"] = {"value": "-$900", "passed": False, "as_of": "2026-11-20"}
+    mark(cfg, "tax", True, now=now)
+    assert states(cfg, now + timedelta(days=12))["tax"] == ("passed", "you", None)
+
+
+def test_without_the_engine_a_desk_checkpoint_waits_as_due(cfg, now, monkeypatch):
+    monkeypatch.setitem(sys.modules, "desk.engine.flight", None)
+    save(cfg, PLAN, now=now)
+    assert states(cfg, now + timedelta(days=4))["trades"] == ("due", "desk", None)
+
+
+# ---- Email line and Bridge card ----
+
+
+def test_the_email_line_names_one_checkpoint_in_one_short_line(cfg, now, engine):
+    readings, _ = engine
+    save(cfg, PLAN, now=now)
+    assert checkpoint_line(cfg, today=date(2026, 11, 9)) is None
+    assert checkpoint_line(cfg, today=date(2026, 11, 10)) == "Checkpoint today: Card near $0. Pass when: Balance under $100."
+    assert checkpoint_line(cfg, today=date(2026, 11, 11)) == "Checkpoint from Nov 10: Card near $0. Pass when: Balance under $100."
+    mark(cfg, "card", True, now=now + timedelta(days=2))
+    assert checkpoint_line(cfg, today=date(2026, 11, 11)) == "Checkpoint passed: Card near $0."
+    assert checkpoint_line(cfg, today=date(2026, 11, 12)) == "Checkpoint today: Trades done. Pass when: XYZ at or under 10%."
+    long = PLAN | {"checkpoints": [{"key": "k", "date": "2026-11-09", "name": "N" * 100, "pass": "P" * 100, "source": "him"}]}
+    save(cfg, long, now=now)
+    line = checkpoint_line(cfg, today=date(2026, 11, 9))
+    assert len(line) == 160 and line.endswith("…")
+
+
+def test_the_bridge_card_gives_the_next_action_and_checkpoint(cfg, now, engine):
+    save(cfg, PLAN, now=now)
+    load_steps(cfg, STEPS, now=now)
+    card = flight_card(cfg, today=date(2026, 11, 9))
+    assert card["plan"] == {"version": 1, "name": "Made-up flight plan", "written": "2026-11-09"}
+    assert card["next_action"]["text"] == "Pay the card" and card["next_action"]["state"] == "now"
+    assert card["next_checkpoint"] == {
+        "key": "card",
+        "name": "Card near $0",
+        "date": "2026-11-10",
+        "pass": "Balance under $100",
+        "state": "ahead",
+        "judged_by": "you",
+        "value": None,
+    }
+    assert card["scenario"] == "Tracking the B line"
+
+
+def test_a_buy_with_the_proceeds_stays_below_its_sale(cfg, now):
+    load_steps(cfg, STEPS, now=now)
+    out = reminders(cfg, today=date(2026, 11, 10))
+    assert [r["text"] for r in out["items"]] == ["Pay the card", "Sell 2 XYZ", "The same day, buy ABC with the proceeds"]

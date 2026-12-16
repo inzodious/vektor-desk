@@ -132,6 +132,23 @@ CREATE TABLE IF NOT EXISTS loose_steps (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS flight_plans (
+  version INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  written TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  body TEXT NOT NULL,
+  loaded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS checkpoint_marks (
+  key TEXT PRIMARY KEY,
+  state TEXT NOT NULL CHECK (state IN ('passed', 'missed')),
+  judged_by TEXT NOT NULL CHECK (judged_by IN ('desk', 'you')),
+  value TEXT,
+  reason TEXT,
+  for_date TEXT,
+  judged_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS given_steps (
   id TEXT PRIMARY KEY,
   key TEXT NOT NULL UNIQUE,
@@ -156,7 +173,7 @@ CREATE TABLE IF NOT EXISTS plan_step_state (
 );
 """
 
-ADDED = {"decisions": {"subject": "TEXT", "as_of": "TEXT", "valid": "TEXT", "replaced_by": "TEXT"}}
+ADDED = {"decisions": {"subject": "TEXT", "as_of": "TEXT", "valid": "TEXT", "replaced_by": "TEXT"}, "given_steps": {"seq": "INTEGER"}}
 INDEXES = "CREATE INDEX IF NOT EXISTS decisions_subject ON decisions (origin, subject, status);"
 
 

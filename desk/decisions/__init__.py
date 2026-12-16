@@ -26,6 +26,8 @@ _EXPORTS = {
     "mark_placed": "records",
     "next_steps": "steps",
     "reminders": "steps",
+    "checkpoint_line": "flightplan",
+    "flight_card": "flightplan",
     "notes": "records",
     "pass_on": "records",
     "queue": "records",
