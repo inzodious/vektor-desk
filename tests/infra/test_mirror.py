@@ -154,3 +154,19 @@ def test_firestore_errors_carry_googles_reason():
 
     with pytest.raises(MirrorError, match="403 listing tables: Missing or insufficient permissions"):
         FirestoreReader("p", "u", Denied()).tables()
+
+
+def test_a_quick_prefs_pull_reads_only_prefs_and_leaves_the_run_record_alone(cfg):
+    data = seed() | {"prefs": [doc("prefs", '"flightMarks"', {"key": "flightMarks", "value": {"cp:dec": True}})]}
+    store = MirrorStore(cfg.mirror_db)
+    run_mirror(FirestoreReader("p", "u", FakeFirestore(data)), store)
+    runs = store.conn.execute("SELECT count(*) FROM runs").fetchone()[0]
+    data["prefs"][0] = doc("prefs", '"flightMarks"', {"key": "flightMarks", "value": {"cp:dec": True, "step:asml": True}}, at="2026-11-08T12:00:00Z")
+    fake = FakeFirestore(data)
+    quick = run_mirror(FirestoreReader("p", "u", fake), store, tables=["prefs"], quick=True)
+    assert quick["ok"] and quick["quick"] and quick["tables"] == 1 and quick["changed"] == 1
+    assert store.conn.execute("SELECT count(*) FROM runs").fetchone()[0] == runs
+    row = json.loads(store.conn.execute("SELECT json FROM rows WHERE tbl='prefs'").fetchone()[0])
+    assert row["value"] == {"cp:dec": True, "step:asml": True}
+    assert all("/prefs" in c[1] or ":runQuery" in c[1] for c in fake.calls)
+    store.close()
