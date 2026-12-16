@@ -852,6 +852,8 @@ Code: `desk.engine.flight.judge(cfg, checkpoint, today)` returns `{value, passed
 |---|---|---|
 | `positions` | The capped name's share, then each bucket's share | The capped name is at or under its cap and every bucket is within 3 points of its `after_december`. With `expect` on the checkpoint (`shares`, `value_usd`, `cash_usd`, `within_pct`) those are checked instead of the buckets |
 | `realized gains` | Realized short plus long term for the checkpoint's year | Only judged against `expect.realized_usd` (within `within_usd`, else 15%); with no target the reading has no verdict |
+| `filing` | A quarter's revenue against the plan's floor (see Revenue floor). The floor is matched by the symbol in the checkpoint's key or name, or `expect.symbol` | Revenue is at or above the floor. Until the filing is read the reading has no verdict |
+| `Desk lab` | The paper run's lead over its benchmark in points, and its day out of 182 or where the paper gate left it. The run is `strategy` on the checkpoint (an id or a list); without it, the longest-running paper strategy with "sector momentum" in its id or title that is not retired | The run is ahead of its benchmark and not retired. Under 20 days there is no verdict |
 
 ### FI view against the plan
 
@@ -908,6 +910,32 @@ Answer: `{as_of, status, note, disclosure, plan, gates [{n, short, rule}], limit
 |---|---|
 | `rows[]` | `{symbol, name, source: plan\|watchlist, plan_status, held, rank, passes_today, verdict, passed, of, price_to_average, fiscal_year_end, filed, gates}` |
 | `rows[].gates[]` | `{n, status: pass\|fail\|no_data\|flagged, value, unit, line, detail}`. `detail` holds the yearly figures and notes for drill-down; gate 6 lists `flags [{accession, filed, items, what, url, cleared}]` |
+
+### Company slot against the S&P 500
+
+Code: `desk.engine.slot`. Worked out on request from his lots and the desk's prices, served by `GET /api/engine/slot`.
+
+| Part | Rule |
+|---|---|
+| What is in the slot | Lots bought on or after the plan's `written` date (or `slot.from`) in the accounts the plan covers, of a company that is in Berkshire's bucket, on the plan's watchlist, or a stock outside every bucket. Berkshire and the other buckets' names are never in it |
+| Each purchase | Its cost grown on the company's total return from the purchase day to today, or to the sale day once sold, beside the same dollars in the S&P 500 (the first of SPY, FXAIX, VOO, IVV with history) over the same days |
+| The slot | Cost-weighted return of every purchase, less the same for the S&P 500, in points |
+| The rule | From three years after the first purchase, 10 points or more behind reads `stop`: no new money. Both numbers are defaults; the plan can set `slot.behind_pts` and `slot.after_years` |
+| Before then | `early`: the gap is shown and the day the rule is first read |
+| Gaps | A company with no dividend history uses the lot's own value or sale proceeds (price only, and says so). A lot with no purchase date, or no price history at all, is left out and named |
+
+At rest: the verdict and the gap in points. `purchases` and `symbols` are the drill-down.
+
+### Revenue floor
+
+Code: `desk.engine.slot.floor_view`, served by `GET /api/engine/revenue-floors`. A floor is any key `<symbol>_q<1-4>_revenue_floor_musd` in the plan's `breakthrough_rules`.
+
+| Part | Rule |
+|---|---|
+| The quarter | The first one ending on or after the plan's `written` date |
+| Fourth quarter | Companies do not report it on its own, so it is the year's revenue in the 10-K less the first nine months in the third-quarter 10-Q. Quarters two and three use the year to date the same way, or the three months as filed |
+| When | The reading appears the night after the filing reaches the SEC's company facts. An earnings press release alone does not move it |
+| Reads | `pass`, `fail` or `waiting`; one line each |
 
 ## Strategy lab
 
@@ -1275,6 +1303,8 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/caps` | The flight plan's bucket shares, its four cap alerts and the no-buy list (see Flight plan) |
 | `GET /api/engine/gates` | The seven-gate scorecard for the plan's watchlist and his own (see Flight plan) |
 | `POST /api/engine/gates/flag` | Clear or restore one flagged filing `{accession, cleared}`; 400 for a filing the desk does not hold |
+| `GET /api/engine/slot` | The company slot against the S&P 500 from its first purchase, and whether the plan's rule stops new money (see Flight plan) |
+| `GET /api/engine/revenue-floors` | Each revenue floor in the plan against the filed quarter (see Flight plan) |
 | `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
