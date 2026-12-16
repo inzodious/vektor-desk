@@ -2,11 +2,12 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from desk.decisions import approve, create_proposal, get, next_steps, pass_on
+from desk.decisions import approve, create_proposal, get, next_steps, pass_on, reminders
 from desk.decisions import steps as listing
 from desk.decisions.__main__ import night
+from desk.decisions.given import PlanFileError, current, load, mark_done, read_file
 from desk.decisions.plans import open_steps, save_plan
-from desk.decisions.said import read_date
+from desk.decisions.said import loose, read_date
 from desk.decisions.store import session
 
 PROFILE = """
@@ -268,6 +269,8 @@ def test_a_missing_row_reads_untested_and_the_route_answers(home, lab, now, app_
         "backed",
         "read",
         "undo",
+        "done",
+        "pass",
     }
 
 
@@ -367,3 +370,124 @@ def test_his_step_completes_from_the_fill_retires_after_its_window_and_hides_beh
     done, gone = get(home, ids["ABCD"])["events"][-1], get(home, ids["WXYZ"])["events"][-1]
     assert (done["event"], done["reason"]) == ("step_done", "Sold 40 ABCD by Dec 9.")
     assert (gone["event"], gone["reason"]) == ("step_retired", "Its window ended on Dec 31 with no sale.")
+
+
+# ---- His plan file and reminders ----
+
+FILE = {
+    "plan": "Next six paychecks",
+    "written": "2026-11-09",
+    "steps": [
+        {
+            "key": "card",
+            "text": "Move $1,000 from the brokerage to the bank for the card.",
+            "from": "2026-11-09",
+            "to": "2026-11-12",
+            "why": "Made-up why. A second sentence.",
+        },
+        {"key": "rebalance", "text": "Rebalance before year end", "from": "2026-12-01", "to": "2026-12-31"},
+        {"text": "Review the plan", "from": "2026-11-13", "symbol": "abcd"},
+        {"key": "far", "text": "Far away", "from": "2027-05-01"},
+    ],
+}
+
+
+def ids(out):
+    return [r["id"] for r in out["items"]]
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({}, 'The file needs a "steps" list.'),
+        ({"steps": []}, "A plan holds 1 to 60 steps."),
+        ({"steps": [{"from": "2026-11-09"}]}, "Step 1 text is missing."),
+        ({"steps": [{"text": "x", "from": "Nov 9"}]}, "Step 1 from must be a date like 2026-12-16."),
+        ({"steps": [{"text": "x", "from": "2026-11-09", "to": "2026-11-01"}]}, "Step 1 ends before it starts."),
+        ({"steps": [{"text": "x", "from": "2026-11-09", "key": "a b"}]}, "Step 1 key may hold letters, numbers, - and _ only."),
+        (
+            {"steps": [{"text": "x", "from": "2026-11-09", "key": "a"}, {"text": "y", "from": "2026-11-09", "key": "a"}]},
+            "Step 2 repeats a key already used in this file.",
+        ),
+        ({"steps": [{"text": "x", "from": "2026-11-09", "symbol": "not a ticker"}]}, "Step 1 symbol is not a ticker."),
+    ],
+)
+def test_a_bad_file_is_refused_with_a_plain_reason(body, error):
+    with pytest.raises(PlanFileError, match=error.replace("(", r"\(").replace(")", r"\)")):
+        read_file(body, "2026-11-09")
+
+
+def test_the_plan_lands_on_the_list_and_a_revision_replaces_it(home, now, app_client):
+    out = load(home, FILE, now=now)
+    assert (out["plan"], out["written"], out["added"], out["replaced"]) == ("Next six paychecks", "2026-11-09", 4, 0)
+    listed = next_steps(home, now=now)
+    mine = [r for r in listed["items"] if r["id"].startswith("given:")]
+    assert [(r["text"], r["date"], r["until"], r["status"]) for r in mine] == [
+        ("Move $1,000 from the brokerage to the bank for the card", "2026-11-09", "2026-11-12", "open"),
+        ("Review the plan", "2026-11-13", None, "upcoming"),
+        ("Rebalance before year end", "2026-12-01", "2026-12-31", "upcoming"),
+    ]
+    card = mine[0]
+    assert (card["source"], card["completes"], card["why"]) == ("agreed", "you", "Made-up why.")
+    assert card["basis"] == "Your plan of Nov 9: Next six paychecks."
+    sid = card["ref"]["step_id"]
+    assert card["done"] == {"method": "POST", "path": f"/api/decisions/next-steps/{sid}/done"}
+    assert card["undo"] == {"method": "DELETE", "path": f"/api/decisions/next-steps/{sid}"}
+    assert mine[1]["symbol"] == "ABCD"
+    client = app_client(packages=["decisions"])
+    assert client.post(f"/api/decisions/next-steps/{sid}/done").json() == {"done": sid, "status_reason": "You marked it done."}
+    assert client.post(f"/api/decisions/next-steps/{sid}/done").status_code == 409
+    revised = FILE | {"written": "2026-11-10", "steps": [FILE["steps"][0], {"key": "rebalance", "text": "Rebalance in December", "from": "2026-12-02"}]}
+    put = client.put("/api/decisions/next-steps/plan", json=revised)
+    assert put.status_code == 200 and (put.json()["kept"], put.json()["updated"], put.json()["replaced"]) == (1, 1, 2)
+    after = [r for r in next_steps(home, now=now)["items"] if r["id"].startswith("given:")]
+    assert [(r["text"], r["date"]) for r in after] == [("Rebalance in December", "2026-12-02")]
+    got = client.get("/api/decisions/next-steps/plan").json()
+    assert (got["plan"], got["written"]) == ("Next six paychecks", "2026-11-10")
+    assert [(s["key"], s["status"]) for s in got["steps"]] == [("card", "done"), ("rebalance", "open")]
+    assert client.put("/api/decisions/next-steps/plan", content=b"not json").status_code == 400
+    assert client.put("/api/decisions/next-steps/plan", json={"steps": []}).json()["detail"] == "A plan holds 1 to 60 steps."
+
+
+def test_pass_takes_a_step_off_with_his_reason_and_the_old_button_still_works(home, now, app_client):
+    load(home, FILE, now=now)
+    first, second, *_ = [r["ref"]["step_id"] for r in next_steps(home, now=now)["items"] if r["id"].startswith("given:")]
+    client = app_client(packages=["decisions"])
+    said = client.post(f"/api/decisions/next-steps/{first}/pass", json={"reason": "Paid it from savings instead."}).json()
+    assert said == {"passed": first, "status_reason": "You passed on it. Your reason: Paid it from savings instead."}
+    assert client.delete(f"/api/decisions/next-steps/{second}").json()["status_reason"] == "You passed on it."
+    assert client.post("/api/decisions/next-steps/g_nothing/pass").status_code == 404
+    assert not [r for r in next_steps(home, now=now)["items"] if r["ref"] and r["ref"].get("step_id") in (first, second)]
+    assert {s["status"] for s in current(home)["steps"] if s["id"] in (first, second)} == {"passed"}
+
+
+def test_his_own_step_can_be_marked_done_or_passed(home, preflight, now, proposal, app_client):
+    d = create_proposal(home, proposal(kind="trim", symbol="WXYZ", expires="2099-01-01"), "risk", "k1", now=now)
+    pass_on(home, d["id"], "I will review this on Nov 20", now=now)
+    step = loose(home, now=now)[0]
+    client = app_client(packages=["decisions"])
+    assert client.post(f"/api/decisions/next-steps/{step['id']}/done").json()["status_reason"] == "You marked it done."
+    assert loose(home, now=now) == []
+    with session(home) as conn:
+        assert conn.execute("SELECT status FROM loose_steps WHERE id=?", (step["id"],)).fetchone()[0] == "done"
+
+
+def test_reminders_list_only_what_he_does_himself_until_it_is_done(home, now, desk_db):
+    save_plan(home, "ABCD", PLAN, approve=True, now=now)
+    load(home, FILE, now=now)
+    out = reminders(home, now=now)
+    assert out["as_of"] == "2026-11-09"
+    assert [(r["id"].split(":")[0], r["text"], r["state"], r["due_from"], r["due_to"], r["days_left"]) for r in out["items"]] == [
+        ("given", "Move $1,000 from the brokerage to the bank for the card", "now", "2026-11-09", "2026-11-12", 3),
+        ("given", "Review the plan", "soon", "2026-11-13", "2026-11-13", 4),
+        ("given", "Rebalance before year end", "later", "2026-12-01", "2026-12-31", 52),
+        ("plan", "Sell 40 ABCD to harvest the loss", "later", "2026-12-07", "2026-12-15", 36),
+    ]
+    assert out["items"][0]["why"] == "Made-up why." and out["items"][3]["why"] == "A sale below your cost books the loss against this year's taxes."
+    assert set(out["items"][0]) == {"id", "text", "due_from", "due_to", "days_left", "state", "why"}
+    assert any(r["source"] == "deposit" for r in next_steps(home, now=now)["items"])
+    late = reminders(home, today=date(2026, 11, 16))["items"]
+    assert (late[0]["text"], late[0]["state"], late[0]["days_left"]) == ("Move $1,000 from the brokerage to the bank for the card", "now", -4)
+    mark_done(home, out["items"][0]["id"].split(":")[1], now=now)
+    assert [r["text"] for r in reminders(home, today=date(2026, 11, 17))["items"]][:1] == ["Review the plan"]
+    assert [r["text"] for r in reminders(home, today=date(2026, 11, 17), days=0)["items"]] == ["Review the plan"]
