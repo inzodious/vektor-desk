@@ -1,17 +1,13 @@
-import calendar
 import json
 from datetime import date
 
 from desk.decisions.store import has_mirror
 
 PREF = "bank"
-KEY = "card-paid"
-NAME = "Card paid in full after the transfer"
-SOURCE = "card statement"
 CENT = 1.0
 
 
-# ---- Months from the plan ----
+# ---- Which checkpoints ----
 
 
 def _day(value) -> date | None:
@@ -21,46 +17,9 @@ def _day(value) -> date | None:
         return None
 
 
-def _amount(plan: dict) -> float | None:
-    flag, new = plan.get("cash_flow_flag"), plan.get("new_money")
-    for source, field in ((flag, "transfer"), (new, "per_month")):
-        if isinstance(source, dict) and isinstance(source.get(field), int | float) and source[field] > 0:
-            return float(source[field])
-    return None
-
-
-def _month_end(year: int, month: int) -> date:
-    return date(year, month, calendar.monthrange(year, month)[1])
-
-
-def _next(year: int, month: int) -> tuple[int, int]:
-    return (year + 1, 1) if month == 12 else (year, month + 1)
-
-
-def monthly(plan: dict | None, today: date) -> list[dict]:
-    if not isinstance(plan, dict) or not isinstance(plan.get("cash_flow_flag"), dict):
-        return []
-    new = plan.get("new_money") if isinstance(plan.get("new_money"), dict) else {}
-    start, amount = _day(new.get("starts") or plan["cash_flow_flag"].get("starts")), _amount(plan)
-    if start is None or amount is None:
-        return []
-    last = max((start.year, start.month), _next(today.year, today.month))
-    out, at = [], (start.year, start.month)
-    while at <= last:
-        end = _month_end(*at)
-        out.append(
-            {
-                "key": f"{KEY}-{end:%Y-%m}",
-                "date": end.isoformat(),
-                "name": NAME,
-                "pass": f"{end:%B}'s card statement paid in full, so the ${amount:,.0f} is not borrowed at the card rate",
-                "source": SOURCE,
-                "judged_by": "desk",
-                "_card": f"{end:%Y-%m}",
-            }
-        )
-        at = _next(*at)
-    return out
+def is_card(c: dict) -> bool:
+    words = " ".join(str(c.get(f) or "") for f in ("key", "name", "source")).lower()
+    return "card" in words
 
 
 # ---- Reading the card from the mirror ----

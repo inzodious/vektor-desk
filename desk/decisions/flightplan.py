@@ -1,3 +1,4 @@
+import calendar
 import hashlib
 import json
 import re
@@ -17,6 +18,7 @@ LINE_MAX = 160
 VALUE_MAX = 60
 KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$")
 EVERY = re.compile(r"^every (\d{2})-(\d{2})$")
+MONTHLY = "every month"
 DESK_SOURCES = ("positions", "realized gains", "desk lab", "filing")
 PATH = "/api/decisions/flight-plan/checkpoints"
 STATES = ("ahead", "due", "passed", "missed")
@@ -36,7 +38,10 @@ def _day(value, where: str) -> str:
         raise FlightPlanError(f"{where} must be a date like 2026-12-16.", 400) from None
 
 
-def _when(value, where: str) -> str:
+def _when(value, where: str, start=None) -> str:
+    if value == MONTHLY:
+        _day(start, f'{where.replace(" date", "")} "from"')
+        return value
     found = EVERY.match(str(value or ""))
     if found:
         try:
@@ -69,7 +74,7 @@ def check(body) -> dict:
         if c["key"] in keys:
             raise FlightPlanError(f"{where} repeats the key {c['key']}.", 400)
         keys.add(c["key"])
-        _when(c.get("date"), f"{where} date")
+        _when(c.get("date"), f"{where} date", c.get("from"))
         if not isinstance(c.get("name"), str) or not c["name"].strip():
             raise FlightPlanError(f"{where} needs a name.", 400)
         if c.get("judged_by") not in (None, "desk", "you"):
@@ -140,12 +145,36 @@ def _judge():
 def judged_by(c: dict) -> str:
     if c.get("judged_by") in ("desk", "you"):
         return c["judged_by"]
+    if c.get("date") == MONTHLY and cardcheck.is_card(c):
+        return "desk"
     return "desk" if str(c.get("source") or "").strip().lower() in DESK_SOURCES else "you"
+
+
+def _month_end(year: int, month: int) -> date:
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def _following(year: int, month: int) -> tuple[int, int]:
+    return (year + 1, 1) if month == 12 else (year, month + 1)
+
+
+def _months(c: dict, today: date) -> list[dict]:
+    start = date.fromisoformat(str(c["from"]))
+    at, last = (start.year, start.month), max((start.year, start.month), _following(today.year, today.month))
+    out = []
+    while at <= last:
+        end = _month_end(*at)
+        out.append(c | {"_key": f"{c['key']}-{end:%Y-%m}", "_date": end.isoformat(), "_month": f"{end:%Y-%m}"})
+        at = _following(*at)
+    return out
 
 
 def _expand(points: list[dict], today: date) -> list[dict]:
     out = []
     for c in points:
+        if c["date"] == MONTHLY:
+            out += _months(c, today)
+            continue
         found = EVERY.match(str(c["date"]))
         if not found:
             out.append(c | {"_key": c["key"], "_date": c["date"]})
@@ -187,9 +216,6 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
     today = _today(cfg, moment)
     plan = load(cfg)
     points = _expand(plan.get("checkpoints", []) if plan else [], today)
-    taken = {c["_key"] for c in points}
-    monthly = [c | {"_key": c["key"], "_date": c["date"]} for c in cardcheck.monthly(plan, today) if c["key"] not in taken]
-    points = sorted(points + monthly, key=lambda c: c["_date"])
     judge = _judge()
     items = []
     with session(cfg) as conn:
@@ -203,7 +229,7 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
             if ev and (not mark or mark["judged_by"] == "desk" or str(ev["at"] or "") > mark["judged_at"]):
                 mark = {"state": ev["state"], "judged_by": "you", "value": None, "reason": evmarks.REASON, "judged_at": ev["at"] or at, "ev": True}
             if by == "desk" and not (mark and mark["judged_by"] == "you") and not (mark and mark["state"] == "passed"):
-                got = cardcheck.judge(conn, c["_card"]) if c.get("_card") else _read(judge, cfg, c, today)
+                got = cardcheck.judge(conn, c["_month"]) if c.get("_month") and cardcheck.is_card(c) else _read(judge, cfg, c, today)
                 if got:
                     value = _short(got.get("value"), VALUE_MAX) or value
                     verdict = got.get("passed")
