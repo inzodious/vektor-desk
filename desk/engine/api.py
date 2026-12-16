@@ -26,6 +26,7 @@ from desk.engine import (
     rapid,
     review,
     schema,
+    scorecard,
     watchlist,
 )
 from desk.engine.compare import CompareError, compare
@@ -302,6 +303,23 @@ def plan_caps(request: Request) -> JSONResponse:
 @router.get("/api/engine/fi-plan")
 def fi_plan(request: Request) -> JSONResponse:
     return _view(request, fiplan.NAME, {"as_of": None, "status": "not_ready", "note": fiplan.NO_HOLDINGS, "line": None})
+
+
+@router.get("/api/engine/gates")
+def gates_view(request: Request) -> JSONResponse:
+    return _view(request, scorecard.NAME, {"as_of": None, "status": "not_ready", "note": scorecard.NO_PLAN, "disclosure": None, "rows": []})
+
+
+@router.post("/api/engine/gates/flag")
+def gates_flag(request: Request, body: Annotated[dict, Body()]) -> JSONResponse:
+    cfg = get_cfg(request)
+    conn = _write(cfg)
+    try:
+        return _json(scorecard.set_flag(conn, cfg, str(body.get("accession") or ""), bool(body.get("cleared", True))))
+    except ValueError as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+    finally:
+        conn.close()
 
 
 @router.get("/api/engine/wash")

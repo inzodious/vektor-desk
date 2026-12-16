@@ -880,6 +880,35 @@ Answer: `{as_of, status, note, line, plan, target, goal_age, goal_date, progress
 | `tracking.<case>` | `{key, word, expected, gap_usd, gap_pct, same_line, in_band, band_now, lines_now, too_early, clear_from, line}` or null |
 | `rerun` | `{status: ok\|waiting\|not_ready, month, plan_written, savings {since, days, deposits, assumed, monthly}, start_value, paths, cases {case: {real_return_pct, median_age, age_p25, age_p75, chance_by, plan_median_age, nearest}}, line, note, method}` |
 
+### Seven-gate scorecard
+
+Code: `desk.engine.scorecard`. Run at the end of the nightly `research` job, stored as the `gates` view, served by `GET /api/engine/gates`. No model is called.
+
+| Item | Rule |
+|---|---|
+| Names | The plan's `watchlist`, then every company on his own Watchlist page. `berkshire.symbol` is fetched but not scored: its rule is price to book, not these gates |
+| Fetch | `scorecard.names(cfg)` joins the SEC fetch and the forward P/E fetch, and the names get price history under the role `gates`. With no plan loaded it is empty and the forward P/E fetch keeps its own list |
+| Figures | Annual filings only (10-K, 20-F, 40-F), one value per fiscal year, the newest filing winning. New concepts: income tax, depreciation and amortization, capital spending, and five debt lines |
+| Debt | The largest total the debt lines support (combined; long-term plus short-term; non-current plus current), so leverage errs high |
+| 1. Return on capital | Operating income after tax over equity plus debt (average of the year's start and end), each of 5 years. Tax rate is tax over pre-tax profit, held between 0 and 50%; a year with no tax figure uses 21% and says so. Pass: average 15% or more and no year under 10%. Zero or negative capital (a company that bought back more stock than it had equity) reads no data, never a pass, and the line says why |
+| 2. Debt | Debt less cash over operating income plus depreciation, latest year. Pass at 2.0 or less, or with more cash than debt. With no depreciation figure it passes only if it passes on operating income alone |
+| 3. Growth | Revenue and net income, compound yearly rate over 4 years. Pass: 5% and 7%. Net income, not per-share earnings, so a split cannot distort it |
+| 4. Share count | Cover-page shares, latest against 5 years before. Pass: up no more than 1%. A year-on-year jump within 4% of a split ratio is read as a split and said |
+| 5. Price | Fails only when forward P/E is above its average and free-cash-flow yield is below its average. The average is 5 fiscal year ends of trailing P/E (labelled `trailing`) and of free cash flow over market value; today's forward P/E must be at most 7 days old. Either measure not worse is a pass; otherwise no data |
+| 6. Flags | 8-K filings in the last 120 days with item 4.01, 4.02 or 5.02. Reads `flagged`, never fail: `POST /api/engine/gates/flag {accession, cleared}` clears or restores one and re-scores at once |
+| 7. Look-through | His weight in the company through the funds (look-through weight less what he holds directly). Pass under 3% |
+| No data | Any gate missing an input reads `no_data` and never passes |
+| Passes today | All seven read `pass` |
+| Rank | Passes today first, then gates passed, then fewest fails, then forward P/E over the company's own average |
+| Limits | The numbers above are defaults; a gate in the plan may carry `params` to change them |
+
+Answer: `{as_of, status, note, disclosure, plan, gates [{n, short, rule}], limits, counts {names, passing, flagged, no_data}, rows, caveats}`. `disclosure` is the plan's own line, carried so no page writes it by hand.
+
+| Field | Shape |
+|---|---|
+| `rows[]` | `{symbol, name, source: plan\|watchlist, plan_status, held, rank, passes_today, verdict, passed, of, price_to_average, fiscal_year_end, filed, gates}` |
+| `rows[].gates[]` | `{n, status: pass\|fail\|no_data\|flagged, value, unit, line, detail}`. `detail` holds the yearly figures and notes for drill-down; gate 6 lists `flags [{accession, filed, items, what, url, cleared}]` |
+
 ## Strategy lab
 
 Where a strategy from deep research gets tested: a backtest over 3, 5 and 10 years that only sees data as it was known on each day, then forward paper trading with fake money. The research desk proposes; the engine runs the rules; nothing in the lab touches real money.
@@ -1244,6 +1273,8 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/preflight?ticket_id=` | Stored before and after rows for a ticket |
 | `GET /api/engine/wash` | Open wash-sale windows `{symbol, kind, date, clears, account, amount}` |
 | `GET /api/engine/caps` | The flight plan's bucket shares, its four cap alerts and the no-buy list (see Flight plan) |
+| `GET /api/engine/gates` | The seven-gate scorecard for the plan's watchlist and his own (see Flight plan) |
+| `POST /api/engine/gates/flag` | Clear or restore one flagged filing `{accession, cleared}`; 400 for a filing the desk does not hold |
 | `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
