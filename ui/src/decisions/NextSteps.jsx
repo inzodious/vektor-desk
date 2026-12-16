@@ -12,7 +12,11 @@ function Step({ s, busy, onUndo, onDone }) {
           <b>{s.text}</b>
           {s.meta ? <small className="ns-meta">{s.meta}</small> : null}
         </span>
-        {s.chip ? (
+        {s.covered ? (
+          <span className="chip" data-testid="ns-covered" title={s.covered.words}>
+            {s.covered.text}
+          </span>
+        ) : s.chip ? (
           <span className={`chip ${s.chip.tone}`} data-testid="ns-backed" title={s.chip.words}>
             {s.chip.text}
           </span>

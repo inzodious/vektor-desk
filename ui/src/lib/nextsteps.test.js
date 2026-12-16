@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import steps from '../fixtures/decisions.next-steps.json';
 import none from '../fixtures/decisions.next-steps.fresh.json';
 import given from '../fixtures/decisions.next-steps.given.json';
+import covered from '../fixtures/decisions.next-steps.covered.json';
 import { addedStep, closePath, nextSteps, readWords, stepRow, undoPath } from './nextsteps.js';
 
 describe('next steps', () => {
@@ -114,5 +115,18 @@ describe('his own words as a step', () => {
     expect(addedStep({ id: 'd_1', title: 'Trim $90 FTEC' })).toBeNull();
     expect(addedStep({ step: null })).toBeNull();
     expect(addedStep(null)).toBeNull();
+  });
+});
+
+describe('a step of his own that the plan already covers', () => {
+  it('wears one plain chip in place of the lab’s, and keeps its own words', () => {
+    const view = nextSteps(covered);
+    const mine = view.items.find((s) => s.mine);
+    expect(mine.covered).toEqual({ text: 'Covered by your plan', words: 'Your plan has this step: Trim FTEC back to its target, on Dec 7.' });
+    expect(mine.changes).toBe('Covered by your plan’s step on Dec 7. Yours to take off the list.');
+    expect(mine.undo).toBeTruthy();
+    expect(view.items.filter((s) => s.covered)).toHaveLength(1);
+    expect(stepRow({ id: 'x', text: 'Mine', source: 'you', covered_by: { text: 'No id' } }).covered).toBeNull();
+    expect(stepRow({ id: 'x', text: 'Mine', source: 'you', covered_by: { id: 'given:g_1' } }).covered.words).toBe('Your plan has a step for this.');
   });
 });

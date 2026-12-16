@@ -164,3 +164,21 @@ test('with no flight plan the steps keep the full width and no checkpoints card 
   await expect(page.getByTestId('checkpoints')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+// ---------- his own step, covered by the plan ----------
+test('a step of his own that the plan covers says so with one plain chip, and stays his to take off', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/decisions?scenario=covered');
+  const card = page.getByTestId('next-steps');
+  const mine = card.locator('[data-step="you:s_20261109150000_32032d_4835"]');
+  await expect(mine.getByTestId('ns-covered')).toHaveText('Covered by your plan');
+  await expect(mine.getByTestId('ns-covered')).not.toHaveClass(/watch|act|ok/);
+  await expect(mine.getByTestId('ns-backed')).toHaveCount(0);
+  await expect(card.getByTestId('ns-covered')).toHaveCount(1);
+  await mine.locator('> summary').click();
+  await expect(mine).toContainText('Covered by your plan’s step on Dec 7. Yours to take off the list.');
+  await expect(mine.getByTestId('ns-undo')).toBeVisible();
+  const o = await overflow(page);
+  expect(o.scroll).toBeLessThanOrEqual(o.view);
+  expect(errors).toEqual([]);
+});
