@@ -63,14 +63,14 @@ def member(plan: dict, kinds: dict[str, str]):
 # ---- Every slot purchase against the same dollars in the S&P 500 ----
 
 
-def _cost(lot: dict) -> float | None:
+def lot_cost(lot: dict) -> float | None:
     if _num(lot.get("cost")) is not None:
         return float(lot["cost"])
     each = _num(lot.get("cost_per_share"))
     return each * float(lot["shares"]) if each is not None and lot.get("shares") else None
 
 
-def _grown(tr: TotalReturn, symbol: str, start: str, end: str) -> float | None:
+def grown(tr: TotalReturn, symbol: str, start: str, end: str) -> float | None:
     first = tr.starts(symbol)
     a, b = (tr.price(symbol, start), tr.price(symbol, end)) if first and first <= start else (None, None)
     return b / a if a and b else None
@@ -86,7 +86,7 @@ def purchases(lots: list[dict], sold: list[dict], plan: dict, kinds: dict[str, s
     for lot, closed in [(r, False) for r in lots] + [(r, True) for r in sold]:
         if not inside(lot["symbol"]) or (accounts and lot["account"] not in accounts):
             continue
-        acquired, cost = str(lot.get("acquired") or "")[:10], _cost(lot)
+        acquired, cost = str(lot.get("acquired") or "")[:10], lot_cost(lot)
         if not acquired or cost is None or cost <= 0:
             unplaced += not closed
             continue
@@ -119,11 +119,11 @@ def read(lots: list[dict], sold: list[dict], plan: dict | None, kinds: dict[str,
     rows, price_only = [], set()
     for b in bought:
         until = b["sold"] or end
-        own = _grown(tr, b["symbol"], b["acquired"], until)
+        own = grown(tr, b["symbol"], b["acquired"], until)
         if own is None and b["result"] is not None:
             own = b["result"] / b["cost"]
             price_only.add(b["symbol"])
-        base = _grown(tr, bench, b["acquired"], until) if bench else None
+        base = grown(tr, bench, b["acquired"], until) if bench else None
         if own is None or base is None:
             out["notes"].append(f"{b['symbol']} bought {b['acquired']} has no price history yet, so it is left out of the comparison.")
             continue

@@ -93,4 +93,5 @@ def test_french_keeps_the_monthly_sets_factors_reads_and_refreshes_weekly():
     assert files["size_profitability_25_m"] == "25_Portfolios_ME_OP_5x5_CSV.zip"
     assert files["earnings_price_m"] == "Portfolios_Formed_on_E-P_CSV.zip"
     assert files["long_reversal_m"] == "10_Portfolios_Prior_60_13_CSV.zip"
+    assert files["momentum_breakpoints_m"] == "Prior_2-12_Breakpoints_CSV.zip"
     assert french.REFRESH_DAYS == 7
