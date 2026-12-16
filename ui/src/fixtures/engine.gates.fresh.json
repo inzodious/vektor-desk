@@ -1,0 +1,17 @@
+{
+ "as_of": "2026-11-09",
+ "status": "not_ready",
+ "note": "No flight plan is loaded yet.",
+ "disclosure": null,
+ "plan": null,
+ "gates": [],
+ "limits": {},
+ "counts": {
+  "names": 0,
+  "passing": 0,
+  "flagged": 0,
+  "no_data": 0
+ },
+ "rows": [],
+ "caveats": []
+}

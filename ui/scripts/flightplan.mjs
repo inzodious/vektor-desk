@@ -96,3 +96,44 @@ write('engine.fi-plan', fiPlan());
 write('engine.fi-plan.early', fiPlan({ line: null, note: 'The plan’s lines begin on 2027-01-08, with the first planned deposit.', history: [], tracking: { hist: null, fcst: null }, rerun: { ...fiPlan().rerun, status: 'waiting', line: null, note: 'The first re-run comes after a month of deposits.' } }));
 write('engine.fi-plan.unheld', fiPlan({ status: 'not_ready', line: null, note: 'No balances are loaded yet, so there is nothing to set against the plan.', balance: null, history: [], progress_pct: null, scenarios: [], band: null, tracking: {}, rerun: null }));
 for (const scenario of ['fresh', 'never', 'empty']) write(`engine.fi-plan.${scenario}`, noPlan);
+
+// ---------- seven-gate scorecard: invented companies and figures ----------
+const DISCLOSURE = 'Sample disclosure: a research list built from public filings, not advice. Nothing here places a trade.';
+const GATES = [
+  [1, 'Earns well on its capital', 'Return on capital of 15% on average over 5 years, and never under 10%.'],
+  [2, 'Light on debt', 'Net debt under 2 times EBITDA.'],
+  [3, 'Growing', 'Revenue up 5% and earnings up 7% a year over 4 years.'],
+  [4, 'Not printing shares', 'Share count up no more than 1% over 5 years.'],
+  [5, 'Fairly priced', 'Forward P/E at or under its own 5-year average.'],
+  [6, 'Nothing odd in the filings', 'No auditor change, restatement or leadership filing in the last 120 days.'],
+  [7, 'Not already owned through the funds', 'Under 3% of what you hold is this company through your funds.'],
+].map(([n, short, rule]) => ({ n, short, rule }));
+const PASS = {
+  1: ['pass', 20.1, 'pct', 'Return on capital averaged 20.1% over 5 years, lowest year 16.5%.'],
+  2: ['pass', 0.2, 'x', 'Net debt is 0.2 times EBITDA.'],
+  3: ['pass', 10, 'pct', 'Revenue +10.0% and net income +10.0% a year over 4 years.'],
+  4: ['pass', -4.9, 'pct', 'Share count down 4.9% over 5 years.'],
+  5: ['pass', 20, 'x', 'Forward P/E 20.0 against a 25.0 average.'],
+  6: ['pass', 0, 'flags', 'No auditor, restatement or leadership filing in the last 120 days.'],
+  7: ['pass', 1.2, 'pct', '1.2% of what you hold is already this company through the funds.'],
+};
+const gate = (n, over) => { const [status, value, unit, text] = over || PASS[n]; return { n, status, value, unit, line: text, detail: n === 6 ? { flags: over?.[4] || [], days: 120 } : {} }; };
+const company = (rank, symbol, name, verdict, over = {}, o = {}) => {
+  const list = GATES.map((g) => gate(g.n, over[g.n]));
+  const passed = list.filter((g) => g.status === 'pass').length;
+  return { symbol, name, source: 'plan', plan_status: passed === 7 ? 'passes' : 'watch', held: false, rank, passes_today: passed === 7, verdict, passed, of: 7, price_to_average: 0.8, fiscal_year_end: '2025-12-31', filed: '2026-02-14', gates: list, ...o };
+};
+const flagOf = (cleared) => [{ accession: 'SPLT-0001', filed: '2026-10-20', items: ['5.02'], what: ['an officer or director change'], url: 'https://example.test/SPLT/0001', cleared }];
+const ROWS = [
+  company(1, 'GOOD', 'Good Company (synthetic)', 'Passes today'),
+  company(2, 'SPLT', 'Split Company (synthetic)', 'Flagged, your call', { 6: ['flagged', 1, 'flags', 'Flagged, your call: an officer or director change filed on 2026-10-20.', flagOf(false)] }),
+  company(3, 'NOVA', 'Nova Systems (synthetic)', 'Fails gate 5', { 5: ['fail', 31, 'x', 'Forward P/E 31.0 against a 24.0 average.'] }, { held: true, source: 'watchlist' }),
+  company(4, 'DEBT', 'Debt Company (synthetic)', 'Fails gates 1 and 2', { 1: ['fail', 6.4, 'pct', 'Return on capital averaged 6.4% over 5 years, lowest year 5.3%.'], 2: ['fail', 5.9, 'x', 'Net debt is 5.9 times EBITDA.'] }),
+  company(5, 'NEWC', 'New Company (synthetic)', 'No data on gates 1, 3 and 4', { 1: ['no_data', null, null, 'Only 3 of 5 years have operating income, equity and debt in the filings.'], 3: ['no_data', null, null, 'Fewer than 5 fiscal years in the filings.'], 4: ['no_data', null, null, 'Fewer than 6 years of share counts in the filings.'] }),
+];
+const scorecard = (o = {}) => ({ as_of: MONDAY, status: 'ok', note: null, disclosure: DISCLOSURE, plan: PLAN, gates: GATES, limits: { roic_avg_pct: 15, roic_min_pct: 10, net_debt_to_ebitda: 2, revenue_growth_pct: 5, earnings_growth_pct: 7, growth_years: 4, share_years: 5, share_room_pct: 1, lookthrough_pct: 3 }, counts: { names: 5, passing: 1, flagged: 1, no_data: 1 }, rows: ROWS, caveats: ['Figures are from each company’s annual filings with the SEC. A company that files under other accounting rules has no figures here.', 'Gate 6 only flags filings. It does not judge them: read the filing, then clear the flag or leave it.', 'Ranked by gates passed, then by forward P/E against the company’s own average.'], ...o });
+
+write('engine.gates', scorecard());
+write('engine.gates.cleared', scorecard({ counts: { names: 5, passing: 2, flagged: 0, no_data: 1 }, rows: ROWS.map((r) => (r.symbol === 'SPLT' ? company(2, 'SPLT', 'Split Company (synthetic)', 'Passes today', { 6: ['pass', 0, 'flags', 'One filing flagged and cleared by you.', flagOf(true)] }) : r)) }));
+write('engine.gates.waiting', scorecard({ status: 'not_ready', note: 'The scorecard fills in after one night of research on the plan’s companies.', counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [] }));
+for (const scenario of ['fresh', 'never', 'empty']) write(`engine.gates.${scenario}`, { as_of: MONDAY, status: 'not_ready', note: 'No flight plan is loaded yet.', disclosure: null, plan: null, gates: [], limits: {}, counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [], caveats: [] });

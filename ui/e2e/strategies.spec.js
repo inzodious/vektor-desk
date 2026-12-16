@@ -17,7 +17,7 @@ test('the race lists stages and strategies with paper progress, and rule tests s
   await expect(list.locator('[data-strategy="sector-momentum"]')).toContainText('Day 129 of 182');
   await expect(list.locator('[data-strategy="sector-momentum"]')).toContainText('keep leading');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Race');
-  await expect(page.getByRole('navigation', { name: 'Strategies views' }).getByRole('link')).toHaveText(['Race', 'Mixes', 'My habits']);
+  await expect(page.getByRole('navigation', { name: 'Strategies views' }).getByRole('link')).toHaveText(['Race', 'Mixes', 'My habits', 'Seven gates']);
   await expect(page.getByTestId('rules')).toHaveCount(0);
   await page.goto('/strategies/habits');
   await expect(page.getByTestId('rules').locator('[data-rule]')).toHaveCount(3);

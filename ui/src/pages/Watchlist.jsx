@@ -1,3 +1,4 @@
+import { PlanDisclosure } from '../components/PlanDisclosure.jsx';
 import { useState } from 'react';
 import { Icon } from '../components/Icon.jsx';
 import { ApiDown, ResearchHero } from '../research/parts.jsx';
@@ -199,6 +200,7 @@ export default function Watchlist() {
               {err}
             </p>
           ) : null}
+          <PlanDisclosure />
         </div>
         <div className="stack c4">
           <div className="card">
