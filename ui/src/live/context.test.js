@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountLabel, groupLive, priceStatus, sessionWord } from './context.js';
+import { accountGroup, accountLabel, groupLive, priceStatus, sessionWord, splitValue } from './context.js';
 import live from '../fixtures/live.json';
 import closed from '../fixtures/live.closed.json';
 import stale from '../fixtures/live.stale.json';
@@ -22,6 +22,30 @@ describe('live grouping', () => {
     expect(accountLabel('hsa-0002')).toBe('HSA');
     expect(accountLabel('401k-9')).toBe('401(k)');
     expect(accountLabel('crypto')).toBe('Crypto');
+  });
+
+  it('sorts accounts into brokerage and retirement by the kind in their id', () => {
+    expect(accountGroup('individual-0001')).toBe('brokerage');
+    expect(accountGroup('joint-7')).toBe('brokerage');
+    expect(accountGroup('hsa-0002')).toBe('retirement');
+    expect(accountGroup('401k-9')).toBe('retirement');
+    expect(accountGroup('roth-3')).toBe('retirement');
+    expect(accountGroup(null)).toBe('brokerage');
+  });
+
+  it('splits the headline into two parts that add up to it', () => {
+    const accounts = [
+      { account: 'individual-0001', value: 13626.43 },
+      { account: 'hsa-0002', value: 2681.41 },
+      { account: '401k-9', value: 500.4 },
+    ];
+    expect(splitValue(accounts)).toEqual({ brokerage: 13626, retirement: 3182, text: 'Brokerage $13,626 · Retirement $3,182' });
+    const s = splitValue(accounts, 16810);
+    expect(s.brokerage + s.retirement).toBe(16810);
+    expect(splitValue(accounts.slice(0, 1))).toBeNull();
+    expect(splitValue(accounts.slice(1))).toBeNull();
+    expect(splitValue(accounts, 20000)).toBeNull();
+    expect(splitValue([])).toBeNull();
   });
 
   it('labels price freshness', () => {

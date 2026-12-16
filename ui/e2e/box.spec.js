@@ -131,6 +131,30 @@ test('a safe compose change offers Apply compose', async ({ page }) => {
   expect(asked).toBe('apply-compose');
 });
 
+test('until Apply compose has worked once, a compose change leads with the copy and the paste place', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.route('**/api/box/compose.yaml', (route) => route.fulfill({ status: 200, contentType: 'text/yaml', body: 'services:\n  api:\n    image: synthetic\n' }));
+  let asked = null;
+  await page.route('**/api/box/*/run', (route) => {
+    asked = route.request().url().split('/').slice(-2)[0];
+    route.fulfill({ status: 202, json: { ok: true, action: asked, request_id: 'req-t', requested_at: '2026-11-09T16:42:00Z', message: 'Starts within 5 minutes.' } });
+  });
+  await page.goto('/settings/box?scenario=unproven');
+  const c = page.getByTestId('box-compose');
+  await expect(c).toHaveAttribute('data-state', 'apply');
+  await expect(c).toHaveAttribute('data-hand', 'true');
+  await expect(c.locator('b').first()).toHaveText('The compose file changed on main. Paste it into TrueNAS by hand.');
+  await expect(c.getByTestId('compose-place')).toHaveText('TrueNAS → Apps → vektor-desk → Edit, paste, Save.');
+  const copy = await c.getByTestId('compose-copy').boundingBox();
+  const row = await c.locator('[data-box="apply-compose"]').boundingBox();
+  expect(copy.y).toBeLessThan(row.y);
+  await expect(c.locator('[data-box="apply-compose"] b')).toHaveText('Try Apply compose');
+  await c.getByTestId('compose-copy').click();
+  await expect(c.getByTestId('compose-copy')).toHaveText('Copied');
+  await c.getByRole('button', { name: 'Try Apply compose now' }).click();
+  expect(asked).toBe('apply-compose');
+});
+
 test('a compose change that widens access asks for eyes and copies the file', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.route('**/api/box/compose.yaml', (route) => route.fulfill({ status: 200, contentType: 'text/yaml', body: 'services:\n  cron:\n    image: synthetic\n' }));

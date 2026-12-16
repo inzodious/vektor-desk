@@ -79,13 +79,19 @@ export function boxRefusal(err, now = new Date()) {
 }
 
 // ---------- compose ----------
+export const PASTE_PLACE = 'TrueNAS → Apps → vektor-desk → Edit, paste, Save';
+
 export function composeView(c) {
   if (!c || c.state === 'current') return null;
   if (c.state === 'unknown') return { state: 'unknown', line: 'The box couldn’t compare its compose file with main. Box → Status shows why.', drift: [], needs: [] };
   const needs = [...(c.escalations || []), ...(c.missing_files || []).map((f) => `needs ${f}`)];
+  const hand = c.apply_proven === false;
+  const eyes = !c.can_apply;
   return {
-    state: c.can_apply ? 'apply' : 'eyes',
-    line: c.can_apply ? 'The compose file changed on main. Apply it and TrueNAS picks it up after a backup.' : 'The compose file changed on main, and the change needs your eyes before it goes in.',
+    state: eyes ? 'eyes' : 'apply',
+    hand,
+    line: eyes ? 'The compose file changed on main, and the change needs your eyes before it goes in.' : hand ? 'The compose file changed on main. Paste it into TrueNAS by hand.' : 'The compose file changed on main. Apply it and TrueNAS picks it up after a backup.',
+    place: hand ? `${eyes ? 'Read it first, then ' : ''}${PASTE_PLACE}.` : eyes ? 'Read it, then paste it into TrueNAS → Apps → vektor-desk → Edit.' : null,
     drift: c.drift || [],
     needs,
     copy: !!c.copy_available,

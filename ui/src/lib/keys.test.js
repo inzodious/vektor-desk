@@ -48,4 +48,16 @@ describe('compose', () => {
     expect(eyes).toMatchObject({ state: 'eyes', needs: ['cron: new cap_add SYS_ADMIN', 'needs /mnt/x.json'], copy: true });
     expect(composeView({ state: 'unknown' }).state).toBe('unknown');
   });
+
+  it('leads with the hand paste until Apply compose has worked once on the box', () => {
+    const drift = { state: 'drift', can_apply: true, drift: ['api: environment'], copy_available: true };
+    expect(composeView(drift)).toMatchObject({ state: 'apply', hand: false, place: null });
+    expect(composeView({ ...drift, apply_proven: true })).toMatchObject({ state: 'apply', hand: false, place: null });
+    const hand = composeView({ ...drift, apply_proven: false });
+    expect(hand).toMatchObject({ state: 'apply', hand: true, copy: true, place: 'TrueNAS → Apps → vektor-desk → Edit, paste, Save.' });
+    expect(hand.line).toBe('The compose file changed on main. Paste it into TrueNAS by hand.');
+    const eyes = composeView({ ...drift, can_apply: false, apply_proven: false });
+    expect(eyes).toMatchObject({ state: 'eyes', hand: true, place: 'Read it first, then TrueNAS → Apps → vektor-desk → Edit, paste, Save.' });
+    expect(composeView({ ...drift, can_apply: false, apply_proven: true }).place).toBe('Read it, then paste it into TrueNAS → Apps → vektor-desk → Edit.');
+  });
 });

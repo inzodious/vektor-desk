@@ -39,6 +39,29 @@ test('the flight plan card shows only what the desk has, and nothing at all with
   expect(errors).toEqual([]);
 });
 
+test('the flight plan card appears without a reload once the plan arrives', async ({ page }) => {
+  const errors = watchErrors(page);
+  const full = JSON.parse(readFileSync(new URL('../src/fixtures/decisions.flight-plan.card.json', import.meta.url), 'utf8'));
+  const none = JSON.parse(readFileSync(new URL('../src/fixtures/decisions.flight-plan.card.fresh.json', import.meta.url), 'utf8'));
+  let loaded = false;
+  let asks = 0;
+  await page.route('**/api/decisions/flight-plan/card*', (route) => {
+    asks += 1;
+    route.fulfill({ json: loaded ? full : none });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Bridge' })).toBeVisible();
+  await expect(page.getByTestId('morning')).toBeVisible();
+  await expect(page.getByTestId('flight-plan')).toHaveCount(0);
+  loaded = true;
+  const before = asks;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByTestId('flight-plan')).toBeVisible();
+  await expect(page.getByTestId('fp-action')).toContainText('Next action');
+  expect(asks).toBeGreaterThan(before);
+  expect(errors).toEqual([]);
+});
+
 for (const width of [390, 1440]) {
   test(`the flight plan card fits at ${width} wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

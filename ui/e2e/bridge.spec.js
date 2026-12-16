@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { MONDAY_MIDDAY, overflow, watchErrors } from './helpers.js';
 
@@ -21,13 +22,13 @@ test('bridge shows live value, four KPI tiles, what changed and the steps due', 
   expect(errors).toEqual([]);
 });
 
-test('the Bridge, with the flight plan and This morning on top, stays within 1.7 screens on a desktop and 3.3 phone screens', async ({ page }) => {
+test('the Bridge, with the flight plan and This morning on top, stays within 1.72 screens on a desktop and 3.3 phone screens', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('steps-due').locator('.sp-step').first()).toBeVisible();
   await expect(page.getByTestId('today-run').locator('.run-stage')).toHaveCount(5);
   await expect(page.getByTestId('flight-plan')).toBeVisible();
   const { height, wide } = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, wide: window.innerWidth }));
-  expect(height).toBeLessThanOrEqual(wide < 600 ? 2785 : 1530);
+  expect(height).toBeLessThanOrEqual(wide < 600 ? 2785 : 1545);
 });
 
 test('the holdings drawer shows the departures board and links to Portfolio', async ({ page }) => {
@@ -73,6 +74,27 @@ test('board rows open from the keyboard', async ({ page }) => {
   await page.locator('.board-row[data-sym="ACME"]').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'ACME symbol sheet' })).toBeVisible();
+});
+
+test('under the headline one line splits it into brokerage and retirement, and the two add up to it', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await expect(page.getByTestId('bridge-value')).toHaveText('$16,308');
+  await expect(page.getByTestId('bridge-split')).toHaveText('Brokerage $13,627 · Retirement $2,681');
+  const o = await overflow(page);
+  expect(o.scroll).toBeLessThanOrEqual(o.view);
+  expect(errors).toEqual([]);
+});
+
+test('with one kind of account the headline needs no split line', async ({ page }) => {
+  const live = JSON.parse(readFileSync(new URL('../src/fixtures/live.json', import.meta.url), 'utf8'));
+  const rows = live.rows.filter((r) => r.account.startsWith('individual'));
+  const value = Math.round(rows.reduce((s, r) => s + r.value, 0) * 100) / 100;
+  await page.route('**/api/live', (route) => route.fulfill({ json: { ...live, rows, value } }));
+  await page.route('**/api/asof*', (route) => route.fulfill({ status: 404, json: { detail: 'none' } }));
+  await page.goto('/');
+  await expect(page.getByTestId('bridge-value')).toBeVisible();
+  await expect(page.getByTestId('bridge-split')).toHaveCount(0);
 });
 
 test('market value KPI drills into accounts', async ({ page }) => {
