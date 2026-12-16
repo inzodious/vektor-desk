@@ -170,3 +170,21 @@ def test_box_api_shows_compose_state_and_serves_the_file_to_copy(client, cfg):
     assert body["can_apply"] is False and body["copy_available"] is True and "compose" not in body
     text = client.get("/api/box/compose.yaml")
     assert text.status_code == 200 and text.text == "services: {}\n" and text.headers["content-type"].startswith("text/yaml")
+
+
+def test_apply_is_proven_only_after_a_press_that_applied(client, cfg):
+    folder = boxrun.box_dir(cfg)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "compose.json").write_text(json.dumps({"state": "drift", "drift": ["api: mem_limit"], "escalations": [], "can_apply": True}))
+    failed = {"action": "apply-compose", "result": "failed", "finished": "2026-12-16T20:42:00Z", "output": "app.update didn't start a job (midclt exit 137)"}
+    (folder / "apply-compose.json").write_text(json.dumps(failed))
+    assert client.get("/api/box").json()["compose"]["apply_proven"] is False
+    same = failed | {"result": "ok", "output": "Compose already matches main"}
+    (folder / "apply-compose.json").write_text(json.dumps(same))
+    assert client.get("/api/box").json()["compose"]["apply_proven"] is False
+    good = failed | {"result": "ok", "finished": "2026-12-17T14:00:00Z", "output": "Backed up\nCompose applied at fad554c"}
+    (folder / "apply-compose.json").write_text(json.dumps(good))
+    body = client.get("/api/box").json()["compose"]
+    assert body["apply_proven"] is True and body["apply_proven_at"] == "2026-12-17T14:00:00Z"
+    (folder / "apply-compose.json").write_text(json.dumps(failed))
+    assert client.get("/api/box").json()["compose"]["apply_proven"] is True
