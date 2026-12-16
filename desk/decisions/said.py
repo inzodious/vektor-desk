@@ -14,6 +14,7 @@ PAST_DAYS = 180
 SELL_KINDS = ("trim", "harvest", "sell")
 BUY_KINDS = ("add",)
 ACTIVE = ("open", "standing")
+DONE = "You marked it done."
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 MONTH = "(" + "|".join(f"{m[:3]}(?:{m[3:]})?" for m in MONTHS).replace("sep(?:tember)?", "sep(?:t(?:ember)?)?") + r")\.?"
 DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
@@ -227,7 +228,7 @@ def loose(cfg: Config, *, now: datetime | None = None) -> list[dict]:
     return [_view(dict(r), r["passed_title"], today) for r in rows]
 
 
-def remove(cfg: Config, step_id: str, *, now: datetime | None = None) -> dict:
+def _end(cfg: Config, step_id: str, status: str, reason: str, event: str, now: datetime | None) -> None:
     at = now_iso(_now(now))
     with session(cfg) as conn:
         row = conn.execute("SELECT * FROM loose_steps WHERE id=?", (step_id,)).fetchone()
@@ -236,5 +237,25 @@ def remove(cfg: Config, step_id: str, *, now: datetime | None = None) -> dict:
         if row["status"] not in ACTIVE:
             raise StepError("That step has already left your list.", 409)
         with conn:
-            _close(conn, dict(row), "removed", "You took it off the list.", "step_removed", at)
+            _close(conn, dict(row), status, reason, event, at)
+
+
+def remove(cfg: Config, step_id: str, *, now: datetime | None = None) -> dict:
+    _end(cfg, step_id, "removed", "You took it off the list.", "step_removed", now)
     return {"removed": step_id}
+
+
+def mark_done(cfg: Config, step_id: str, *, now: datetime | None = None) -> dict:
+    _end(cfg, step_id, "done", DONE, "step_done", now)
+    return {"done": step_id, "status_reason": DONE}
+
+
+def pass_step(cfg: Config, step_id: str, reason: str | None = None, *, now: datetime | None = None) -> dict:
+    said = passed(reason)
+    _end(cfg, step_id, "removed", said, "step_removed", now)
+    return {"passed": step_id, "status_reason": said}
+
+
+def passed(reason: str | None) -> str:
+    reason = " ".join((reason or "").split())[:500]
+    return f"You passed on it. Your reason: {reason.rstrip('.')}." if reason else "You passed on it."
