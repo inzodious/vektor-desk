@@ -46,7 +46,10 @@ function Company({ r, busy, onFlag }) {
         </span>
         <span className="ns-main">
           <b>{r.name}</b>
-          <small className="ns-meta">{[r.symbol !== r.name ? r.symbol : null, r.number ? `${r.number} gates` : null].filter(Boolean).join(' · ')}</small>
+          <small className="ns-meta">
+            {[r.symbol !== r.name ? r.symbol : null, r.count].filter(Boolean).join(' · ')}
+            {r.planSays ? <span data-testid="gate-plan-says">{` · ${r.planSays}`}</span> : null}
+          </small>
         </span>
         <span className={`chip ${r.tone}`} data-testid="gate-verdict">
           {r.verdict}
@@ -113,8 +116,13 @@ export default function Gates() {
               {v.disclosure}
             </p>
           ) : null}
-          {v.defs.length || v.caveats.length ? (
+          {v.defs.length || v.caveats.length || v.scoredNote ? (
             <About testid="gates-about" label="The seven gates">
+              {v.scoredNote ? (
+                <p className="muted" data-testid="gates-note">
+                  {v.scoredNote}
+                </p>
+              ) : null}
               <ol className="gate-defs">
                 {v.defs.map((g) => (
                   <li key={g.n}>

@@ -32,6 +32,7 @@ function companyRow(r, defs) {
   const passes = r.passes_today === true && !flagged;
   const passed = int(r.passed);
   const of = int(r.of);
+  const scored = int(r.scored);
   const year = dayLabel(r.fiscal_year_end || '', true);
   const filed = dayLabel(r.filed || '', true);
   return {
@@ -41,7 +42,8 @@ function companyRow(r, defs) {
     verdict: plainLine(r.verdict) || (passes ? 'Passes today' : 'Not judged yet'),
     tone: passes ? 'ok' : flagged ? 'watch' : '',
     passes,
-    number: passed != null && of != null ? `${passed} of ${of}` : null,
+    count: passed == null || of == null ? null : scored != null && scored < of ? `${passed} of ${scored} scored` : `${passed} of ${of} gates`,
+    planSays: plainLine(r.plan_says),
     source: [SOURCE[r.source] || null, r.held ? 'held' : null].filter(Boolean).join(' · ') || null,
     figures: year ? `Figures from the year ending ${year}${filed ? `, filed ${filed}` : ''}.` : null,
     gates: list,
@@ -57,16 +59,19 @@ export function gates(d) {
   const passing = int(c.passing) ?? rows.filter((r) => r.passes).length;
   const flagged = int(c.flagged) ?? 0;
   const noData = int(c.no_data) ?? 0;
+  const sent = /^(\d+ of \d+|\S+)\s+(.+)$/.exec(plainLine(d.headline) || '');
+  const note = plainDays(d.note);
   return {
     state: rows.length ? 'ok' : 'empty',
-    note: plainDays(d.note),
+    note,
+    scoredNote: rows.length ? note : null,
     plan: plainLine(d.plan?.name),
     disclosure: plainLine(d.disclosure),
     rows,
     total: rows.length,
     passing,
-    head: rows.length ? `${passing} of ${rows.length}` : null,
-    sub: rows.length ? ['pass today', flagged ? `${flagged} flagged` : null, noData ? `${plural(noData, 'name')} short on data` : null].filter(Boolean).join(' · ') : null,
+    head: !rows.length ? null : sent ? sent[1] : `${passing} of ${rows.length}`,
+    sub: !rows.length ? null : sent ? sent[2] : ['pass today', flagged ? `${flagged} flagged` : null, noData ? `${plural(noData, 'name')} short on data` : null].filter(Boolean).join(' · '),
     defs: Object.values(defs)
       .sort((a, b) => a.n - b.n)
       .map((g) => ({ n: g.n, short: plainLine(g.short) || `Gate ${g.n}`, rule: plainLine(g.rule) })),

@@ -1,6 +1,8 @@
 {
  "as_of": "2026-11-09",
  "status": "not_ready",
+ "scored": null,
+ "headline": null,
  "note": "The scorecard fills in after one night of research on the plan’s companies.",
  "disclosure": "Sample disclosure: a research list built from public filings, not advice. Nothing here places a trade.",
  "plan": {
@@ -57,6 +59,7 @@
  },
  "counts": {
   "names": 0,
+  "scored": 0,
   "passing": 0,
   "flagged": 0,
   "no_data": 0

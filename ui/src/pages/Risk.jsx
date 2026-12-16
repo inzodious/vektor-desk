@@ -90,8 +90,10 @@ function RiskReturn({ held }) {
   const paths = chunkIds(ids).map((c) => `/api/compare?ids=${encodeURIComponent(c.join(','))}&window=1Y`);
   const many = useJsonMany(paths);
   const table = Object.values(many.data).flatMap((d) => d?.table || []);
+  const word = (id) => (id === 'portfolio' ? 'You' : id === 'shadow:plan_shadow' ? 'Safe mix' : id);
+  const left = Object.values(many.data).flatMap((d) => (Array.isArray(d?.missing) ? d.missing : [])).filter((id) => typeof id === 'string' && id);
   const pts = table.map((r) => ({
-    label: r.id === 'portfolio' ? 'You' : r.id === 'shadow:plan_shadow' ? 'Safe mix' : r.id,
+    label: word(r.id),
     sym: r.kind === 'symbol' ? r.id : undefined,
     x: r.vol_pct,
     y: r.return_pct,
@@ -129,8 +131,13 @@ function RiskReturn({ held }) {
           }
         />
       ) : (
-        <p className="empty-hint">{many.loading ? 'Measuring each holding…' : 'Needs a year of prices for at least two holdings.'}</p>
+        <p className="empty-hint">{many.loading ? 'Measuring each holding…' : 'Needs a year of prices first.'}</p>
       )}
+      {left.length ? (
+        <About testid="risk-return-left" label={`${left.length} not drawn`}>
+          <p className="muted">No price history yet: {left.map(word).join(', ')}.</p>
+        </About>
+      ) : null}
     </div>
   );
 }

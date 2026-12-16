@@ -16,8 +16,8 @@ test('the scorecard ranks each company: a name, its verdict and gates passed', a
   await page.goto('/strategies/gates');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Seven gates');
   await expect(page.getByRole('navigation', { name: 'Strategies views' }).getByRole('link', { name: 'Seven gates' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('.phero')).toContainText('1 of 5');
-  await expect(page.locator('.phero')).toContainText('pass today · 1 flagged · 1 name short on data');
+  await expect(page.locator('.phero')).toContainText('1 of 4');
+  await expect(page.locator('.phero')).toContainText('fully scored pass today · 1 flagged · 1 short on data');
   const card = page.getByTestId('gates');
   const rows = card.getByTestId('gate-rows').locator('.gate-row');
   await expect(rows).toHaveCount(5);
@@ -98,6 +98,33 @@ test('a filing the desk no longer holds says so plainly', async ({ page }) => {
   await row.locator('> summary').click();
   await row.getByTestId('gate-flag').click();
   await expect(page.getByTestId('gate-msg')).toHaveText('The desk does not hold that filing any more.');
+});
+
+// ---------- short on data ----------
+test('a scorecard short on data leads with what is known and says what the plan says', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/strategies/gates?scenario=now');
+  await expect(page.locator('.phero')).toContainText('None');
+  await expect(page.locator('.phero')).toContainText('fully scored yet · 1 flagged · 5 short on data');
+  await expect(page.locator('.phero')).not.toContainText('0 of');
+  const rows = page.getByTestId('gate-rows').locator('.gate-row');
+  await expect(rows.nth(0).locator('> summary')).toHaveText('1Good Company (synthetic)GOOD · 6 of 6 scored · Plan says passesNo data on gate 5');
+  await expect(rows.nth(2).getByTestId('gate-plan-says')).toHaveText(' · Plan says fair value');
+  await expect(rows.nth(0).getByTestId('gate-verdict')).not.toHaveClass(/ok/);
+  await expect(page.getByTestId('gates-note')).toBeHidden();
+  await page.getByTestId('gates-about').locator('> summary').click();
+  await expect(page.getByTestId('gates-note')).toHaveText('Scored just now from the figures the Desk already holds. A gate with no figure yet fills in after the next research run.');
+  const o = await overflow(page);
+  expect(o.scroll).toBeLessThanOrEqual(o.view);
+  expect(errors).toEqual([]);
+});
+
+test('a fully scored name carries no plan line and the page no scoring note', async ({ page }) => {
+  await page.goto('/strategies/gates');
+  const rows = page.getByTestId('gate-rows').locator('.gate-row');
+  await expect(rows.nth(0).getByTestId('gate-plan-says')).toHaveCount(0);
+  await expect(rows.nth(4).locator('> summary')).toHaveText('5New Company (synthetic)NEWC · 4 of 4 scored · Plan says watchNo data on gates 1, 3 and 4');
+  await expect(page.getByTestId('gates-note')).toHaveCount(0);
 });
 
 // ---------- empty, and the disclosure elsewhere ----------
