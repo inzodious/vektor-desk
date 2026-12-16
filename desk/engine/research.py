@@ -39,6 +39,18 @@ CONCEPTS = {
     ("us-gaap", "StockholdersEquity"): "equity",
     ("us-gaap", "EarningsPerShareDiluted"): "eps_diluted",
     ("us-gaap", "NetCashProvidedByUsedInOperatingActivities"): "operating_cash_flow",
+    ("us-gaap", "IncomeTaxExpenseBenefit"): "income_tax",
+    ("us-gaap", "DepreciationDepletionAndAmortization"): "depreciation_amortization",
+    ("us-gaap", "DepreciationAndAmortization"): "depreciation_amortization",
+    ("us-gaap", "DepreciationAmortizationAndAccretionNet"): "depreciation_amortization",
+    ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"): "capex",
+    ("us-gaap", "PaymentsToAcquireProductiveAssets"): "capex",
+    ("us-gaap", "DebtCurrent"): "debt_current",
+    ("us-gaap", "LongTermDebtCurrent"): "long_term_debt_current",
+    ("us-gaap", "LongTermDebtNoncurrent"): "long_term_debt_noncurrent",
+    ("us-gaap", "ShortTermBorrowings"): "short_term_borrowings",
+    ("us-gaap", "CommercialPaper"): "commercial_paper",
+    ("us-gaap", "DebtLongtermAndShorttermCombinedAmount"): "debt_total",
     ("dei", "EntityCommonStockSharesOutstanding"): "shares_outstanding",
 }
 OPEN_MARKET = ("P", "S")
@@ -107,7 +119,7 @@ def sec_ciks(conn: sqlite3.Connection, http, agent: str, now: datetime, sleep=ti
 def parse_filings(symbol: str, cik: int, body: dict, today: str) -> list[tuple]:
     recent = ((body or {}).get("filings") or {}).get("recent") or {}
     cut = (date.fromisoformat(today) - timedelta(days=365 * FILING_YEARS)).isoformat()
-    cols = {k: recent.get(k) or [] for k in ("accessionNumber", "filingDate", "reportDate", "form", "primaryDocument", "primaryDocDescription")}
+    cols = {k: recent.get(k) or [] for k in ("accessionNumber", "filingDate", "reportDate", "form", "primaryDocument", "primaryDocDescription", "items")}
 
     def at(key: str, i: int) -> str:
         values = cols[key]
@@ -120,7 +132,7 @@ def parse_filings(symbol: str, cik: int, body: dict, today: str) -> list[tuple]:
             continue
         doc = at("primaryDocument", i)
         url = SEC_ARCHIVE.format(cik=cik, acc=acc.replace("-", ""), doc=doc) if doc else None
-        out.append((acc, symbol, cik, at("form", i), filed, at("reportDate", i) or None, at("primaryDocDescription", i)[:200], url))
+        out.append((acc, symbol, cik, at("form", i), filed, at("reportDate", i) or None, at("primaryDocDescription", i)[:200], url, at("items", i)))
     return out
 
 
@@ -168,7 +180,10 @@ def run_edgar(conn: sqlite3.Connection, http, symbols: list[str], *, now: dateti
         filings = parse_filings(sym, cik, subs or {}, now.date().isoformat())
         rows = parse_facts(sym, facts or {})
         with conn:
-            conn.executemany("INSERT OR REPLACE INTO filings VALUES (?, ?, ?, ?, ?, ?, ?, ?)", filings)
+            conn.executemany(
+                "INSERT OR REPLACE INTO filings (accession, symbol, cik, form, filed, report_date, description, url, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                filings,
+            )
             if rows:
                 conn.execute("DELETE FROM fundamentals WHERE symbol=?", (sym,))
                 conn.executemany("INSERT OR REPLACE INTO fundamentals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
@@ -353,13 +368,13 @@ def macro(conn: sqlite3.Connection, as_of: str) -> list[tuple[str, str, float | 
     return out
 
 
-def run_all(conn: sqlite3.Connection, http, kinds: dict[str, str], *, now: datetime | None = None, sleep=time.sleep) -> dict:
+def run_all(conn: sqlite3.Connection, http, kinds: dict[str, str], *, now: datetime | None = None, sleep=time.sleep, extra=()) -> dict:
     now = now or datetime.now(UTC)
     symbols = research_symbols(conn, kinds)
     return {
         "ok": True,
         "symbols": symbols,
-        "edgar": run_edgar(conn, http, symbols, now=now, sleep=sleep),
+        "edgar": run_edgar(conn, http, sorted({*symbols, *extra}), now=now, sleep=sleep),
         "fred": run_fred(conn, http, now=now),
         "finnhub": run_finnhub_research(conn, http, symbols, now=now),
     }

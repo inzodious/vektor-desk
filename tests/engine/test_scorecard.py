@@ -1,0 +1,255 @@
+from datetime import date, timedelta
+
+import pytest
+
+from desk.db import connect
+from desk.decisions import flightplan
+from desk.engine import estimates, research, schema, scorecard
+from tests.engine.test_preflight import NOW
+
+TODAY = "2026-11-04"
+YEARS = [f"{y}-12-31" for y in range(2020, 2026)]
+GATES = [{"n": n, "short": f"Gate {n} in short", "rule": f"Gate {n} rule"} for n in range(1, 8)]
+PLAN = {
+    "plan": "Synthetic flight plan",
+    "written": "2026-11-01",
+    "disclosure": "Invented disclosure line.",
+    "gates": GATES,
+    "watchlist": [
+        {"symbol": "GOODCO", "name": "Good Company", "status": "passes"},
+        {"symbol": "DEBTCO", "name": "Debt Company", "status": "watch"},
+        {"symbol": "SPLTCO", "name": "Split Company", "status": "watch"},
+        {"symbol": "NEWCO", "name": "New Company", "status": "watch"},
+        {"symbol": "FORCO", "name": "Foreign Company", "status": "held"},
+    ],
+    "berkshire": {"symbol": "BIG.B", "cap_pct": 6},
+}
+FORWARD = {s: {"day": "2026-11-03", "forward_pe": 20.0, "age_days": 1} for s in ("GOODCO", "DEBTCO", "SPLTCO", "NEWCO")}
+
+
+@pytest.fixture
+def desk(cfg):
+    conn = connect(cfg.desk_db)
+    schema.apply(conn)
+    conn.executescript(estimates.SCHEMA)
+    yield conn
+    conn.close()
+
+
+def company(conn, symbol, *, years=YEARS, debt=None, shares=None, price_to_earnings=25.0, tax=True, da=True, items=()):
+    debt = debt or {"long_term_debt": 300.0}
+    rows, prices = [], []
+    for i, end in enumerate(years):
+        start = f"{int(end[:4]) - 1}-12-31"
+        filed = (date.fromisoformat(end) + timedelta(days=45)).isoformat()
+        revenue = 1000.0 * 1.1**i
+        net = revenue * 0.22
+        count = shares[i] if shares else 100.0 * 0.99**i
+        flows = {"revenue": revenue, "operating_income": revenue * 0.3, "net_income": net, "operating_cash_flow": net + revenue * 0.05, "capex": revenue * 0.04}
+        if tax:
+            flows["income_tax"] = net / 3
+        if da:
+            flows["depreciation_amortization"] = revenue * 0.05
+        rows += [(symbol, c, start, end, int(end[:4]), "FY", "10-K", filed, v, "USD") for c, v in flows.items()]
+        rows += [(symbol, c, None, end, int(end[:4]), "FY", "10-K", filed, v, "USD") for c, v in ({"equity": 1200.0, "cash": 200.0} | debt).items()]
+        rows.append(
+            (symbol, "shares_outstanding", None, (date.fromisoformat(end) + timedelta(days=40)).isoformat(), int(end[:4]), "FY", "10-K", filed, count, "shares")
+        )
+        prices.append((symbol, end, price_to_earnings * net / count, None, "test"))
+    prices.append((symbol, TODAY, prices[-1][2], None, "test"))
+    filings = [
+        (f"{symbol}-{n}", symbol, 1, "8-K", day, None, "Current report", f"https://example.test/{symbol}/{n}", found) for n, (day, found) in enumerate(items)
+    ]
+    with conn:
+        conn.executemany("INSERT INTO fundamentals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        conn.executemany("INSERT OR REPLACE INTO prices_daily VALUES (?, ?, ?, ?, ?)", prices)
+        conn.executemany(
+            "INSERT INTO filings (accession, symbol, cik, form, filed, report_date, description, url, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", filings
+        )
+
+
+def world(conn):
+    company(conn, "GOODCO", items=[("2026-10-20", "2.02,9.01")])
+    company(conn, "DEBTCO", debt={"long_term_debt_noncurrent": 3000.0, "debt_current": 500.0}, items=[("2026-10-20", "2.02,9.01")])
+    company(conn, "SPLTCO", shares=[100.0, 99.0, 98.0, 194.0, 192.0, 190.0], items=[("2026-10-20", "5.02,9.01"), ("2026-05-01", "4.01")])
+    company(conn, "NEWCO", years=YEARS[-3:], items=[("2026-10-20", "8.01")])
+    with conn:
+        conn.execute("INSERT INTO lookthrough VALUES (?, 'GOODCO', 'Good Company', 1.2, 0.0, '{}')", (TODAY,))
+        conn.execute("INSERT INTO lookthrough VALUES (?, 'FORCO', 'Foreign Company', 9.5, 5.5, '{}')", (TODAY,))
+
+
+def rows_by(view):
+    return {r["symbol"]: r for r in view["rows"]}
+
+
+def lamps(row):
+    return {g["n"]: g["status"] for g in row["gates"]}
+
+
+# ---- The seven gates ----
+
+
+def test_a_company_that_clears_every_gate_passes_today_and_ranks_first(desk):
+    world(desk)
+    view = scorecard.build(desk, PLAN, FORWARD, TODAY)
+    assert (
+        view["status"] == "ok"
+        and view["disclosure"] == "Invented disclosure line."
+        and view["gates"][4] == {"n": 5, "short": "Gate 5 in short", "rule": "Gate 5 rule"}
+    )
+    assert [r["symbol"] for r in view["rows"]] == ["GOODCO", "SPLTCO", "DEBTCO", "NEWCO", "FORCO"] and [r["rank"] for r in view["rows"]] == [1, 2, 3, 4, 5]
+    good = rows_by(view)["GOODCO"]
+    assert good["passes_today"] is True and good["verdict"] == "Passes today" and (good["passed"], good["of"]) == (7, 7)
+    assert good["source"] == "plan" and good["plan_status"] == "passes" and good["held"] is False and good["fiscal_year_end"] == "2025-12-31"
+    one, two, three, four, five, six, seven = good["gates"]
+    assert one["line"] == "Return on capital averaged 20.1% over 5 years, lowest year 16.5%." and one["detail"]["years"][0]["tax_rate_pct"] == 25.0
+    assert two["value"] == 0.18 and two["line"] == "Net debt is 0.2 times EBITDA."
+    assert three["line"] == "Revenue +10.0% and net income +10.0% a year over 4 years."
+    assert four["line"] == "Share count down 4.9% over 5 years." and four["detail"]["notes"] == []
+    assert five["status"] == "pass" and five["line"] == "Forward P/E 20.0 against a 25.0 average." and five["detail"]["average_pe_kind"] == "trailing"
+    assert six["line"] == "No auditor, restatement or leadership filing in the last 120 days."
+    assert seven["value"] == 1.2 and seven["detail"]["as_of"] == TODAY
+    assert view["counts"] == {"names": 5, "passing": 1, "flagged": 1, "no_data": 2}
+
+
+def test_heavy_debt_fails_the_return_and_debt_gates_and_the_verdict_names_them(desk):
+    world(desk)
+    row = rows_by(scorecard.build(desk, PLAN, FORWARD, TODAY))["DEBTCO"]
+    assert lamps(row) == {1: "fail", 2: "fail", 3: "pass", 4: "pass", 5: "pass", 6: "pass", 7: "pass"}
+    assert row["verdict"] == "Fails gates 1 and 2" and row["passes_today"] is False and row["passed"] == 5
+    assert row["gates"][1]["line"] == "Net debt is 5.9 times EBITDA." and row["gates"][1]["detail"]["debt"] == 3500.0
+
+
+def test_a_share_split_is_not_read_as_new_shares(desk):
+    world(desk)
+    four = rows_by(scorecard.build(desk, PLAN, FORWARD, TODAY))["SPLTCO"]["gates"][3]
+    assert four["status"] == "pass" and four["value"] == -5.0
+    assert four["detail"]["notes"] == ["The 2.0x jump in shares in the year to 2023-12-31 is read as a 2-for-1 split."]
+
+
+def test_missing_data_reads_no_data_and_never_pass(desk):
+    world(desk)
+    rows = rows_by(scorecard.build(desk, PLAN, {}, TODAY))
+    new, foreign = rows["NEWCO"], rows["FORCO"]
+    assert lamps(new) == {1: "no_data", 2: "pass", 3: "no_data", 4: "no_data", 5: "pass", 6: "pass", 7: "pass"}
+    assert (
+        new["verdict"] == "No data on gates 1, 3 and 4"
+        and new["gates"][0]["line"] == "Only 3 of 5 years have operating income, equity and debt in the filings."
+    )
+    assert lamps(foreign) == {1: "no_data", 2: "no_data", 3: "no_data", 4: "no_data", 5: "no_data", 6: "no_data", 7: "fail"}
+    assert foreign["verdict"] == "Fails gate 7" and foreign["gates"][6]["line"] == "4.0% of what you hold is already this company through the funds."
+    with desk:
+        desk.execute("UPDATE prices_daily SET close = close * 2 WHERE symbol='GOODCO' AND date=?", (TODAY,))
+    five = rows_by(scorecard.build(desk, PLAN, {}, TODAY))["GOODCO"]["gates"][4]
+    assert five["status"] == "no_data" and five["line"] == "Missing: a forward P/E from the last week."
+    stale = {"GOODCO": {"day": "2026-10-20", "forward_pe": 20.0, "age_days": 15}}
+    assert rows_by(scorecard.build(desk, PLAN, stale, TODAY))["GOODCO"]["verdict"] == "No data on gate 5"
+
+
+def test_the_price_gate_fails_only_when_both_measures_are_worse_than_their_own_average(desk):
+    world(desk)
+    dear = {"GOODCO": {"day": "2026-11-03", "forward_pe": 40.0, "age_days": 1}}
+    with desk:
+        desk.execute("UPDATE prices_daily SET close = close * 0.9 WHERE symbol='GOODCO' AND date=?", (TODAY,))
+    five = rows_by(scorecard.build(desk, PLAN, dear, TODAY))["GOODCO"]["gates"][4]
+    assert five["status"] == "pass" and five["line"] == "Free-cash-flow yield 4.6% against a 4.2% average."
+    with desk:
+        desk.execute("UPDATE prices_daily SET close = close * 2 WHERE symbol='GOODCO' AND date=?", (TODAY,))
+    five = rows_by(scorecard.build(desk, PLAN, dear, TODAY))["GOODCO"]["gates"][4]
+    assert five["status"] == "fail" and five["line"] == "Forward P/E 40.0 is above its 25.0 average and the free-cash-flow yield 2.3% is below its 4.2%."
+
+
+def test_no_tax_or_depreciation_figure_is_said_and_never_flatters(desk):
+    company(desk, "PLAINCO", tax=False, da=False)
+    company(desk, "OWESCO", debt={"long_term_debt": 1700.0}, da=False)
+    plan = PLAN | {"watchlist": [{"symbol": "PLAINCO"}, {"symbol": "OWESCO"}]}
+    rows = rows_by(scorecard.build(desk, plan, {}, TODAY))
+    one = rows["PLAINCO"]["gates"][0]
+    assert one["detail"]["years"][0]["tax_rate_pct"] == 21.0 and "No tax figure for 5 of 5 years, so a flat 21% was used there." in one["detail"]["notes"]
+    assert rows["PLAINCO"]["gates"][1]["line"] == "Net debt is 0.2 times operating income (no depreciation figure, so this overstates it)."
+    owes = rows["OWESCO"]["gates"][1]
+    assert owes["status"] == "no_data" and owes["value"] == 3.1
+
+
+def test_negative_capital_reads_no_data_in_plain_words(desk):
+    company(desk, "BUYBCO", debt={"long_term_debt": 300.0})
+    with desk:
+        desk.execute("UPDATE fundamentals SET value = -900.0 WHERE symbol='BUYBCO' AND concept='equity' AND period_end >= '2024-12-31'")
+    one = rows_by(scorecard.build(desk, PLAN | {"watchlist": [{"symbol": "BUYBCO"}]}, {}, TODAY))["BUYBCO"]["gates"][0]
+    assert one["status"] == "no_data" and one["line"] == (
+        "In 1 of 5 years the company's equity plus debt is zero or less, usually because it bought back more stock than it had equity. "
+        "A return on nothing cannot be stated, so this reads no data, not a pass."
+    )
+
+
+def test_limits_can_be_set_in_the_plan(desk):
+    world(desk)
+    strict = PLAN | {"gates": [GATES[0] | {"params": {"roic_avg_pct": 30}}, *GATES[1:]]}
+    view = scorecard.build(desk, strict, FORWARD, TODAY)
+    assert view["limits"]["roic_avg_pct"] == 30.0 and rows_by(view)["GOODCO"]["verdict"] == "Fails gate 1"
+    assert scorecard.build(desk, None, FORWARD, TODAY)["note"] == scorecard.NO_PLAN
+    assert scorecard.build(desk, PLAN | {"watchlist": []}, FORWARD, TODAY)["note"] == scorecard.NO_NAMES
+
+
+# ---- Flags are his call ----
+
+
+def test_a_flagged_filing_blocks_passes_today_until_he_clears_it(cfg, desk, app_client, monkeypatch):
+    monkeypatch.setattr(scorecard, "et_day", lambda now=None: TODAY)
+    world(desk)
+    flightplan.save(cfg, PLAN, now=NOW)
+    with desk:
+        desk.executemany(
+            "INSERT INTO forward_estimates (symbol, day, forward_pe, source, fetched_at) VALUES (?, '2026-11-03', 20.0, 'test', 'x')", [(s,) for s in FORWARD]
+        )
+    assert scorecard.run(desk, cfg, now=NOW) == {"ok": True, "names": 5, "passing": 1, "note": None}
+    client = app_client(packages=["engine"])
+    row = rows_by(client.get("/api/engine/gates").json())["SPLTCO"]
+    six = row["gates"][5]
+    assert row["verdict"] == "Flagged, your call" and row["passes_today"] is False and six["status"] == "flagged"
+    assert six["line"] == "Flagged, your call: an officer or director change filed on 2026-10-20."
+    assert [(f["accession"], f["items"], f["cleared"]) for f in six["detail"]["flags"]] == [("SPLTCO-0", ["5.02"], False)]
+    assert client.post("/api/engine/gates/flag", json={"accession": "nope"}).status_code == 400
+    assert client.post("/api/engine/gates/flag", json={"accession": "SPLTCO-0"}).json() == {"accession": "SPLTCO-0", "symbol": "SPLTCO", "cleared": True}
+    row = rows_by(client.get("/api/engine/gates").json())["SPLTCO"]
+    assert row["passes_today"] is True and row["gates"][5]["line"] == "1 flagged filing, all cleared by you."
+    client.post("/api/engine/gates/flag", json={"accession": "SPLTCO-0", "cleared": False})
+    assert rows_by(client.get("/api/engine/gates").json())["SPLTCO"]["verdict"] == "Flagged, your call"
+
+
+# ---- Which names, and what gets fetched for them ----
+
+
+def test_the_plans_watchlist_and_his_own_watchlist_are_scored_and_fetched(cfg, desk):
+    assert scorecard.names(cfg) == []
+    flightplan.save(cfg, PLAN, now=NOW)
+    with desk:
+        desk.executemany("INSERT INTO market_symbols (symbol, role, priority, added_at) VALUES (?, 'watch', 2, 'x')", [("WTCHCO",), ("FUNDX",), ("GOODCO",)])
+        desk.execute("INSERT INTO sec_funds (symbol, cik, series_id, fetched_at) VALUES ('FUNDX', 1, 'S1', 'x')")
+    assert scorecard.names(cfg) == ["GOODCO", "DEBTCO", "SPLTCO", "NEWCO", "FORCO", "WTCHCO", "BIG.B"]
+    assert estimates.names(cfg, desk) == ["GOODCO", "DEBTCO", "SPLTCO", "NEWCO", "FORCO", "WTCHCO", "BIG.B"]
+    scorecard.run(desk, cfg, now=NOW)
+    roles = dict(desk.execute("SELECT symbol, role FROM market_symbols"))
+    assert roles["DEBTCO"] == "gates" and roles["BIG.B"] == "gates" and roles["WTCHCO"] == "watch"
+    view = desk.execute("SELECT body FROM engine_views WHERE name='gates'").fetchone()[0]
+    assert '"source": "watchlist"' in view and "FUNDX" not in view
+
+
+def test_filings_keep_their_item_numbers_and_the_new_figures_are_read():
+    body = {
+        "filings": {
+            "recent": {
+                "accessionNumber": ["a-1", "a-2"],
+                "filingDate": ["2026-10-20", "2026-09-01"],
+                "reportDate": ["2026-10-19", ""],
+                "form": ["8-K", "10-Q"],
+                "primaryDocument": ["x.htm", "y.htm"],
+                "primaryDocDescription": ["8-K", "10-Q"],
+                "items": ["5.02,9.01", ""],
+            }
+        }
+    }
+    rows = research.parse_filings("GOODCO", 7, body, TODAY)
+    assert [(r[0], r[3], r[8]) for r in rows] == [("a-1", "8-K", "5.02,9.01"), ("a-2", "10-Q", "")]
+    wanted = {"income_tax", "depreciation_amortization", "capex", "debt_current", "long_term_debt_noncurrent", "short_term_borrowings", "debt_total"}
+    assert wanted <= set(research.CONCEPTS.values())
