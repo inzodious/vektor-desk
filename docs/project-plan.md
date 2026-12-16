@@ -111,6 +111,12 @@ Shared seams, so nobody edits another owner's code:
 | 2026-11-23 | The desk backs itself up every night and checks the restore itself; the paper race needs 182 unbroken days |
 | 2026-12-10 | Faults a box read finds are fixed and merged the same night without asking (Joshua: auto-approve everything found tonight, and merge) |
 | 2026-12-10 | The broker read is only as fresh as Escape Vektor's last save; health says its age, and the daily save belongs to Escape Vektor's server pull |
+| 2026-12-16 | The desk is tailored to Joshua alone, around his flight plan; the user-agnostic approach is dropped. Plan figures live on the box, never in the repo |
+| 2026-12-16 | The lab trains and tests every night with no model calls; a weekday email lists his action items |
+| 2026-12-16 | Threads merge their own PRs for good (Joshua: auto permission, forever), still not 23:00 to 03:00 ET |
+| 2026-12-16 | The desk's memory total goes from 2,560 MiB to 8 GiB (Joshua: memory keeps falling short) |
+| 2026-12-16 | Orders and transfers are placed by Joshua. The desk and its threads prepare, check and remind; nothing places a trade |
+| 2026-12-16 | A holding is judged by his own dollars against the same dollars in the S&P 500 fund; a forecast is shown as a forecast, not a recommendation |
 | 2026-11-07 | Free services only beyond what is already paid for |
 | 2026-11-07 | Design borrows Escape Vektor's look with a single investing focus |
 | 2026-11-07 | Engine is Python; Preflight is engine code that agents call and Design renders |

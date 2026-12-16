@@ -287,6 +287,23 @@ Joshua, 2026-12-10: fix everything the night's box read found, and merge. Shippe
 | Earnings load finishes in about three nights; history depth per measure | Infra, Statistics | ✅ (#314, #315) |
 | A daily broker read without opening Escape Vektor (its server pull saves the snapshot) | Escape Vektor | ✅ (fin-dashboard #158); proof is the anchor date moving at the next box read |
 
+## Tailored to his flight plan ✅
+
+Joshua, 2026-12-16: daily training and testing, emails with his action items, and both apps "tailored to me and only me" around the advisor's plan. Shipped as 1.7.0 on 2026-12-16.
+
+| Item | Owner | Status |
+|---|---|---|
+| Daily forward track, weekly refits, nightly challenger sweep, theme-fund rows | Statistics | ✅ (#321, #324) |
+| Weekday email of his action items | Infra, Concept | ✅ (#320, #322, #339); first scheduled send 2026-12-17 |
+| Plan store, checkpoints, Escape Vektor ticks, monthly card check | Concept | ✅ (#325, #327, #328, #335, #336, #349) |
+| Caps and wash guard, FI view, seven gates, company slot, checkpoint readings | Statistics | ✅ (#330, #331, #332, #334, #347, #355) |
+| Strategy board: route, own-dollars chip, weekly recompute | Statistics | ✅ (#347, #348, #352); compare the desk's edges with the advisor's on the box |
+| Bridge card, checkpoints, Risk bars, FI lines, Seven gates, Board | Design | ✅ (#333, #338, #340, #342, #343, #345, #353, #356) |
+| Desks advise from the plan | Agents | ✅ (#344); first Plan keeper brief under it 2026-12-17 |
+| Forward P/E, plan and board prices, French sets, prefs pulls | Infra | ✅ (#326, #329, #346, #350) |
+| Memory to 8 GiB, banner for old caps, eval retries | Infra | ✅ (#337, #354); applied by hand paste, Apply compose has never worked on this box |
+| Why Apply compose is killed | Infra | logging in (#339, #341); cause still open |
+
 ## Next: Advisor foundation
 
 There is no single target plan. Each strategy is measured against his risk profile and the others (2026-11-08). Brief: owners and contracts per item.
