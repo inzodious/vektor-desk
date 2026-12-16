@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { MONDAY_MIDDAY, overflow, watchErrors } from './helpers.js';
+
+const JOBS = JSON.parse(readFileSync(new URL('../src/fixtures/jobs.json', import.meta.url), 'utf8'));
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(MONDAY_MIDDAY);
@@ -31,12 +34,10 @@ test('a step runs its job from the page', async ({ page }) => {
     asked = route.request().url().split('/').slice(-2)[0];
     route.fulfill({ status: 202, json: { ok: true, job: asked, request_id: 'req-research' } });
   });
-  await page.route(/\/api\/jobs(\?.*)?$/, async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
+  await page.route(/\/api\/jobs(\?.*)?$/, (route) => {
     polls += 1;
-    if (asked && polls > 2) body.jobs = body.jobs.map((j) => (j.name === asked ? { ...j, last_run: { ...j.last_run, request_id: 'req-research', result: 'ok', finished: '2026-11-09T16:43:00Z' } } : j));
-    route.fulfill({ json: body });
+    const jobs = asked && polls > 2 ? JOBS.jobs.map((j) => (j.name === asked ? { ...j, last_run: { ...j.last_run, request_id: 'req-research', result: 'ok', finished: '2026-11-09T16:43:00Z' } } : j)) : JOBS.jobs;
+    route.fulfill({ json: { ...JOBS, jobs } });
   });
   await page.goto('/start');
   const step = page.getByTestId('first-run').locator('[data-step="research"]');
