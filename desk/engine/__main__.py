@@ -24,6 +24,7 @@ from desk.engine import (
     core,
     discounts,
     earnings,
+    estimates,
     filings,
     french,
     heal,
@@ -390,6 +391,10 @@ def run_av_history(cfg: Config, http=None) -> dict:
     return _with_desk(cfg, "av-history", lambda desk: avhistory.run(desk, http or http_session()))
 
 
+def run_estimates(cfg: Config, http=None) -> dict:
+    return _with_desk(cfg, "estimates", lambda desk: estimates.run(desk, http or http_session(), cfg))
+
+
 JOBS = {
     "holdings": run_holdings,
     "core": run_core,
@@ -413,6 +418,7 @@ JOBS = {
     "research": run_research,
     "public": run_public,
     "av-history": run_av_history,
+    "estimates": run_estimates,
 }
 
 

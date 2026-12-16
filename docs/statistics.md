@@ -901,6 +901,16 @@ A held name Tiingo answers without the newest trading day (mutual fund NAVs land
 
 **Earnings history** (`desk/engine/avhistory.py`, job `av-history`, 21:10 ET). Alpha Vantage `EARNINGS` and `INCOME_STATEMENT` for the public list in rank order, then held, plan, watched and past names: two calls a company, at most 100 calls a night (`DESK_AV_HISTORY_CALLS`) and never past 490 Alpha Vantage calls in the last 24 hours. Calls are paced to 4 a minute, so a full night takes about 26 minutes. Each company is refreshed after 80 days, so the 200 names load in about four nights. One company's error never stops the night: it is recorded and asked again after 14 days (no data) or the next night, 20 hours on (anything else). Only running out of calls, a refused key or no answer stops it early. The run fails only when the key is refused, or when nothing loaded and something failed.
 
+**Forward P/E** (`desk/engine/estimates.py`, job `estimates` "Forward P/E", weekdays 20:50 ET, before `av-history`). For the seven-gate scorecard (gate 5).
+
+| Part | How |
+|---|---|
+| Names | `desk.engine.scorecard.names(cfg)` when it exists; until then held, plan and watched names plus BRK.B. Mutual funds (`XXXXX`) skipped; 40 at most |
+| Source | Alpha Vantage `OVERVIEW` `ForwardPE`, one call a name (BRK.B retried as BRK-B), inside the 490-a-day Alpha Vantage ceiling. A name it leaves blank goes to YH Finance `default-key-statistics` (`forwardPE`, `forwardEps`), at most once a week per name and 3 a run, leaving 20 of YH's 80 a month for price backups |
+| Table | `forward_estimates (symbol, day, forward_pe, forward_eps, price, price_from, price_day, source, fetched_at)`, one row per name per ET day, earlier days never touched. Figures are kept as the source gave them; when the source gives no EPS, `forward_eps` = close / `forward_pe` with `price_from` `desk` and the close's `price_day` |
+| Read | `latest(cfg, symbols, as_of=None)` -> `{symbol: {day, forward_pe, forward_eps, price, price_from, price_day, source, age_days}}`, newest row with a figure on or before `as_of`; `history(cfg, symbol)` -> every row. A name with no figure is absent, never a pass |
+| Errors | A blank or failing name never stops the run; a refused key, running out of calls or no answer does. No key: skipped, ok |
+
 | Table | Row | What it holds |
 |---|---|---|
 | `av_quarters` | symbol, quarter end | `reported` (the day the quarter was reported, so a figure is known only from then), `eps`, `eps_estimate`, `revenue`, `gross_profit`, `operating_income`, `net_income` |
