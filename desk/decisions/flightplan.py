@@ -17,7 +17,7 @@ LINE_MAX = 160
 VALUE_MAX = 60
 KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$")
 EVERY = re.compile(r"^every (\d{2})-(\d{2})$")
-DESK_SOURCES = ("positions", "realized gains", "desk lab")
+DESK_SOURCES = ("positions", "realized gains", "desk lab", "filing")
 PATH = "/api/decisions/flight-plan/checkpoints"
 STATES = ("ahead", "due", "passed", "missed")
 
