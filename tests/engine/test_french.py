@@ -66,6 +66,21 @@ PORTFOLIO_M_CSV = """This file was created by CMPT_ME_PRIOR_RETS using the 20251
 ,SMALL LoPRIOR,ME1 PRIOR2,BIG HiPRIOR
 192701,   9,   9,   9
 """
+BREAKPOINTS_CSV = (
+    """This file was created using the 202610 CRSP database.  It contains every fifth NYSE prior return percentile for each month.
+ The prior returns are for 12 months.
+1 month is skipped at the end of the prior period.
+
+192612,   472,"""
+    + ",".join(str(n) for n in range(1, 21))
+    + """
+192701,   476,"""
+    + ",".join(str(n + 0.5) for n in range(1, 21))
+    + """
+
+Copyright 2026 Eugene F. Fama and Kenneth R. French
+"""
+)
 INDUSTRY_CSV = (
     """This file was created by CMPT_IND_RETS_DAILY.
 
@@ -121,6 +136,7 @@ class Http:
             "25_Portfolios_ME_OP_5x5_CSV.zip": PORTFOLIO_M_CSV,
             "Portfolios_Formed_on_E-P_CSV.zip": PORTFOLIO_M_CSV,
             "10_Portfolios_Prior_60_13_CSV.zip": PORTFOLIO_M_CSV,
+            "Prior_2-12_Breakpoints_CSV.zip": BREAKPOINTS_CSV,
         }
         name = url.rsplit("/", 1)[-1]
         if name in files:
@@ -157,6 +173,8 @@ def test_french_job_fills_factors_and_portfolios_and_waits_a_month(desk_db):
     monthly = desk_db.execute("SELECT name, date, ret FROM french_returns WHERE set_name='size_momentum_25_m' ORDER BY date, name").fetchall()
     assert [tuple(r) for r in monthly][:3] == [("BIG HiPRIOR", "1927-01-01", 2.25), ("ME1 PRIOR2", "1927-01-01", -0.5), ("SMALL LoPRIOR", "1927-01-01", 1.1)]
     assert len(monthly) == 5
+    cuts = desk_db.execute("SELECT name, ret FROM french_returns WHERE set_name='momentum_breakpoints_m' AND date='1927-01-01' ORDER BY ret").fetchall()
+    assert [r[0] for r in cuts] == list(french.PERCENTILES) and [r[1] for r in cuts][3::4] == [4.5, 8.5, 12.5, 16.5, 20.5]
     calls = len(http.calls)
     french.run(desk_db, http, now=now)
     assert len(http.calls) == calls + 2

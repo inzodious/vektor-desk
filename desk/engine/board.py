@@ -1,12 +1,14 @@
+import importlib
 import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
 from desk.config import Config
 from desk.db import connect
-from desk.engine import caps, flight, leaderboard, paper_exec
+from desk.engine import caps, flight, leaderboard, paper_exec, slot
 from desk.engine.compare import price_book
 from desk.engine.lab import shelf
+from desk.engine.lots import current_lots
 from desk.engine.risk import SP500
 
 YOUNG_DAYS = 126
@@ -22,7 +24,7 @@ LIBRARY_AT = "/api/lab/library"
 
 def stored(cfg: Config) -> dict | None:
     try:
-        from desk.decisions import strategyboard
+        strategyboard = importlib.import_module("desk.decisions.strategyboard")
     except ImportError:
         return None
     try:
@@ -113,7 +115,7 @@ def library(cfg: Config) -> dict:
     }
 
 
-# ---- Holdings: this year against the S&P 500 and his open result, live where the desk can ----
+# ---- Holdings: his own dollars against the S&P 500 from his buy dates, live where the desk can ----
 
 
 def _spellings(symbol: str) -> list[str]:
@@ -133,16 +135,48 @@ def _year_return(tr, symbol: str, year: int, end: str) -> float | None:
     return None
 
 
-def holdings(rows: list[dict], conn: sqlite3.Connection | None, held: list[dict], year: int, day: str | None) -> list[dict]:
-    wanted = [s for r in rows for s in _spellings(r.get("s"))]
+def _grown(tr, symbol: str, start: str, end: str) -> float | None:
+    return next((g for g in (slot.grown(tr, s, start, end) for s in _spellings(symbol)) if g is not None), None)
+
+
+def against_bar(lots: list[dict], tr, end: str) -> dict | None:
+    days = [str(lot.get("acquired") or "")[:10] for lot in lots]
+    if not lots or not all(days) or max(days) > end:
+        return None
+    bench = next((b for b in SP500 if tr.starts(b) and tr.starts(b) <= min(days)), None)
+    put_in = own = base = 0.0
+    for lot, day in zip(lots, days, strict=True):
+        cost = slot.lot_cost(lot)
+        mine = _grown(tr, lot["symbol"], day, end) if cost and cost > 0 else None
+        if mine is None and cost and cost > 0 and isinstance(lot.get("value"), int | float):
+            mine = lot["value"] / cost
+        bar = slot.grown(tr, bench, day, end) if bench else None
+        if mine is None or bar is None:
+            return None
+        put_in, own, base = put_in + cost, own + cost * mine, base + cost * bar
+    return {"gap_pts": round((own - base) / put_in * 100, 1), "invested": round(put_in, 2), "first_buy": min(days), "benchmark": bench}
+
+
+def core(plan: dict | None) -> set[str]:
+    money = (plan or {}).get("new_money")
+    split = money.get("split") if isinstance(money, dict) and isinstance(money.get("split"), dict) else {}
+    bars = {caps.norm(b) for b in SP500}
+    return {caps.norm(k) for k, v in split.items() if isinstance(v, int | float) and v > 0 and "_" not in k} - bars
+
+
+def holdings(rows: list[dict], conn: sqlite3.Connection | None, held: list[dict], lots: list[dict], kept: set[str], year: int, day: str | None) -> list[dict]:
+    wanted = [s for r in rows for s in _spellings(r.get("s"))] + [s for lot in lots for s in _spellings(lot["symbol"])]
     tr = price_book(conn, wanted + list(SP500)) if conn is not None and day else None
     end = min(day, f"{year}-12-31") if day else None
     bench = next((b for b in SP500 if tr is not None and _year_return(tr, b, year, end) is not None), None)
     base = _year_return(tr, bench, year, end) if bench else None
     by: dict[str, list[dict]] = {}
+    bought: dict[str, list[dict]] = {}
     for h in held:
         if not h.get("is_cash"):
             by.setdefault(caps.norm(h["symbol"]), []).append(h)
+    for lot in lots:
+        bought.setdefault(caps.norm(lot["symbol"]), []).append(lot)
     out = []
     for r in rows:
         row, live = dict(r), []
@@ -155,9 +189,16 @@ def holdings(rows: list[dict], conn: sqlite3.Connection | None, held: list[dict]
         if mine and all(h.get("cost") is not None for h in mine):
             row["pl"] = round(sum(h["value"] - h["cost"] for h in mine))
             live.append("pl")
-        rel = row.get("rel")
+        his = against_bar([lot for n in sorted(names) for lot in bought.get(n, [])], tr, day) if tr is not None else None
         is_bar = any(caps.norm(r.get("s")) == caps.norm(b) for b in SP500)
-        chip = row.get("st") or ("The bar" if is_bar else None if rel is None else "Working" if rel >= 0 else "Not working")
+        gap, source = (his["gap_pts"], "lots") if his else (row.get("rel"), "year" if row.get("rel") is not None else None)
+        if is_bar:
+            gap, source = 0.0, None
+        elif his:
+            live.append("gap")
+        word = None if gap is None else "Working" if gap >= 0 else "Not working"
+        chip = row.get("st") or ("The bar" if is_bar else "Core" if names & kept else word)
+        row |= {"gap_pts": gap, "gap_from": source, "invested": his["invested"] if his else None, "first_buy": his["first_buy"] if his else None}
         out.append(row | {"held": bool(mine), "live": live, "chip": chip, "tone": tone(chip, row.get("tone"))})
     return out
 
@@ -169,9 +210,10 @@ def view(cfg: Config, *, now: datetime | None = None) -> dict:
     body = stored(cfg)
     plan = flight.plan(cfg)
     held, _, _, day, today = caps.snapshot(cfg, now=now)
-    mine, _ = caps.scope(held, plan or {})
+    mine, accounts = caps.scope(held, plan or {})
     conn = connect(cfg.desk_db, readonly=True) if cfg.desk_db.exists() else None
     try:
+        lots = [lot for lot in current_lots(conn) if lot["account"] in accounts] if conn is not None else []
         racing = paper(conn, now=now)
         out = {
             "status": "not_ready",
@@ -204,7 +246,7 @@ def view(cfg: Config, *, now: datetime | None = None) -> dict:
             "is": body.get("is"),
             "verdicts": [v | {"tone": tone(v.get("verdict"), v.get("tone"))} for v in _rows(body, "verdicts")],
             "ranked": [r | {"chip": r.get("st") or None, "tone": tone(r.get("st"), r.get("tone"))} for r in _rows(body, "ranked")],
-            "holdings": holdings(_rows(body, "holdings"), conn, mine, year, day),
+            "holdings": holdings(_rows(body, "holdings"), conn, mine, lots, core(plan), year, day),
             "fields": body.get("fields") if isinstance(body.get("fields"), dict) else {},
             "method": body.get("method") if isinstance(body.get("method"), dict) else {},
             "note": None,
