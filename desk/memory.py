@@ -35,6 +35,8 @@ SAMPLE_MAX = SAMPLE_KEEP // SAMPLE_EVERY
 SAMPLE_JOBS = 12
 KILLED = (-9, 137)
 LOG_KEEP = 200
+EARLIER_LIMITS = (("2026-12-16T21:01:00Z", {"api": 192, "cron": 544, "lab": 512, "eval": 1024, "tailscale": 128, "caddy": 64, "ntfy": 96}),)
+LIMITS_KEEP = 20
 SERVICES = {"cron": "scheduler", "api": "app", "lab": "lab", "eval": "eval session", "caddy": "web server", "ntfy": "phone alerts", "tailscale": "tailnet"}
 
 
@@ -184,7 +186,7 @@ def box_short(event: dict) -> bool:
 
 def stopped_lately(cfg: Config, now: datetime) -> bool:
     rows = killed(cfg, now, host_report(cfg, now))
-    return any(box_short(e) and timedelta(0) <= now - jobrun.parse_stamp(e["at"]) <= KILL_HOLD for e in rows)
+    return any(box_short(e) and timedelta(0) <= now - jobrun.parse_stamp(e["at"]) <= KILL_HOLD for e in counted(rows))
 
 
 def low_memory(cfg: Config, now: datetime | None = None, trust: bool = True, info: dict | None = None) -> dict:
@@ -286,7 +288,58 @@ def killed(cfg: Config, now: datetime, host: dict | None = None) -> list[dict]:
     jobs = _job_kills(cfg)
     rows = jobs + _host_kills(host, jobs)
     recent = [e for e in rows if timedelta(0) <= now - jobrun.parse_stamp(e["at"]) <= RECENT]
+    limits, log = current_limits(cfg, host), (jobrun._read(limits_file(cfg)) or {}).get("services") or {}
+    for e in recent:
+        service = "cron" if e["kind"] == "job" else e["name"] if e["kind"] == "service" else None
+        then = limit_then(log, service, jobrun.parse_stamp(e["at"])) if e["scope"] == "cap" and service else None
+        now_mb = limits.get(service) if service else None
+        e["earlier_limit"] = then is not None and now_mb is not None and then < now_mb
+        if e["earlier_limit"]:
+            e["words"] += f" That was under its earlier limit of {gb(then)}; it has {gb(now_mb)} now."
     return sorted(recent, key=lambda e: jobrun.parse_stamp(e["at"]), reverse=True)[:20]
+
+
+def counted(events: list[dict]) -> list[dict]:
+    return [e for e in events if not e.get("earlier_limit")]
+
+
+# ---- Limits over time ----
+
+
+def limits_file(cfg: Config) -> Path:
+    return run_dir(cfg) / "memory-limits.json"
+
+
+def current_limits(cfg: Config, host: dict | None) -> dict[str, int]:
+    return {name: row["limit_mb"] for name, row in services(cfg, host).items() if row and isinstance(row.get("limit_mb"), int)}
+
+
+def track_limits(cfg: Config, host: dict | None, now: datetime) -> dict:
+    log = (jobrun._read(limits_file(cfg)) or {}).get("services") or {}
+    changed = False
+    for name, mb in current_limits(cfg, host).items():
+        rows = log.get(name) if isinstance(log.get(name), list) else []
+        if not rows or rows[-1].get("limit_mb") != mb:
+            log[name] = [*rows, {"since": jobrun.stamp(now), "limit_mb": mb}][-LIMITS_KEEP:]
+            changed = True
+    if changed:
+        try:
+            jobrun._write(limits_file(cfg), {"services": log})
+        except OSError:
+            pass
+    return log
+
+
+def limit_then(log: dict, service: str, at: datetime | None) -> int | None:
+    if at is None:
+        return None
+    seen = [r for r in log.get(service) or [] if isinstance(r, dict) and (jobrun.parse_stamp(r.get("since")) or at) <= at]
+    if seen and isinstance(seen[-1].get("limit_mb"), int):
+        return seen[-1]["limit_mb"]
+    for until, limits in EARLIER_LIMITS:
+        if at < jobrun.parse_stamp(until):
+            return limits.get(service)
+    return None
 
 
 # ---- What the app sees ----
@@ -358,6 +411,7 @@ def status(cfg: Config, now: datetime | None = None, info: dict | None = None) -
     info = info if info is not None else meminfo()
     low = low_memory(cfg, now, info=info)
     host = host_report(cfg, now)
+    track_limits(cfg, host, now)
     events = killed(cfg, now, host)
     queue, night = turns(cfg)
     state = "unknown" if info is None else "tight" if info["available_mb"] < TIGHT_MB else "ok"

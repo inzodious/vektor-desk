@@ -39,6 +39,7 @@ def start(tmp_path: Path, config: dict | None) -> tuple[subprocess.CompletedProc
         "DO_NOT_TRACK": "1",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_AUTOUPDATER": "1",
+        "EVAL_TRIES": "1",
     }
     res = subprocess.run(["sh", str(START)], capture_output=True, text=True, env=env, timeout=30)
     return res, home / ".claude.json", args
@@ -74,6 +75,22 @@ def test_start_writes_a_private_config_when_there_is_none(tmp_path):
     assert data["projects"][str(tmp_path / "work")]["hasTrustDialogAccepted"] is True and data["remoteDialogSeen"] is True
     assert stat.S_IMODE(config.stat().st_mode) == 0o600
     assert args.exists()
+
+
+def test_remote_control_is_tried_again_in_place_when_it_stops(tmp_path):
+    home, src, work, stub = tmp_path / "home", tmp_path / "src", tmp_path / "work", tmp_path / "bin"
+    for d in (home / ".claude", src / "deploy" / "eval", work, stub):
+        d.mkdir(parents=True)
+    (home / ".claude" / ".credentials.json").write_text("{}")
+    (src / "deploy" / "eval" / "CLAUDE.md").write_text("# rules\n")
+    count = tmp_path / "count"
+    (stub / "claude").write_text(f"#!/bin/sh\necho x >> {count}\nexit 3\n")
+    (stub / "claude").chmod(0o755)
+    (stub / "python").symlink_to(sys.executable)
+    env = {"HOME": str(home), "EVAL_SRC": str(src), "EVAL_WORK": str(work), "PATH": f"{stub}:/usr/bin:/bin", "EVAL_TRIES": "3", "EVAL_RETRY": "0"}
+    res = subprocess.run(["sh", str(START)], capture_output=True, text=True, env=env, timeout=30)
+    assert res.returncode == 3 and len(count.read_text().split()) == 3
+    assert res.stdout.count("eval: remote control stopped (exit 3); next try in 0 min") == 2
 
 
 def test_compose_runs_the_eval_start_script():

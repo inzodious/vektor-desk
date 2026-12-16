@@ -511,3 +511,38 @@ def test_hold_ends_with_the_service_so_docker_restarts_it(cfg):
     memory.set_mode(cfg, "off")
     assert memory.hold(["sh", "-c", "exit 4"], "the lab", cfg, every=0.2) == 4
     assert memory.main(["hold", "--name", "the lab"]) == 2
+
+
+def test_a_stop_under_a_lower_limit_than_today_is_listed_but_raises_no_banner(cfg, monkeypatch):
+    monkeypatch.setenv("DESK_LOW_MEMORY", "auto")
+    raised = datetime(2026, 12, 16, 21, 1, tzinfo=UTC)
+    now = raised + timedelta(minutes=50)
+    report = cfg.data_dir / "run" / "box" / "memory.json"
+    big = {"api": {"used_mb": 190, "peak_mb": 193, "limit_mb": 1024}, "lab": {"used_mb": 20, "peak_mb": 90, "limit_mb": 2048}}
+    old = [
+        {"at": jobrun.stamp(raised - timedelta(hours=5)), "process": "uvicorn", "scope": "cap", "service": "api"},
+        {"at": jobrun.stamp(raised - timedelta(minutes=5)), "process": "python", "scope": "cap", "service": "lab"},
+        {"at": jobrun.stamp(raised - timedelta(hours=2)), "process": "smbd", "scope": "box", "service": ""},
+    ]
+    memory.record_kill(cfg, "engine-daily", "Engine daily", "cap", raised - timedelta(minutes=2))
+    jobrun._write(memory.state_file(cfg), {"scheduler": {"limit_mb": 2048, "used_mb": 40, "peak_mb": 300}})
+    jobrun._write(report, {"checked_at": jobrun.stamp(now), "kills": old, "services": big})
+    seen = memory.status(cfg, now, info=ROOMY)
+    flags = {e["name"]: e["earlier_limit"] for e in seen["killed"]}
+    assert flags == {"engine-daily": True, "lab": True, "smbd": False, "api": True}
+    api = next(e for e in seen["killed"] if e["name"] == "api")
+    assert api["words"].endswith("That was under its earlier limit of 192 MB; it has 1.0 GB now.")
+    assert [e["name"] for e in memory.counted(seen["killed"])] == ["smbd"]
+    assert memory.stopped_lately(cfg, raised + timedelta(minutes=1)) is False
+    assert json.loads(memory.limits_file(cfg).read_text())["services"]["api"] == [{"since": jobrun.stamp(now), "limit_mb": 1024}]
+    later = now + timedelta(hours=1)
+    jobrun._write(
+        report,
+        {
+            "checked_at": jobrun.stamp(later),
+            "kills": [*old, {"at": jobrun.stamp(later - timedelta(minutes=1)), "process": "uvicorn", "scope": "cap", "service": "api"}],
+            "services": big,
+        },
+    )
+    seen = memory.status(cfg, later, info=ROOMY)
+    assert seen["killed"][0]["earlier_limit"] is False and len(memory.counted(seen["killed"])) == 2

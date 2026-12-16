@@ -60,7 +60,11 @@ def ops_check(cfg: Config | None = None, now: datetime | None = None, session: r
             sent.append(f"reviews-{reviews['state']}")
 
     box = report["memory"]
-    today = [e for e in box["killed"] if datetime.fromisoformat(e["at"].replace("Z", "+00:00")).astimezone(ZoneInfo(cfg.timezone)).date() == local]
+    today = [
+        e
+        for e in box["killed"]
+        if not e.get("earlier_limit") and datetime.fromisoformat(e["at"].replace("Z", "+00:00")).astimezone(ZoneInfo(cfg.timezone)).date() == local
+    ]
     if today:
         mode = box["low_memory"]
         tail = "Low-memory mode is on, so heavy jobs run one at a time." if mode["on"] else "Open Settings, Box to switch on low-memory mode."
