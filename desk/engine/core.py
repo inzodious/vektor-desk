@@ -272,6 +272,17 @@ def _fi_plan(cfg: Config, desk: sqlite3.Connection, holdings: dict[str, list[dic
     return fiplan.run(plan, holdings, flows, fi.monthly_history(desk), json.loads(old[0]) if old else None)
 
 
+def _board_model(cfg: Config, desk: sqlite3.Connection, as_of: str) -> dict:
+    from desk.engine import board, boardmodel
+
+    old = desk.execute("SELECT body FROM engine_views WHERE name=?", (boardmodel.NAME,)).fetchone() if _table(desk, "engine_views") else None
+    body = board.stored(cfg)
+    try:
+        return boardmodel.run(body, desk, cfg, json.loads(old[0]) if old else None, as_of)
+    except (ArithmeticError, ValueError) as e:
+        return boardmodel.failed(body, as_of, e)
+
+
 def fi_goal(cfg: Config, mirror: sqlite3.Connection) -> dict | None:
     prefs = fi.fi_prefs(current_rows(mirror, "prefs"))
     if prefs is not None:
@@ -404,6 +415,7 @@ def compute(cfg: Config, mirror: sqlite3.Connection, desk: sqlite3.Connection, *
     goal = fi_goal(cfg, mirror)
     out.views["fi"] = fi.run(out, plan, targets if own else {}, expense_ratios(plan), goal, desk, market, cash_in)
     out.views[fiplan.NAME] = _fi_plan(cfg, desk, holdings, flows)
+    out.views["strategy_board_model"] = _board_model(cfg, desk, as_of)
     held, cash_share, held_notes = catalog.held_mix(now_rows)
     wanted = catalog.mixes(held, cash_share, kinds)
     if "as-held" in wanted:

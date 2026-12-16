@@ -948,13 +948,36 @@ Code: `desk.engine.board`, served by `GET /api/engine/strategy-board`. One answe
 
 | Part | Source | Rule |
 |---|---|---|
-| `verdicts`, `ranked`, `fields`, `method`, `is`, `prices_through` | The stored board, through `desk.decisions.strategyboard.load(cfg)` | Passed through. Each row gains `tone` (`good`, `watch`, `bad`, `plain`; the file's own `tone` wins) and ranked rows gain `chip` (the file's `st`). `source` is `file` |
+| `verdicts`, `ranked`, `fields`, `method`, `is`, `prices_through` | The stored board, through `desk.decisions.strategyboard.load(cfg)` | Passed through. Each row gains `tone` (`good`, `watch`, `bad`, `plain`; the file's own `tone` wins) and ranked rows gain `chip` (the file's `st`). The numbers on `ranked` and `holdings` rows are the Desk's own once the weekly recompute below has run (`source: "desk"`); until then `source` is `file` |
 | `holdings` | The stored board, with three numbers live | `gap_pts`, the number at rest: what his lots of the holding have become, less what the same dollars put into the S&P 500 on his buy dates would be, in points of what he put in, on adjusted closes (`gap_from: "lots"`). When a lot has no date, no cost or no price history, it falls back to `rel` and says `gap_from: "year"`. `rel`: the symbol's return for the board's year less the S&P 500's, when the desk has the symbol from the last close of the year before and a close in the last 7 days. `pl`: value less cost of his position in the plan's accounts, when every lot has a cost. `live` names which of `gap`, `rel` and `pl` the desk worked out; the rest are the file's. `chip`, first that applies: the file's `st`; `The bar` for an S&P 500 fund; `Core` for a symbol the plan's `new_money.split` keeps buying; `Working` for a gap at or above zero; `Not working` below |
 | `paper` | Live, from the paper leaderboard | Every paper run that is not retired: points ahead of its benchmark, calendar and trading days, and `Too young` until 126 trading days, then `Ahead` or `Behind` |
 | `library` | Live, from the strategy library | Counts (`tested`, `held_up`, `within_noise`, `fell_short`), the three tested rows closest to holding up, the rows that held up, and each `not_run` row with its reason. The per-rule rows stay at `rows_at` |
 | `disclosure` | The flight plan | Its disclosure line, as on the scorecard |
 
 With no board stored, `status` is `not_ready`, the three file lists are empty, and `paper` and `library` are still live.
+
+#### Weekly recompute
+
+Code: `desk.engine.boardmodel`, run inside the engine build and kept in `engine_views` as `strategy_board_model`. It is the advisor's model, fed by the Desk's own adjusted closes (so dividends count), the monthly Ken French sets and the nightly forward earnings. It runs again after 7 days, the next day while any row is waiting for data, and at once when the stored file's rows or method change.
+
+| Step | Rule |
+|---|---|
+| Measured edge | A French bucket's monthly return less the market's. It counts only where the t-statistic since July 1963 is 1.0 or more; then it is the mean of the yearly figure since 1990 and since 2010. Momentum edges are halved |
+| Momentum bucket | (1 + the symbol's return from 12 months to 1 month ago) / (1 + the S&P 500 fund's) - 1, against the median over 120 months of the French Prior 2-12 quintile breakpoints taken relative to the market. `method.momentum_cutoffs` in the file overrides |
+| Earnings-yield bucket | 100 / (price / forward EPS) / 1.10 against `method.ep_cutoffs`. Forward EPS is the Desk's when it is no older than the file, else the file's `fwd_eps` |
+| Risk | Swing, beta and tracking error against the S&P 500 fund from the last 756 daily log returns the two share (a symbol needs 253 closes and one in the last 7 days) |
+| Forecast | Expected return = market + half the premium on the shrunk beta (0.67 beta + 0.33) + edge. Lognormal ranges at the 10th, 50th and 90th percentile; chance of a gain; chance of beating the fund from tracking error |
+
+| `rule` on a row | 12-month edge | 5-year edge (`e`) |
+|---|---|---|
+| `market`, `none` | 0 | 0. `market` rows carry no chance of beating the fund |
+| `fixed` | `rule_pts` | `rule_pts` |
+| `momentum` | big-cap momentum for its bucket | a fifth of it |
+| `name` | momentum + high profitability + earnings yield | profitability + earnings yield + a fifth of momentum. Adds `pe` and `ceiling` (forward EPS times the file's `pe5`) |
+| `unprofitable_midcap` | mid-cap momentum + lowest mid-cap profitability + negative earnings yield | the same with a fifth of momentum; swing and tracking error capped at `method.vol_cap` |
+| none, with `basket_of` | mean of its members' | mean of its members'; risk from the members' mean daily return |
+
+A row with no rule takes one only when it is an S&P 500 fund (`market`) or a ranked row of kind `name` (`name`). Every row says `model: "desk"` or `model: "file"`; a `file` row keeps the advisor's numbers and `model_note` says why (no rule, too little price history, a stale price, no forward estimate, or a basket member that is waiting). Ranked rows are ordered again by `b5` under the reference and basket rows. The route's `model` block gives `computed`, `prices_through`, `benchmark`, `french_through` and the count of desk and file rows; `method.desk` gives the measured edges and momentum cutoffs so they can be read against the advisor's.
 
 ## Strategy lab
 
