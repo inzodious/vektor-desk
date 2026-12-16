@@ -401,7 +401,7 @@ def describe(cfg: Config, jobs: list, now: datetime | None = None, known: Facts 
         "finished_at": chain.get("finished_at"),
         "last_ok_at": chain.get("last_ok_at"),
         "scheduler_alive": alive,
-        "memory": {"state": box["state"], "low_memory": box["low_memory"]["on"], "killed": len(box["killed"]), "note": box["note"]},
+        "memory": {"state": box["state"], "low_memory": box["low_memory"]["on"], "killed": len(memory.counted(box["killed"])), "note": box["note"]},
         "steps": steps,
     }
 

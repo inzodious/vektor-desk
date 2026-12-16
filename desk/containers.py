@@ -148,6 +148,28 @@ def tailnet(cfg: Config) -> dict:
     return {"state": "unknown", "kind": None, "words": "The Tailscale log shows neither a sign-in nor an error.", "address": address, "line": None}
 
 
+# ---- Why the eval session is waiting ----
+
+EVAL_STOPPED = "eval: remote control stopped"
+SIGN_IN = re.compile(r"log ?in|sign(ed)? ?in|oauth|credential|full-scope|unauthori[sz]ed|401|expired", re.I)
+
+
+def eval_waiting(cfg: Config) -> str | None:
+    lines = [ln for ln in (_text(folder(cfg) / "eval.log") or "").splitlines() if ln.strip()]
+    if not lines or EVAL_STOPPED not in lines[-1]:
+        return None
+    before = []
+    for line in reversed(lines[:-1]):
+        if EVAL_STOPPED in line:
+            break
+        before.append(line)
+    if any(SIGN_IN.search(line) for line in before):
+        return (
+            "The eval session's Claude sign-in no longer works. To bring it back, run docker exec -it vektor-desk-eval claude auth login in the TrueNAS shell."
+        )
+    return "The eval session's Remote Control stopped; it tries again by itself, at least every 30 minutes."
+
+
 # ---- What the app sees ----
 
 
@@ -194,8 +216,18 @@ def status(cfg: Config, now: datetime | None = None) -> dict:
                 continue
             row = {"status": None, "state": "missing", "up_seconds": None, "exit_code": None}
         alone = row["state"] == "up" and deployed is not None and row["up_seconds"] is not None and row["up_seconds"] + ALONE < deployed
+        words = _words(name, row, alone)
+        waiting = eval_waiting(cfg) if name == "eval" and row["state"] == "up" else None
         services.append(
-            {"name": name, "title": TITLES[name], "container": f"{PREFIX}{name}", **row, "restarted_alone": alone, "words": _words(name, row, alone)}
+            {
+                "name": name,
+                "title": TITLES[name],
+                "container": f"{PREFIX}{name}",
+                **row,
+                "restarted_alone": alone and waiting is None,
+                "waiting": waiting,
+                "words": waiting or words,
+            }
         )
     link = tailnet(cfg)
     down = [s for s in services if s["state"] in DOWN]

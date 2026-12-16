@@ -34,5 +34,21 @@ if project.get("hasTrustDialogAccepted") is not True or data.get("remoteDialogSe
 os.chmod(path, 0o600)
 PY
 mkdir -p "$HOME/logs"
-if [ -f "$LOG" ]; then mv -f "$LOG" "$LOG.1"; fi
-exec claude remote-control --name vektor-desk-eval --debug-file "$LOG"
+
+# ---- Remote Control, kept up without restarting the container ----
+first=${EVAL_RETRY:-60}
+wait=$first
+tries=0
+while :; do
+  if [ -f "$LOG" ]; then mv -f "$LOG" "$LOG.1"; fi
+  began=$(date +%s)
+  rc=0
+  claude remote-control --name vektor-desk-eval --debug-file "$LOG" || rc=$?
+  tries=$((tries + 1))
+  if [ "${EVAL_TRIES:-0}" -gt 0 ] && [ "$tries" -ge "${EVAL_TRIES:-0}" ]; then exit "$rc"; fi
+  if [ $(($(date +%s) - began)) -ge 600 ]; then wait=$first; fi
+  echo "eval: remote control stopped (exit $rc); next try in $((wait / 60)) min"
+  sleep "$wait"
+  wait=$((wait * 2))
+  if [ "$wait" -gt 1800 ]; then wait=1800; fi
+done
