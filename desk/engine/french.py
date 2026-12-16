@@ -24,7 +24,10 @@ PORTFOLIO_FILES = {
     "size_profitability_25_m": "25_Portfolios_ME_OP_5x5_CSV.zip",
     "earnings_price_m": "Portfolios_Formed_on_E-P_CSV.zip",
     "long_reversal_m": "10_Portfolios_Prior_60_13_CSV.zip",
+    "momentum_breakpoints_m": "Prior_2-12_Breakpoints_CSV.zip",
 }
+PERCENTILES = tuple(f"p{n:02d}" for n in range(5, 101, 5))
+HEADERLESS = {"momentum_breakpoints_m": ",".join(("", "count", *PERCENTILES))}
 DECILES = ("Lo 10", "Dec 2", "Dec 3", "Dec 4", "Dec 5", "Dec 6", "Dec 7", "Dec 8", "Dec 9", "Hi 10")
 REFRESH_DAYS = 7
 MISSING = (-99.99, -999.0)
@@ -69,6 +72,8 @@ def unzip_csv(content: bytes) -> str:
 
 
 def pick_columns(set_name: str, header: list[str]) -> list[int]:
+    if set_name in HEADERLESS:
+        return [i for i, h in enumerate(header) if h in PERCENTILES]
     if set_name.endswith("_deciles"):
         named = [i for i, h in enumerate(header) if h in DECILES]
         return named if len(named) == 10 else list(range(max(0, len(header) - 10), len(header)))
@@ -122,7 +127,8 @@ def run(conn: sqlite3.Connection, http, *, now: datetime | None = None, sets: tu
         if _fresh(conn, name, now, f"SELECT 1 FROM french_returns WHERE set_name='{set_name}' LIMIT 1"):
             continue
         try:
-            header, rows = first_block(_download(http, name))
+            text = _download(http, name)
+            header, rows = first_block(f"{HEADERLESS[set_name]}\n{text}" if set_name in HEADERLESS else text)
         except (ProviderError, zipfile.BadZipFile, OSError) as e:
             errors.append(f"{name}: {e}")
             continue
