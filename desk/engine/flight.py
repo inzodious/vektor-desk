@@ -1,8 +1,10 @@
+import json
 import sqlite3
 from datetime import UTC, date, datetime, time
 
 from desk.config import Config
-from desk.engine import caps
+from desk.db import connect
+from desk.engine import caps, fiplan
 from desk.engine.tax import realized
 
 VALUE_MAX = 40
@@ -93,6 +95,23 @@ def _realized(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetim
 
 
 JUDGES = {"positions": _positions, "realized gains": _realized}
+
+
+# ---- The FI line in one sentence ----
+
+
+def scenario_line(cfg: Config, today: date) -> str | None:
+    if not cfg.desk_db.exists():
+        return None
+    desk = connect(cfg.desk_db, readonly=True)
+    try:
+        if desk.execute("SELECT 1 FROM sqlite_master WHERE name='engine_views'").fetchone() is None:
+            return None
+        row = desk.execute("SELECT body FROM engine_views WHERE name=?", (fiplan.NAME,)).fetchone()
+    finally:
+        desk.close()
+    line = json.loads(row[0]).get("line") if row else None
+    return str(line)[: fiplan.LINE_MAX] if line else None
 
 
 def judge(cfg: Config, checkpoint: dict, today: date, *, the_plan: dict | None = None) -> dict | None:

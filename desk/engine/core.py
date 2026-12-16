@@ -19,6 +19,7 @@ from desk.engine import (
     broker,
     catalog,
     fi,
+    fiplan,
     heal,
     key_fix,
     lookthrough,
@@ -259,6 +260,17 @@ def rules_in_force(cfg: Config, plan: dict) -> tuple[list[dict], str]:
         return rules, "plan"
 
 
+def _fi_plan(cfg: Config, desk: sqlite3.Connection, holdings: dict[str, list[dict]], flows: list[dict]) -> dict:
+    from desk.decisions import flightplan
+
+    try:
+        plan = flightplan.load(cfg)
+    except (OSError, ValueError, sqlite3.Error):
+        plan = None
+    old = desk.execute("SELECT body FROM engine_views WHERE name=?", (fiplan.NAME,)).fetchone() if _table(desk, "engine_views") else None
+    return fiplan.run(plan, holdings, flows, fi.monthly_history(desk), json.loads(old[0]) if old else None)
+
+
 def fi_goal(cfg: Config, mirror: sqlite3.Connection) -> dict | None:
     prefs = fi.fi_prefs(current_rows(mirror, "prefs"))
     if prefs is not None:
@@ -390,6 +402,7 @@ def compute(cfg: Config, mirror: sqlite3.Connection, desk: sqlite3.Connection, *
     cash_in = [(f["date"], f["amount"]) for f in flows if f["external_portfolio"]]
     goal = fi_goal(cfg, mirror)
     out.views["fi"] = fi.run(out, plan, targets if own else {}, expense_ratios(plan), goal, desk, market, cash_in)
+    out.views[fiplan.NAME] = _fi_plan(cfg, desk, holdings, flows)
     held, cash_share, held_notes = catalog.held_mix(now_rows)
     wanted = catalog.mixes(held, cash_share, kinds)
     if "as-held" in wanted:

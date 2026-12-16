@@ -853,6 +853,33 @@ Code: `desk.engine.flight.judge(cfg, checkpoint, today)` returns `{value, passed
 | `positions` | The capped name's share, then each bucket's share | The capped name is at or under its cap and every bucket is within 3 points of its `after_december`. With `expect` on the checkpoint (`shares`, `value_usd`, `cash_usd`, `within_pct`) those are checked instead of the buckets |
 | `realized gains` | Realized short plus long term for the checkpoint's year | Only judged against `expect.realized_usd` (within `within_usd`, else 15%); with no target the reading has no verdict |
 
+### FI view against the plan
+
+Code: `desk.engine.fiplan`. Computed in the nightly run, stored as the `fi_plan` view, served by `GET /api/engine/fi-plan`. `desk.engine.flight.scenario_line(cfg, today)` returns its `line` (at most 80 characters) for the flight card.
+
+| Item | Rule |
+|---|---|
+| Lines | Each scenario's `results.<case>.median_path_k`, one point a year from `simulation.first_point` (else `horizon.to`). Values are dollars as the accounts read. With `simulation.start_usd` and a `monthly` list (`{date, p10, p50, p90}`) on a scenario's results, the line starts at the plan's start and follows those points first |
+| Band | The 10th and 90th percentile paths of the base case, which is `simulation.base`, else `scenario_notes.base_case`. No scenario letter or target is written in the code |
+| His balance | `start_usd` plus the change in every account the desk holds since `start_date` (`simulation.accounts` narrows them), plus the plan's payroll amount per payday for any `payroll_investing_per_check` account the desk cannot see, with no market moves. With no `start_usd` it is what the desk held that day |
+| Which line | The nearest median today. Lines within 1% of each other count as one, and the base case names it. Under the lowest or over the highest reads Below or Ahead of. When all lines are still one, the sentence says it is too early to tell them apart |
+| `too_early` | True until the first date where the medians are further apart than the base case's own band is wide (`clear_from`) |
+| No verdict | Before the first point of the lines. Without monthly points that is the first yearly point, because a straight line from the start would miss the plan's own steps |
+| Savings rate | Deposits less withdrawals into the counted accounts, plus assumed payroll, per month since the start (the last 365 days once there are more). Needs 28 days |
+| Re-run | Once a month, and again when the plan changes: 12-month blocks of US market months from `simulation.history_from`, deflated by `simulation.inflation_pct` and re-centred so each case compounds at its `simulation.returns_real_pct`; his balance today, his savings rate held steady in today's dollars; first month the balance as the accounts read it reaches the target. 10,000 paths (`DESK_MC_PATHS`), fixed seed |
+| Honest limit | A rate held steady has no raises in it, so it is nearest the plan's flattest scenario until his real deposits rise. The whole portfolio is modelled as the market |
+
+Answer: `{as_of, status, note, line, plan, target, goal_age, goal_date, progress_pct, base, case, cases, balance, history, scenarios, band, tracking, rerun, caveats}`.
+
+| Field | Shape |
+|---|---|
+| `balance` | `{date, value, start_date, start_value, counted_from, accounts, assumed [{name, per_check, checks, usd}], notes}` |
+| `history[]` | `{date, value}`, one a week since the start |
+| `scenarios[]` | `{key, name, what, base, lines {case: [{date, age, p50}]}, results {case: {median_age, age_p25, age_p75, chance_by}}}` |
+| `band` | `{key, cases {case: [{date, age, p10, p50, p90}]}}` |
+| `tracking.<case>` | `{key, word, expected, gap_usd, gap_pct, same_line, in_band, band_now, lines_now, too_early, clear_from, line}` or null |
+| `rerun` | `{status: ok\|waiting\|not_ready, month, plan_written, savings {since, days, deposits, assumed, monthly}, start_value, paths, cases {case: {real_return_pct, median_age, age_p25, age_p75, chance_by, plan_median_age, nearest}}, line, note, method}` |
+
 ## Strategy lab
 
 Where a strategy from deep research gets tested: a backtest over 3, 5 and 10 years that only sees data as it was known on each day, then forward paper trading with fake money. The research desk proposes; the engine runs the rules; nothing in the lab touches real money.
@@ -1217,6 +1244,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/preflight?ticket_id=` | Stored before and after rows for a ticket |
 | `GET /api/engine/wash` | Open wash-sale windows `{symbol, kind, date, clears, account, amount}` |
 | `GET /api/engine/caps` | The flight plan's bucket shares, its four cap alerts and the no-buy list (see Flight plan) |
+| `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
 | `GET /api/lab/daily` | The newest night of the daily forward track: `night`, `tracked`, `days`, `through`, `retested`, `tried`, `leader`, `beyond_luck`, `verdict`, `words`, `left_out`, `rows[]`. Also `desk.engine.lab.daily(cfg)` |
