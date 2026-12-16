@@ -4,6 +4,42 @@ Notable changes to Vektor Desk. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 1.7.0 - 2026-12-16
+
+The desk is now built around one person's flight plan. Joshua, 2026-12-16: "this needs to be tailored to me and only me".
+
+### Added
+
+- Flight plan: your plan is stored on the desk with its checkpoints, judged by the desk where it can read them and marked by you otherwise; checkpoints can repeat every year or every month ([#325], [#327], [#335], [#349])
+- The Bridge opens on your flight plan (next action, next checkpoint, the line you track) and Decisions lists the checkpoints beside your steps ([#333], [#343])
+- Next steps: a plan of dated action items goes in as one file; steps can be marked done or passed; a tick in Escape Vektor counts on the desk ([#320], [#323], [#328], [#329])
+- Daily brief: a weekday email at 6:50 AM ET with your action items, the checkpoint line and one lab line ([#322], [#339])
+- Risk caps from the plan: bucket shares against their caps with one alert each, and a no-buy-until date after every loss sale that Preflight enforces in every account ([#330], [#338])
+- FI view: your balance against the plan's scenario lines, with the base case's band and each scenario's FI age ([#331], [#340])
+- Seven gates: a scorecard for the plan's companies (pass, fail, no data or flagged per gate), the company slot against the S&P 500 and the revenue floor read from the filing ([#332], [#334], [#342], [#343])
+- Strategy board: Strategies opens on one board, with what the numbers favor, ranked names with odds, whether each holding is working for your own dollars, and the paper strategies; the library sits behind its count ([#347], [#348], [#349], [#353])
+- The board's odds and ranges are recomputed weekly from the desk's own prices, the Ken French files and the nightly forward earnings ([#350], [#352])
+- The lab trains every night: every tested strategy is followed forward daily, refit and retested weekly, a few new settings are tried each night against the luck bar, and two rows follow the strongest of the five theme funds ([#321], [#324])
+- Forward P/E is loaded each weekday evening; every plan and board name is priced daily with full history ([#326], [#346])
+- The monthly card-paid-in-full check, the monthly deposit and the six-month review are read by the desk ([#347], [#349])
+
+### Changed
+
+- The desks advise from the flight plan: they measure against its buckets and caps, follow the dated steps and drop anything the plan rules out ([#344])
+- The Bridge splits the total into brokerage and retirement ([#345])
+- Reminders put the nearest deadline first; a step the plan already covers stays on the list but leaves the email ([#336])
+- The desk's containers get 8 GiB in total, so the API and the lab stop running short ([#337])
+- The Box page leads with the hand paste until Apply compose has worked once, and the box script records why TrueNAS dropped a compose update ([#339], [#341], [#345])
+- After an update the desk retries any repair it had slowed down on straight away ([#319])
+
+### Fixed
+
+- Seven gates fills as soon as a plan is loaded, reads more of each company's filings, no longer reads missing data as a failure, and leads with what is known when data is short ([#355], [#356])
+- A comparison leaves out a series with no price history instead of failing, and the Risk scatter draws the rest ([#355], [#356])
+- Memory stops under a service's earlier, lower limit no longer raise the memory banner; the eval session retries in place ([#354])
+- The flight plan card shows up without a reload ([#345])
+- Monthly French research sets can no longer be named as a lab strategy's universe ([#347])
+
 ## 1.6.1 - 2026-12-11
 
 ### Added
@@ -749,3 +785,42 @@ Planning: concept, architecture, statistics, agents and design plans, roadmap an
 [#315]: https://github.com/inzodious/vektor-desk/pull/315
 [#316]: https://github.com/inzodious/vektor-desk/pull/316
 [#317]: https://github.com/inzodious/vektor-desk/pull/317
+[#318]: https://github.com/inzodious/vektor-desk/pull/318
+[#319]: https://github.com/inzodious/vektor-desk/pull/319
+[#320]: https://github.com/inzodious/vektor-desk/pull/320
+[#321]: https://github.com/inzodious/vektor-desk/pull/321
+[#322]: https://github.com/inzodious/vektor-desk/pull/322
+[#323]: https://github.com/inzodious/vektor-desk/pull/323
+[#324]: https://github.com/inzodious/vektor-desk/pull/324
+[#325]: https://github.com/inzodious/vektor-desk/pull/325
+[#326]: https://github.com/inzodious/vektor-desk/pull/326
+[#327]: https://github.com/inzodious/vektor-desk/pull/327
+[#328]: https://github.com/inzodious/vektor-desk/pull/328
+[#329]: https://github.com/inzodious/vektor-desk/pull/329
+[#330]: https://github.com/inzodious/vektor-desk/pull/330
+[#331]: https://github.com/inzodious/vektor-desk/pull/331
+[#332]: https://github.com/inzodious/vektor-desk/pull/332
+[#333]: https://github.com/inzodious/vektor-desk/pull/333
+[#334]: https://github.com/inzodious/vektor-desk/pull/334
+[#335]: https://github.com/inzodious/vektor-desk/pull/335
+[#336]: https://github.com/inzodious/vektor-desk/pull/336
+[#337]: https://github.com/inzodious/vektor-desk/pull/337
+[#338]: https://github.com/inzodious/vektor-desk/pull/338
+[#339]: https://github.com/inzodious/vektor-desk/pull/339
+[#340]: https://github.com/inzodious/vektor-desk/pull/340
+[#341]: https://github.com/inzodious/vektor-desk/pull/341
+[#342]: https://github.com/inzodious/vektor-desk/pull/342
+[#343]: https://github.com/inzodious/vektor-desk/pull/343
+[#344]: https://github.com/inzodious/vektor-desk/pull/344
+[#345]: https://github.com/inzodious/vektor-desk/pull/345
+[#346]: https://github.com/inzodious/vektor-desk/pull/346
+[#347]: https://github.com/inzodious/vektor-desk/pull/347
+[#348]: https://github.com/inzodious/vektor-desk/pull/348
+[#349]: https://github.com/inzodious/vektor-desk/pull/349
+[#350]: https://github.com/inzodious/vektor-desk/pull/350
+[#351]: https://github.com/inzodious/vektor-desk/pull/351
+[#352]: https://github.com/inzodious/vektor-desk/pull/352
+[#353]: https://github.com/inzodious/vektor-desk/pull/353
+[#354]: https://github.com/inzodious/vektor-desk/pull/354
+[#355]: https://github.com/inzodious/vektor-desk/pull/355
+[#356]: https://github.com/inzodious/vektor-desk/pull/356
