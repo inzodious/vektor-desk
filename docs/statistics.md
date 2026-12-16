@@ -889,19 +889,20 @@ Answer: `{as_of, status, note, line, plan, target, goal_age, goal_date, progress
 
 ### Seven-gate scorecard
 
-Code: `desk.engine.scorecard`. Run at the end of the nightly `research` job, stored as the `gates` view, served by `GET /api/engine/gates`. No model is called.
+Code: `desk.engine.scorecard`. Run at the end of the nightly `research` job, stored as the `gates` view, served by `GET /api/engine/gates`. No model is called. When a plan is loaded and the stored view is missing, or was built for another plan or another list of names, the route scores on request from the figures the Desk already holds and says `scored: "now"`; a gate with no figure yet reads no data until the research job has fetched it. A stored view answers with `scored: "run"`.
 
 | Item | Rule |
 |---|---|
 | Names | The plan's `watchlist`, then every company on his own Watchlist page. `berkshire.symbol` is fetched but not scored: its rule is price to book, not these gates |
 | Fetch | `scorecard.names(cfg)` joins the SEC fetch and the forward P/E fetch, and the names get price history under the role `gates`. With no plan loaded it is empty and the forward P/E fetch keeps its own list |
-| Figures | Annual filings only (10-K, 20-F, 40-F), one value per fiscal year, the newest filing winning. New concepts: income tax, depreciation and amortization, capital spending, and five debt lines |
-| Debt | The largest total the debt lines support (combined; long-term plus short-term; non-current plus current), so leverage errs high |
+| Figures | Annual filings only (10-K, 20-F, 40-F), one value per fiscal year, the newest filing winning. Each figure reads several US and international (IFRS) tags, the first in `research.CONCEPTS` winning. A full-year figure and a quarter that end on the same day are both kept, so one cannot overwrite the other. Facts fetched before `FACTS_READ_SINCE` are fetched again |
+| Operating income | The filing's own line. Where there is none, pre-tax income plus interest paid stands in, and the gate says so |
+| Debt | The largest total the debt lines support (combined; long-term plus short-term; non-current plus current), so leverage errs high. With no balance-sheet debt line, the fair value or face amount in the notes. A year with equity but no debt line at all reads as no debt only when interest paid is under 2% of operating income, and the gate says so; otherwise no data |
 | 1. Return on capital | Operating income after tax over equity plus debt (average of the year's start and end), each of 5 years. Tax rate is tax over pre-tax profit, held between 0 and 50%; a year with no tax figure uses 21% and says so. Pass: average 15% or more and no year under 10%. Zero or negative capital (a company that bought back more stock than it had equity) reads no data, never a pass, and the line says why |
 | 2. Debt | Debt less cash over operating income plus depreciation, latest year. Pass at 2.0 or less, or with more cash than debt. With no depreciation figure it passes only if it passes on operating income alone |
 | 3. Growth | Revenue and net income, compound yearly rate over 4 years. Pass: 5% and 7%. Net income, not per-share earnings, so a split cannot distort it |
 | 4. Share count | Cover-page shares, latest against 5 years before. Pass: up no more than 1%. A year-on-year jump within 4% of a split ratio is read as a split and said |
-| 5. Price | Fails only when forward P/E is above its average and free-cash-flow yield is below its average. The average is 5 fiscal year ends of trailing P/E (labelled `trailing`) and of free cash flow over market value; today's forward P/E must be at most 7 days old. Either measure not worse is a pass; otherwise no data |
+| 5. Price | Fails only when forward P/E is above its average and free-cash-flow yield is below its average. The average is 5 fiscal year ends of trailing P/E (labelled `trailing`) and of free cash flow over market value; today's forward P/E must be at most 7 days old. Year-end prices come from the Desk's full price history. Either measure not worse is a pass; otherwise no data. A company that files in another currency has no trailing P/E or yield here, because its earnings cannot be set against a dollar price, and the line says so |
 | 6. Flags | 8-K filings in the last 120 days with item 4.01, 4.02 or 5.02. Reads `flagged`, never fail: `POST /api/engine/gates/flag {accession, cleared}` clears or restores one and re-scores at once |
 | 7. Look-through | His weight in the company through the funds (look-through weight less what he holds directly). Pass under 3% |
 | No data | Any gate missing an input reads `no_data` and never passes |
@@ -909,11 +910,11 @@ Code: `desk.engine.scorecard`. Run at the end of the nightly `research` job, sto
 | Rank | Passes today first, then gates passed, then fewest fails, then forward P/E over the company's own average |
 | Limits | The numbers above are defaults; a gate in the plan may carry `params` to change them |
 
-Answer: `{as_of, status, note, disclosure, plan, gates [{n, short, rule}], limits, counts {names, passing, flagged, no_data}, rows, caveats}`. `disclosure` is the plan's own line, carried so no page writes it by hand.
+Answer: `{as_of, status, scored: run|now, note, disclosure, plan, gates [{n, short, rule}], limits, counts {names, scored, passing, flagged, no_data}, headline, rows, caveats}`. `disclosure` is the plan's own line, carried so no page writes it by hand. `counts.scored` is the names with all seven gates scored. `headline` is the one line for the page: it leads with what is known ("None fully scored yet · 11 short on data", or "2 of 5 fully scored pass today · 1 flagged · 6 short on data"), so missing data never reads as a failure.
 
 | Field | Shape |
 |---|---|
-| `rows[]` | `{symbol, name, source: plan\|watchlist, plan_status, held, rank, passes_today, verdict, passed, of, price_to_average, fiscal_year_end, filed, gates}` |
+| `rows[]` | `{symbol, name, source: plan\|watchlist, plan_status, plan_says, held, rank, passes_today, verdict, passed, scored, of, price_to_average, fiscal_year_end, filed, gates}`. `scored` counts the gates that are not no data. `plan_says` ("Plan says passes") is set while any gate is no data, to show beside the Desk's count |
 | `rows[].gates[]` | `{n, status: pass\|fail\|no_data\|flagged, value, unit, line, detail}`. `detail` holds the yearly figures and notes for drill-down; gate 6 lists `flags [{accession, filed, items, what, url, cleared}]` |
 
 ### Company slot against the S&P 500
@@ -1334,7 +1335,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/value?start=&end=&account=&symbol=` | Value over time, optionally one account or one position |
 | `GET /api/engine/prices?symbol=&start=&end=` | Daily closes `[{date, close}]` |
 | `GET /api/engine/lots?symbol=&account=` | Current tax lots (each with `method`, `quality` and `shares_from`: `fill`, `close`, `broker_count` or `export`), recent lot files, and imported Fidelity history files (`history`) |
-| `GET /api/compare?ids=&window=` | Aligned, rebased series plus the comparison table; 400 on bad input |
+| `GET /api/compare?ids=&window=` | Aligned, rebased series plus the comparison table. An id with no price history is left out and named in `missing`; 400 on bad input or when no series is left |
 | `GET /api/engine/lookthrough?fund=&limit=` | Look-through exposure, sectors, funds covered, one fund's holdings |
 | `GET /api/asof` | The desk's one day and time (see [One as of](#one-as-of)) |
 | `GET /api/live` | Latest quotes, live value, day change (market hours). `quote_day` is the session the quotes belong to; a fund with no quote that day counts no change |
