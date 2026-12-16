@@ -62,19 +62,29 @@ describe('strategy board', () => {
     expect(good.year.zero).toBeCloseTo(acme.year.zero);
   });
 
-  it('reads holdings against the S&P 500 with the desk’s own chip, never one worked out in the page', () => {
+  it('gives each holding one number at rest: its dollars against the same dollars in the S&P 500', () => {
     const v = board(sample);
-    expect(v.holdings.map((h) => [h.symbol, h.rel, h.pl, h.chip.t, h.chip.tone])).toEqual([
-      ['FTEC', '+6.4 pts', '+$412', 'Working', 'ok'],
-      ['FXAIX', '0.0 pts', '+$655', 'The bar', ''],
-      ['STDY', '+1.2 pts', null, 'Working', 'ok'],
-      ['VXUS', '−2.1 pts', '+$88', 'Not working', 'watch'],
-      ['BND', '−7.8 pts', '−$36', 'Not working', 'watch'],
-      ['ACME', '−41.5 pts', '−$1,240', 'Not working', 'watch'],
+    expect(v.holdings.map((h) => [h.symbol, h.gap, h.chip.t, h.chip.tone, h.mark])).toEqual([
+      ['FTEC', '+4.4 pts', 'Working', 'ok', null],
+      ['FXAIX', '0.0 pts', 'The bar', '', null],
+      ['STDY', '+1.2 pts', 'Core', '', 'this year only'],
+      ['VXUS', '−1.6 pts', 'Core', '', null],
+      ['BND', '−6.2 pts', 'Not working', 'watch', null],
+      ['ACME', '−58.3 pts', 'Not working', 'watch', null],
     ]);
-    expect(v.holdings[2].held).toBe(false);
     expect(v.holdings[5].share).toBe(50);
-    expect(board({ ...sample, holdings: [{ ...sample.holdings[0], chip: null, tone: null }] }).holdings[0].chip).toBeNull();
+    expect(v.holdings[0].facts).toEqual([
+      ['Put in', '$2,100'],
+      ['First bought', 'Feb 3, 2025'],
+      ['This year against the S&P 500', '+6.4 pts'],
+      ['Open gain or loss', '+$412'],
+    ]);
+    expect(v.holdings[2].facts).toEqual([
+      ['This year against the S&P 500', '+1.2 pts'],
+      ['On the desk', 'No position seen'],
+    ]);
+    const older = board({ ...sample, holdings: [{ s: 'X', n: 'X', rel: -3, pl: -10, chip: null }] }).holdings[0];
+    expect(older).toMatchObject({ gap: '−3.0 pts', mark: 'this year only', chip: null });
   });
 
   it('lists the paper strategies by name with points ahead, trading days and the desk’s chip', () => {

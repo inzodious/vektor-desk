@@ -66,14 +66,18 @@ test('ranked names read name, chip and odds at rest; ranges, edge and the gate c
   expect(errors).toEqual([]);
 });
 
-test('holdings say working or not against the S&P 500, and paper strategies are too young until 126 trading days', async ({ page }) => {
+test('holdings show one number against the same dollars in the S&P 500, the rest on a tap; paper strategies are too young until 126 trading days', async ({ page }) => {
   await page.goto('/strategies');
   const held = page.getByTestId('board-holdings');
   await expect(held.locator('.sb-hold')).toHaveCount(6);
-  await expect(held.locator('[data-holding="FTEC"]')).toHaveText('FTECWorking+6.4 pts+$412 open');
-  await expect(held.locator('[data-holding="ACME"]')).toHaveText('ACME (synthetic)Not working−41.5 pts−$1,240 open');
+  await expect(held.locator('[data-holding="FTEC"] summary')).toHaveText('FTECWorking+4.4 pts');
+  await expect(held.locator('[data-holding="ACME"] summary')).toHaveText('ACME (synthetic)Not working−58.3 pts');
   await expect(held.locator('[data-holding="FXAIX"] .chip')).toHaveText('The bar');
-  await expect(held.locator('[data-holding="STDY"]')).toContainText('no position');
+  await expect(held.locator('[data-holding="VXUS"] .chip')).toHaveText('Core');
+  await expect(held.locator('[data-holding="STDY"] summary')).toHaveText('Steady Holdings (synthetic)Core+1.2 ptsthis year only');
+  await expect(held.locator('[data-holding="ACME"] .sb-facts')).toBeHidden();
+  await held.locator('[data-holding="ACME"] summary').click();
+  await expect(held.locator('[data-holding="ACME"] .sb-facts')).toHaveText('Put in$3,900First boughtJan 22, 2024This year against the S&P 500−41.5 ptsOpen gain or loss−$1,240');
   const paper = page.getByTestId('board-paper');
   await expect(paper.locator('.sb-paper')).toHaveCount(3);
   await expect(paper.locator('[data-paper="as-held"]')).toHaveText('As heldToo young+2.4 pts25 trading days');

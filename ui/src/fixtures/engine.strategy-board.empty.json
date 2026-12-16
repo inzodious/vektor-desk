@@ -20,7 +20,8 @@
   "ceiling": "price under which the valuation gate passes",
   "rel": "this year’s price return minus the S&P 500, points",
   "pl": "open gain or loss in dollars",
-  "vol": "yearly swing used, percent"
+  "vol": "yearly swing used, percent",
+  "gap_pts": "your lots against the same dollars in the S&P 500 from your buy dates, points"
  },
  "method": null,
  "paper": {

@@ -2024,11 +2024,11 @@ a.fp-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .sb-pair { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; align-items: start; margin-top: 14px; }
 .sb-pair > :only-child { grid-column: 1 / -1; }
 .sb-pair:empty { display: none; }
-.sb-hold, .sb-paper { display: grid; gap: 6px 12px; align-items: center; padding: 8px 6px; border-top: 1px dashed var(--line-2); }
-.sb-hold { grid-template-columns: minmax(0, 1fr) auto minmax(80px, 160px) 92px; }
-.sb-paper { grid-template-columns: minmax(0, 1fr) auto 92px; }
-.sb-hold:first-child, .sb-paper:first-child { border-top: 0; }
-.sb-hold b, .sb-paper b { font-size: 13.5px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.sb-paper { display: grid; gap: 6px 12px; align-items: center; padding: 8px 6px; border-top: 1px dashed var(--line-2); grid-template-columns: minmax(0, 1fr) auto 104px; }
+.sb-hold > summary { grid-template-columns: minmax(0, 1fr) auto minmax(80px, 160px) 104px; }
+.sb-paper:first-child { border-top: 0; }
+.sb-paper b { font-size: 13.5px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.sb-hold-facts { margin: 2px 6px 10px; max-width: 520px; }
 .sb-rel { position: relative; height: 10px; border-left: 0; background: linear-gradient(var(--ink-3), var(--ink-3)) 50% 0 / 1px 100% no-repeat; }
 .sb-rel i { position: absolute; top: 2px; height: 6px; border-radius: 4px; background: var(--teal); }
 .sb-hold[data-ahead='false'] .sb-rel i { background: var(--mustard); }
@@ -2050,7 +2050,9 @@ a.fp-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .sb-row > summary .chip { grid-column: 1; grid-row: 2; justify-self: start; }
   .sb-row > summary .sb-odds { grid-column: 2; grid-row: 1; }
   .sb-range { grid-template-columns: minmax(0, 1fr); }
-  .sb-hold { grid-template-columns: minmax(0, 1fr) auto 92px; }
+  .sb-hold > summary { grid-template-columns: minmax(0, 1fr) 104px; }
+  .sb-hold > summary .chip { grid-column: 1; grid-row: 2; justify-self: start; }
+  .sb-hold > summary .sb-num { grid-column: 2; grid-row: 1; }
   .sb-rel { display: none; }
   .sb-col { display: none; }
   .sb-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

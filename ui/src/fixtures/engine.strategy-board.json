@@ -335,8 +335,13 @@
    "held": true,
    "live": [
     "rel",
-    "pl"
+    "pl",
+    "gap"
    ],
+   "gap_pts": 4.4,
+   "gap_from": "lots",
+   "invested": 2100,
+   "first_buy": "2025-02-03",
    "chip": "Working",
    "tone": "good"
   },
@@ -371,6 +376,10 @@
     "rel",
     "pl"
    ],
+   "gap_pts": 0,
+   "gap_from": null,
+   "invested": null,
+   "first_buy": null,
    "chip": "The bar",
    "tone": "plain"
   },
@@ -402,8 +411,12 @@
    "pl": null,
    "held": false,
    "live": [],
-   "chip": "Working",
-   "tone": "good"
+   "gap_pts": 1.2,
+   "gap_from": "year",
+   "invested": null,
+   "first_buy": null,
+   "chip": "Core",
+   "tone": "plain"
   },
   {
    "s": "VXUS",
@@ -434,10 +447,15 @@
    "held": true,
    "live": [
     "rel",
-    "pl"
+    "pl",
+    "gap"
    ],
-   "chip": "Not working",
-   "tone": "bad"
+   "gap_pts": -1.6,
+   "gap_from": "lots",
+   "invested": 1800,
+   "first_buy": "2024-06-17",
+   "chip": "Core",
+   "tone": "plain"
   },
   {
    "s": "BND",
@@ -468,8 +486,13 @@
    "held": true,
    "live": [
     "rel",
-    "pl"
+    "pl",
+    "gap"
    ],
+   "gap_pts": -6.2,
+   "gap_from": "lots",
+   "invested": 1500,
+   "first_buy": "2024-03-11",
    "chip": "Not working",
    "tone": "bad"
   },
@@ -502,8 +525,13 @@
    "held": true,
    "live": [
     "rel",
-    "pl"
+    "pl",
+    "gap"
    ],
+   "gap_pts": -58.3,
+   "gap_from": "lots",
+   "invested": 3900,
+   "first_buy": "2024-01-22",
    "chip": "Not working",
    "tone": "bad"
   }
@@ -518,7 +546,8 @@
   "ceiling": "price under which the valuation gate passes",
   "rel": "this year’s price return minus the S&P 500, points",
   "pl": "open gain or loss in dollars",
-  "vol": "yearly swing used, percent"
+  "vol": "yearly swing used, percent",
+  "gap_pts": "your lots against the same dollars in the S&P 500 from your buy dates, points"
  },
  "method": {
   "range": "lognormal on each name’s 3-year daily volatility",

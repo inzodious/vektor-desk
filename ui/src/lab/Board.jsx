@@ -130,22 +130,36 @@ export function StrategyBoard({ v }) {
             <div className="card-head">
               <span className="tag">What you hold</span>
               <span className="acts">
-                <small className="sb-col">This year against the S&amp;P 500</small>
+                <small className="sb-col">Against the same dollars in the S&amp;P 500</small>
               </span>
             </div>
             <div className="ns-list">
               {v.holdings.map((h) => (
-                <div className="sb-hold" key={h.symbol} data-holding={h.symbol} data-ahead={String(h.ahead)}>
-                  <b>{h.name}</b>
-                  {h.chip ? <span className={`chip ${h.chip.tone}`}>{h.chip.t}</span> : <span />}
-                  <span className="sb-rel" aria-hidden="true">
-                    <i style={h.ahead ? { left: '50%', width: `${h.share}%` } : { right: '50%', width: `${h.share}%` }} />
-                  </span>
-                  <span className="sb-num">
-                    {h.rel}
-                    {h.pl ? <small>{h.pl} open</small> : h.held ? null : <small>no position</small>}
-                  </span>
-                </div>
+                <details className="ns-row sb-hold" key={h.symbol} data-holding={h.symbol} data-ahead={String(h.ahead)}>
+                  <summary>
+                    <span className="ns-main">
+                      <b>{h.name}</b>
+                    </span>
+                    {h.chip ? <span className={`chip ${h.chip.tone}`}>{h.chip.t}</span> : <span />}
+                    <span className="sb-rel" aria-hidden="true">
+                      <i style={h.ahead ? { left: '50%', width: `${h.share}%` } : { right: '50%', width: `${h.share}%` }} />
+                    </span>
+                    <span className="sb-num">
+                      {h.gap}
+                      {h.mark ? <small>{h.mark}</small> : null}
+                    </span>
+                  </summary>
+                  {h.facts.length ? (
+                    <dl className="sb-facts sb-hold-facts">
+                      {h.facts.map(([k, val]) => (
+                        <div key={k}>
+                          <dt>{k}</dt>
+                          <dd>{val}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : null}
+                </details>
               ))}
             </div>
           </section>

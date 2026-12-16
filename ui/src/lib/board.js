@@ -101,20 +101,33 @@ function ranked(rows) {
 
 // ---------- holdings ----------
 function holdings(rows) {
-  const clean = list(rows).filter((r) => r && (text(r.n) || text(r.s)) && num(r.rel) != null);
-  const top = Math.max(1, ...clean.map((r) => Math.abs(r.rel)));
-  return clean.map((r) => {
+  const clean = list(rows)
+    .filter((r) => r && (text(r.n) || text(r.s)))
+    .map((r) => ({ r, gap: num(r.gap_pts) ?? num(r.rel), year: num(r.gap_pts) == null || r.gap_from === 'year' }))
+    .filter((x) => x.gap != null);
+  const top = Math.max(1, ...clean.map((x) => Math.abs(x.gap)));
+  return clean.map(({ r, gap, year }) => {
     const word = text(r.chip) || text(r.st);
     const pl = num(r.pl);
+    const invested = num(r.invested);
+    const first = text(r.first_buy);
+    const rel = num(r.rel);
+    const facts = [
+      invested == null ? null : ['Put in', usd(invested)],
+      first ? ['First bought', dayLabel(first.slice(0, 10), true)] : null,
+      rel == null ? null : ['This year against the S&P 500', signedPts(rel)],
+      pl == null ? null : ['Open gain or loss', usd(pl, { sign: true })],
+      r.held === false ? ['On the desk', 'No position seen'] : null,
+    ].filter(Boolean);
     return {
       symbol: text(r.s) || text(r.n),
       name: text(r.n) || text(r.s),
-      rel: signedPts(r.rel),
-      ahead: r.rel >= 0,
-      share: (Math.abs(r.rel) / top) * 50,
-      pl: pl == null ? null : usd(pl, { sign: true }),
+      gap: signedPts(gap),
+      ahead: gap >= 0,
+      share: (Math.abs(gap) / top) * 50,
+      mark: year && r.gap_from !== null && r.k !== 'ref' ? 'this year only' : null,
       chip: word ? { t: word, tone: tone(r.tone) } : null,
-      held: r.held !== false,
+      facts,
     };
   });
 }

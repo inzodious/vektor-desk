@@ -154,7 +154,7 @@ for (const scenario of ['fresh', 'never', 'empty']) write(`engine.slot.${scenari
 // ---------- strategy board: invented names, odds and ranges ----------
 const FRIDAY = '2026-11-06';
 const name = (s, n, st, tone, b5, r12, r5, o = {}) => ({ s, n, k: 'name', st, r12, g12: o.g12 ?? 60, b12: o.b12 ?? 47, r5, b5, vol: o.vol ?? 28, e: o.e ?? 0.6, price: o.price ?? 100, off_high: o.off ?? -9.5, ytd: o.ytd ?? 4.2, ...(o.ceiling ? { ceiling: o.ceiling, pe: o.pe ?? 21.4, pe5: o.pe5 ?? 24 } : {}), chip: st, tone });
-const hold = (s, n, rel, pl, b5, chip, tone, o = {}) => ({ s, n, k: 'hold', st: '', r12: [-14, 7, 31], g12: 63, b12: 46, r5: [-3, 7, 17], b5, vol: 19, e: 0, price: 100, off_high: -6, ytd: rel + 9, pe: null, rel, pl, held: true, live: ['rel', 'pl'], chip, tone, ...o });
+const hold = (s, n, gap, rel, pl, b5, chip, tone, o = {}) => ({ s, n, k: 'hold', st: '', r12: [-14, 7, 31], g12: 63, b12: 46, r5: [-3, 7, 17], b5, vol: 19, e: 0, price: 100, off_high: -6, ytd: rel + 9, pe: null, rel, pl, held: true, live: ['rel', 'pl', 'gap'], gap_pts: gap, gap_from: 'lots', invested: 1500, first_buy: '2024-03-11', chip, tone, ...o });
 const run = (id, title, kind, ahead, days, trading, chip, tone) => ({ id, name: title, kind, benchmark: 'SPY', started: '2026-10-05', as_of: FRIDAY, ahead_pts: ahead, days, trading_days: trading, young: trading < 126, chip, tone });
 const boardPaper = { as_of: FRIDAY, young_days: 126, retired: 1, note: null, rows: [run('as-held', 'As held', 'mix', 2.4, 35, 25, 'Too young', 'plain'), run('tech-tilt', 'Tech tilt', 'mix', 1.1, 35, 25, 'Too young', 'plain'), run('sector-leaders', 'Sector leaders', 'strategy', -0.6, 28, 20, 'Too young', 'plain')] };
 const boardLibrary = { as_of: `${MONDAY}T08:12:00Z`, total: 26, tested: 24, held_up: 5, within_noise: 10, fell_short: 8, inconclusive: 1, waiting: 2, not_run: [], held_up_rows: [], closest: [], rows_at: '/api/lab/library' };
@@ -186,14 +186,14 @@ const boardBase = {
     name('ACME', 'ACME (synthetic)', 'Held', 'plain', 22, [-58, -6, 92], [-19, 2.1, 27], { vol: 80, e: -1.2, g12: 44, b12: 38 }),
   ],
   holdings: [
-    hold('FTEC', 'FTEC', 6.4, 412, 41, 'Working', 'good'),
-    hold('FXAIX', 'S&P 500 fund (FXAIX)', 0, 655, 0, 'The bar', 'plain'),
-    hold('STDY', 'Steady Holdings (synthetic)', 1.2, null, 45, 'Working', 'good', { held: false, live: [] }),
-    hold('VXUS', 'VXUS', -2.1, 88, 47, 'Not working', 'bad'),
-    hold('BND', 'BND', -7.8, -36, 12, 'Not working', 'bad'),
-    hold('ACME', 'ACME (synthetic)', -41.5, -1240, 22, 'Not working', 'bad'),
+    hold('FTEC', 'FTEC', 4.4, 6.4, 412, 41, 'Working', 'good', { invested: 2100, first_buy: '2025-02-03' }),
+    hold('FXAIX', 'S&P 500 fund (FXAIX)', 0, 0, 655, 0, 'The bar', 'plain', { gap_from: null, invested: null, first_buy: null, live: ['rel', 'pl'] }),
+    hold('STDY', 'Steady Holdings (synthetic)', 1.2, 1.2, null, 45, 'Core', 'plain', { gap_from: 'year', invested: null, first_buy: null, held: false, live: [] }),
+    hold('VXUS', 'VXUS', -1.6, -2.1, 88, 47, 'Core', 'plain', { invested: 1800, first_buy: '2024-06-17' }),
+    hold('BND', 'BND', -6.2, -7.8, -36, 12, 'Not working', 'bad', { invested: 1500, first_buy: '2024-03-11' }),
+    hold('ACME', 'ACME (synthetic)', -58.3, -41.5, -1240, 22, 'Not working', 'bad', { invested: 3900, first_buy: '2024-01-22' }),
   ],
-  fields: { r12: '12-month return, 10th / 50th / 90th percentile, percent', g12: 'chance of a gain in 12 months, percent', b12: 'chance of beating the S&P 500 over 12 months', r5: '5-year return a year, 10th / 50th / 90th', b5: 'chance of beating the S&P 500 over 5 years', e: 'measured edge over the market, points a year', ceiling: 'price under which the valuation gate passes', rel: 'this year’s price return minus the S&P 500, points', pl: 'open gain or loss in dollars', vol: 'yearly swing used, percent' },
+  fields: { r12: '12-month return, 10th / 50th / 90th percentile, percent', g12: 'chance of a gain in 12 months, percent', b12: 'chance of beating the S&P 500 over 12 months', r5: '5-year return a year, 10th / 50th / 90th', b5: 'chance of beating the S&P 500 over 5 years', e: 'measured edge over the market, points a year', ceiling: 'price under which the valuation gate passes', rel: 'this year’s price return minus the S&P 500, points', pl: 'open gain or loss in dollars', vol: 'yearly swing used, percent', gap_pts: 'your lots against the same dollars in the S&P 500 from your buy dates, points' },
   method: { range: 'lognormal on each name’s 3-year daily volatility', not_counted: 'dividends, taxes, company news' },
   paper: boardPaper,
   library: boardLibrary,
