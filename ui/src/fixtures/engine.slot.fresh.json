@@ -1,0 +1,22 @@
+{
+ "as_of": "2026-11-09",
+ "today": "2026-11-09",
+ "plan": null,
+ "status": "not_ready",
+ "verdict": null,
+ "gap_pts": null,
+ "line": null,
+ "note": "No flight plan is loaded yet, so there is no company slot to follow.",
+ "first_purchase": null,
+ "years": null,
+ "review_on": null,
+ "stops_new_money": false,
+ "benchmark": null,
+ "invested": null,
+ "return_pct": null,
+ "bench_return_pct": null,
+ "symbols": [],
+ "purchases": [],
+ "notes": [],
+ "rule": null
+}

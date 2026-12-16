@@ -85,7 +85,7 @@ test('Checkpoints sit beside the steps: a date, a name, a state and one number a
 
   const spend = card.locator('[data-checkpoint="sample-spend"]');
   await spend.locator('> summary').click();
-  await expect(spend.locator('.ns-more')).toHaveText('Passes whenAt or under $2,000 outside rentRead fromTransactions');
+  await expect(spend.locator('.ns-more')).toHaveText('Passes whenAt or under $2,000 outside rentRead fromTransactionsThe desk reads$640 so far');
   await expect(spend.getByTestId('cp-judge')).toHaveCount(0);
 
   const judged = card.getByTestId('cp-judged');

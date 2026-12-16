@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { About } from '../components/About.jsx';
 import { LabHero } from '../lab/parts.jsx';
+import { Slot } from '../lab/Slot.jsx';
 import { useApi } from '../lib/api.js';
 import { gates, setFlag } from '../lib/gates.js';
 
@@ -147,6 +148,7 @@ export default function Gates() {
           ) : null}
         </section>
       )}
+      <Slot />
     </>
   );
 }

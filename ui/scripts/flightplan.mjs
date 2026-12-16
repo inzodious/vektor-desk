@@ -137,3 +137,16 @@ write('engine.gates', scorecard());
 write('engine.gates.cleared', scorecard({ counts: { names: 5, passing: 2, flagged: 0, no_data: 1 }, rows: ROWS.map((r) => (r.symbol === 'SPLT' ? company(2, 'SPLT', 'Split Company (synthetic)', 'Passes today', { 6: ['pass', 0, 'flags', 'One filing flagged and cleared by you.', flagOf(true)] }) : r)) }));
 write('engine.gates.unscored', scorecard({ status: 'not_ready', note: 'The scorecard fills in after one night of research on the plan’s companies.', counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [] }));
 for (const scenario of ['fresh', 'never', 'empty']) write(`engine.gates.${scenario}`, { as_of: MONDAY, status: 'not_ready', note: 'No flight plan is loaded yet.', disclosure: null, plan: null, gates: [], limits: {}, counts: { names: 0, passing: 0, flagged: 0, no_data: 0 }, rows: [], caveats: [] });
+
+// ---------- company slot against the S&P 500: invented purchases ----------
+const RULE = { from: '2026-11-02', behind_pts: 10, after_years: 3, per_paycheck_usd: 20 };
+const slotBase = { as_of: MONDAY, today: MONDAY, plan: PLAN, status: 'empty', verdict: 'No purchase yet', gap_pts: null, line: 'The company slot has no purchase yet. The S&P 500 comparison starts with the first one.', note: null, first_purchase: null, years: null, review_on: null, stops_new_money: false, benchmark: null, invested: null, return_pct: null, bench_return_pct: null, symbols: [], purchases: [], notes: [], rule: RULE };
+const bought = [
+  { symbol: 'GOOD', first: '2026-05-04', cost: 1000, held: true, return_pct: 12, bench_return_pct: 7.5, gap_pts: 4.5 },
+  { symbol: 'NOVA', first: '2026-08-03', cost: 490, held: true, return_pct: -2, bench_return_pct: 3.1, gap_pts: -5.1 },
+];
+const lots = bought.map((b) => ({ symbol: b.symbol, acquired: b.first, sold: null, cost: b.cost, return_pct: b.return_pct, bench_return_pct: b.bench_return_pct, gap_pts: b.gap_pts }));
+write('engine.slot', slotBase);
+write('engine.slot.bought', { ...slotBase, status: 'early', verdict: 'Ahead of the S&P 500', gap_pts: 1.34, line: 'The slot is 1.3 points ahead of the S&P 500 after 6 months. The plan\u2019s rule is read from 2029-05-04.', first_purchase: '2026-05-04', years: 0.52, review_on: '2029-05-04', benchmark: 'SPY', invested: 1490, return_pct: 7.4, bench_return_pct: 6.06, symbols: bought, purchases: lots, notes: ['1 company lot has no purchase date or cost, so the desk cannot tell whether it belongs to the slot.'] });
+write('engine.slot.stop', { ...slotBase, status: 'stop', verdict: 'Stop new money', gap_pts: -12.4, line: 'The slot is 12.4 points behind the S&P 500 after 3.1 years. Past 10 points behind after 3 years, the plan stops new money to it.', first_purchase: '2026-05-04', years: 3.1, review_on: '2029-05-04', stops_new_money: true, benchmark: 'SPY', invested: 1490, return_pct: 21, bench_return_pct: 33.4, symbols: bought, purchases: lots });
+for (const scenario of ['fresh', 'never', 'empty']) write(`engine.slot.${scenario}`, { ...slotBase, plan: null, status: 'not_ready', verdict: null, line: null, note: 'No flight plan is loaded yet, so there is no company slot to follow.', rule: null });

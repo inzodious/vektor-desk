@@ -1,0 +1,30 @@
+{
+ "as_of": "2026-11-09",
+ "today": "2026-11-09",
+ "plan": {
+  "name": "Sample flight plan",
+  "written": "2026-11-02"
+ },
+ "status": "empty",
+ "verdict": "No purchase yet",
+ "gap_pts": null,
+ "line": "The company slot has no purchase yet. The S&P 500 comparison starts with the first one.",
+ "note": null,
+ "first_purchase": null,
+ "years": null,
+ "review_on": null,
+ "stops_new_money": false,
+ "benchmark": null,
+ "invested": null,
+ "return_pct": null,
+ "bench_return_pct": null,
+ "symbols": [],
+ "purchases": [],
+ "notes": [],
+ "rule": {
+  "from": "2026-11-02",
+  "behind_pts": 10,
+  "after_years": 3,
+  "per_paycheck_usd": 20
+ }
+}

@@ -120,3 +120,40 @@ test('the watchlist carries the plan’s disclosure line as the desk sends it', 
   await page.goto('/strategies/gates');
   await expect(page.getByTestId('gates').getByTestId('disclosure')).toHaveText(line);
 });
+
+// ---------- the company slot ----------
+test('the company slot is one line: no purchase yet until the first one', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/strategies/gates');
+  const card = page.getByTestId('slot');
+  await expect(card).toHaveAttribute('data-state', 'empty');
+  await expect(card.locator('summary')).toHaveText('Company slot against the S&P 500No purchase yet');
+  await expect(card.getByTestId('slot-gap')).toHaveCount(0);
+  await expect(card.locator('.cap-line')).toBeHidden();
+  await card.locator('summary').click();
+  await expect(card.locator('.cap-line')).toHaveText('The company slot has no purchase yet. The S&P 500 comparison starts with the first one.');
+  await expect(card.getByTestId('slot-rows')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('once it has purchases the slot shows its verdict and points against the index, companies on drill-down', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/strategies/gates?scenario=bought');
+  const card = page.getByTestId('slot');
+  await expect(card.locator('summary')).toHaveText('Company slot against the S&P 500+1.3 ptsAhead of the S&P 500');
+  await expect(card.locator('.coslot-row').first()).toBeHidden();
+  await card.locator('summary').click();
+  await expect(card.locator('.coslot-row')).toHaveText(['GOODFirst bought May 4, 2026 · $1,000 in+4.5 pts+12.0% against +7.5%', 'NOVAFirst bought Aug 3, 2026 · $490 in−5.1 pts−2.0% against +3.1%']);
+  await expect(card.locator('.coslot-key')).toHaveText('Each return is set against SPY over the same days.');
+  await expect(card).toContainText('1 company lot has no purchase date or cost');
+  const o = await overflow(page);
+  expect(o.scroll).toBeLessThanOrEqual(o.view);
+  await page.goto('/strategies/gates?scenario=stop');
+  await expect(page.getByTestId('slot-verdict')).toHaveText('Stop new money');
+  await expect(page.getByTestId('slot-verdict')).toHaveClass(/watch/);
+  await expect(page.getByTestId('slot-gap')).toHaveText('−12.4 pts');
+  await page.goto('/strategies/gates?scenario=fresh');
+  await expect(page.getByTestId('gates-empty')).toBeVisible();
+  await expect(page.getByTestId('slot')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
