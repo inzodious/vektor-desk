@@ -8,13 +8,27 @@ from fastapi.testclient import TestClient
 
 from desk.api.app import create_app
 from desk.engine import kinds, lab
+from desk.engine.french import PORTFOLIO_FILES
 from desk.engine.jobs import JOBS
 from desk.engine.lab import data as lab_data
 from desk.engine.lab import forward, fund, listrules, rulebook, runner, shelf, sim, simcache
 from desk.engine.lab.data import EXPORT_SCHEMA, PLAN_FILE, PUBLIC_COVERAGE, PUBLIC_ROLE, PUBLIC_SIZES, data_path, held_path, load, plan_path
 from desk.engine.lab.runner import process_queue
 from desk.engine.lab.sim import pick, simulate
-from desk.engine.lab.spec import FIGURE_NOTES, HINDSIGHT, PUBLIC_EXITS, SCREEN_HINDSIGHT, SETS, SIZE_WORDS, SpecError, local_only, parse, resolve, variants
+from desk.engine.lab.spec import (
+    FIGURE_NOTES,
+    FRENCH_SETS,
+    HINDSIGHT,
+    PUBLIC_EXITS,
+    SCREEN_HINDSIGHT,
+    SETS,
+    SIZE_WORDS,
+    SpecError,
+    local_only,
+    parse,
+    resolve,
+    variants,
+)
 from desk.engine.market import LIBRARY_FUNDS
 from desk.worker import store
 
@@ -185,6 +199,15 @@ def test_named_french_portfolios_need_no_signal(stocked):
         parse(spec_of("lib-size-small") | {"universe": {"type": "french", "set": "size_deciles", "members": ["zz"]}}, data)
     with pytest.raises(SpecError, match="at least one signal"):
         parse(spec_of("lib-sector-rotation") | {"signals": []}, data)
+
+
+def test_a_monthly_french_set_cannot_be_a_strategy_universe():
+    monthly = [s for s in PORTFOLIO_FILES if s.endswith("_m")]
+    assert monthly and not set(monthly) & set(FRENCH_SETS) and "size_deciles" in FRENCH_SETS
+    for name in monthly:
+        with pytest.raises(SpecError, match="needs a daily set"):
+            parse(spec_of("lib-size-small") | {"universe": {"type": "french", "set": name}})
+        assert name not in lab.grammar()["universe"]["french"]
 
 
 # ---- Deposit rules ----

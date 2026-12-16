@@ -65,7 +65,7 @@ def ols_hac(y: list[float], x: list[list[float]], lags: int = LAGS) -> dict | No
 def regress(days: list[str], values: list[float], factors: dict[str, dict[str, float]]) -> dict:
     have = [f for f in FACTORS if factors.get(f)]
     if len(have) < len(FACTORS) or not factors.get("rf"):
-        return {"status": "not_available", "note": "The French factors are not in the lab yet; the engine's monthly french job fetches them."}
+        return {"status": "not_available", "note": "The French factors are not in the lab yet; the engine's french job fetches them."}
     rf = factors["rf"]
     y, x, used = [], [], []
     for a, b, d in zip(values, values[1:], days[1:], strict=False):

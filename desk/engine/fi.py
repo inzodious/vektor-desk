@@ -174,7 +174,7 @@ def run(
     view["deposit_note"] = f"from your last {months} month{'s' if months != 1 else ''} of deposits, net of withdrawals" if months else "no deposits seen yet"
     view["required_return_pct"] = round(req * 100, 4) if req is not None else None
     if len(history) < 10 * 12 or value is None:
-        view["note"] = "The Monte Carlo needs the French monthly market history; the engine's monthly french job fetches it."
+        view["note"] = "The Monte Carlo needs the French monthly market history; the engine's french job fetches it."
         return view
     bonds = bond_share(plan, targets)
     fee = sum(w * fees.get(s, 0.0) for s, w in targets.items())

@@ -39,6 +39,7 @@ MIN_LIVE = 0.9
 PLAN_SET = "plan_mix"
 HELD_SET = "held_mix"
 FRENCH_TYPES = ("french", "french_portfolios", "ff")
+FRENCH_SETS = tuple(s for s in PORTFOLIO_FILES if not s.endswith("_m"))
 SMALLCAP_TYPES = (SMALL_CAPS, "small_cap", "smallcaps")
 MIX_SETS = {PLAN_SET: "there is no plan mix in the lab data yet", HELD_SET: "there is no held mix in the lab data yet"}
 HINDSIGHT = "Today's holdings tested on the past. You chose them knowing how they had done, so this is hindsight, not evidence; a pass never goes to paper."
@@ -340,11 +341,11 @@ def _universe(u: dict, data: LabData | None, problems: list[str], caveats: list[
         return {"kind": "fund_list", "symbols": symbols, "set": name}
     if kind in FRENCH_TYPES:
         name = str(u.get("set") or "")
-        if name not in PORTFOLIO_FILES:
-            problems.append(f"a french universe needs a set: {', '.join(PORTFOLIO_FILES)}")
+        if name not in FRENCH_SETS:
+            problems.append(f"a french universe needs a daily set: {', '.join(FRENCH_SETS)}")
             return {}
         if data is not None and not data.french(name):
-            problems.append(f"French {name} data is not in the lab yet; the engine's monthly french job fetches it")
+            problems.append(f"French {name} data is not in the lab yet; the engine's french job fetches it")
             return {}
         members = [str(m).lower() for m in u.get("members") or []]
         if members and data is not None and not french_members(data.french(name), members):

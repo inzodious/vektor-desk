@@ -24,7 +24,7 @@ Siblings: [architecture.md](architecture.md) (mirror, compose app), [agents.md](
 | **Alpaca market data** (paper keys, free plan) | Daily bars for the small-cap universe, raw and split/dividend adjusted, plus the asset list (exchange, tradable) | `data.alpaca.markets` is a fixed constant, read only; the asset list comes from the paper trading host via `desk.paper_check.paper_base()`. SIP feed by default (`DESK_ALPACA_FEED`), 20 minutes behind, so bars end there | Weekdays 19:30 ET |
 | **SEC EDGAR** | Filings index, XBRL company facts (revenue, margins, share count), Form 4 insider trades, N-PORT fund holdings | Free; a `User-Agent` with contact details is required (`DESK_SEC_USER_AGENT`), at most 10 requests a second | Nightly for holdings and watchlist |
 | **FRED** (free key, `FRED_API_KEY`) | Risk-free rate (3-month T-bill), 10y and 2y yields, CPI, high-yield spread, VIX close | Free key, generous rate limit | Nightly |
-| **Ken French data library** | Daily and monthly Fama-French 5 factors plus momentum, US market back to 1926 | Free CSV ([library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.French/data_library.html)) | Monthly |
+| **Ken French data library** | Daily and monthly Fama-French 5 factors plus momentum, US market back to 1926, daily decile and industry portfolios, and four monthly portfolio sets (see [French files](#french-files)) | Free CSV ([library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.French/data_library.html)); monthly files run 1 to 2 months behind | Weekly |
 
 Escape Vektor's `priceCloses` only refresh when Joshua opens it, so they can lag. Price sources, in order:
 
@@ -50,6 +50,9 @@ A held symbol is fetched from Tiingo unless the mirror already has a close for t
 | An error | Asked again next run; a rate limit or no answer also ends the run. A name is parked only when Tiingo says "no prices" and has never had a bar for it: 7 days, or 20 hours for a held name |
 | Result | `fetched`, `advanced` (a new bar landed), `behind` (answered with nothing new for `target`), `unpriced`, `errors`, `left`, and `detail`, one sentence the jobs page keeps |
 | Lock | `engine-backfill` only, never `engine-daily`; each name is its own short write, the request itself holds nothing |
+| Plan and board names | Each run reads the stored flight plan (`desk.decisions.flightplan.load`: `watchlist[].symbol`, `berkshire.symbol`, `new_money.split` keys, `buckets[].symbols`) and the strategy board (`desk.decisions.strategyboard.load` when it exists: `ranked[]` and `holdings[]` `s` or `symbol`, `verdicts[].symbols`). Anything shaped like a ticker gets role `plan`: refreshed daily, full history from `DESK_BACKFILL_START` (2005-01-01) on first ask. A missing or broken file adds nothing and warns nothing |
+| Class shares | Stored as `BRK.B`. Sent as `BRK-B` to Tiingo, Alpha Vantage, FMP and YH (`market.wire`); `BRK/B` from a broker goes out the same way |
+| Dividends | `price_bars(symbol, date, open, high, low, close, adj_close, volume, div_cash, split_factor)`; the source of each bar is in `prices_daily.source`. Tiingo and Alpha Vantage fill `div_cash` and `split_factor`; FMP and YH bars carry `adj_close` only (`div_cash` 0, `split_factor` 1). Total return = `adj_close` change, or close plus `div_cash` on the ex-date |
 
 **`GET /api/engine/backfill`.** `{target, asks, limits, used, last_run, symbols, backups, earnings}`. `backups`: `{key_set (from the last earnings run: false when it was skipped for no key, null before any run; the API service can't see the key itself), providers: [{name, title, per_minute, limits, used: {day, month}, last_error: {at, symbol, error}}]}`. `earnings`: `{asked, with_quarters, errors: [{symbol, at, error}] (newest 50), last_run}`. Each symbol: `symbol, role, priority, daily, first_bar, last_bar, fetched_at, error, parked_until, behind, due`. `last_run` is the newest run's `finished_at, ok, detail` and name lists. Read-only; no account data.
 
@@ -851,9 +854,11 @@ Code: `desk.engine.flight.judge(cfg, checkpoint, today)` returns `{value, passed
 | Checkpoint `source` | Reading | Passes when |
 |---|---|---|
 | `positions` | The capped name's share, then each bucket's share | The capped name is at or under its cap and every bucket is within 3 points of its `after_december`. With `expect` on the checkpoint (`shares`, `value_usd`, `cash_usd`, `within_pct`) those are checked instead of the buckets |
-| `realized gains` | Realized short plus long term for the checkpoint's year | Only judged against `expect.realized_usd` (within `within_usd`, else 15%); with no target the reading has no verdict |
+| `realized gains` | Realized short plus long term for the checkpoint's year | Only judged against `expect.realized_usd` (within `within_usd`, else `within_pct`, else 15%); with no target the reading has no verdict |
 | `filing` | A quarter's revenue against the plan's floor (see Revenue floor). The floor is matched by the symbol in the checkpoint's key or name, or `expect.symbol` | Revenue is at or above the floor. Until the filing is read the reading has no verdict |
 | `Desk lab` | The paper run's lead over its benchmark in points, and its day out of 182 or where the paper gate left it. The run is `strategy` on the checkpoint (an id or a list); without it, the longest-running paper strategy with "sector momentum" in its id or title that is not retired | The run is ahead of its benchmark and not retired. Under 20 days there is no verdict |
+| any, with `expect.deposit_usd_per_month` | Deposits into the plan's accounts for the checkpoint's month. A month runs from its 4th to the next month's 3rd, so a transfer sent on the last payday still counts | Deposits reach the amount. Short of it there is no verdict until the window closes, then it fails |
+| any, with `expect.total_usd_flat_market` | The plan's start value plus his net deposits since, plus the plan's payroll for accounts the desk cannot see: what the accounts would read had the market not moved | That total is within 2% of the amount (or `expect.within_pct`). Short of it there is no verdict before the checkpoint's date |
 
 ### FI view against the plan
 
@@ -936,6 +941,20 @@ Code: `desk.engine.slot.floor_view`, served by `GET /api/engine/revenue-floors`.
 | Fourth quarter | Companies do not report it on its own, so it is the year's revenue in the 10-K less the first nine months in the third-quarter 10-Q. Quarters two and three use the year to date the same way, or the three months as filed |
 | When | The reading appears the night after the filing reaches the SEC's company facts. An earnings press release alone does not move it |
 | Reads | `pass`, `fail` or `waiting`; one line each |
+
+### Strategy board
+
+Code: `desk.engine.board`, served by `GET /api/engine/strategy-board`. One answer for the Strategies page; always 200.
+
+| Part | Source | Rule |
+|---|---|---|
+| `verdicts`, `ranked`, `fields`, `method`, `is`, `prices_through` | The stored board, through `desk.decisions.strategyboard.load(cfg)` | Passed through. Each row gains `tone` (`good`, `watch`, `bad`, `plain`; the file's own `tone` wins) and ranked rows gain `chip` (the file's `st`). `source` is `file` |
+| `holdings` | The stored board, with two numbers live | `rel`: the symbol's return for the board's year less the S&P 500's, from the desk's prices, when it has the symbol from the last close of the year before and a close in the last 7 days. `pl`: value less cost of his position in the plan's accounts, when every lot has a cost. `live` names which of the two the desk worked out; the rest are the file's. `chip` is the file's `st`, else `The bar` for an S&P 500 fund, `Working` for `rel` at or above zero, `Not working` below |
+| `paper` | Live, from the paper leaderboard | Every paper run that is not retired: points ahead of its benchmark, calendar and trading days, and `Too young` until 126 trading days, then `Ahead` or `Behind` |
+| `library` | Live, from the strategy library | Counts (`tested`, `held_up`, `within_noise`, `fell_short`), the three tested rows closest to holding up, the rows that held up, and each `not_run` row with its reason. The per-rule rows stay at `rows_at` |
+| `disclosure` | The flight plan | Its disclosure line, as on the scorecard |
+
+With no board stored, `status` is `not_ready`, the three file lists are empty, and `paper` and `library` are still live.
 
 ## Strategy lab
 
@@ -1156,12 +1175,12 @@ Nothing a worker runs needs `own.db`: a screen reads only role `public`, a hand-
 
 ### As built (phase 9b)
 
-**French data.** Engine job `french` (first of the engine's steps in the night's order, `"overnight": 100`, with 00:30 as its fallback time, so new files reach the same night's `lab-export`; skips files fetched in the last 25 days) downloads the daily zips into `desk.db`:
+<a id="french-files"></a>**French data.** Engine job `french` (first of the engine's steps in the night's order, `"overnight": 100`, with 00:30 as its fallback time, so new files reach the same night's `lab-export`; skips files fetched in the last 7 days, so each file is refreshed weekly) downloads the zips into `desk.db`:
 
 | Table | From | Holds |
 |---|---|---|
 | `factors_daily(series, date, value)` | 5 factors (2x3) and momentum, daily; 3 factors monthly | `mkt_rf`, `smb`, `hml`, `rmw`, `cma`, `rf`, `mom`, and monthly `mkt_rf_m`, `rf_m` (dated the 1st), in percent |
-| `french_returns(set_name, name, date, ret)` | Value-weighted block only | `industry_12`, `industry_49`, and deciles by name: `size_deciles`, `momentum_deciles`, `value_deciles` (book-to-market), `profitability_deciles` (operating profitability), `investment_deciles` |
+| `french_returns(set_name, name, date, ret)` | Value-weighted block only | `industry_12`, `industry_49`, and deciles by name: `size_deciles`, `momentum_deciles`, `value_deciles` (book-to-market), `profitability_deciles` (operating profitability), `investment_deciles`. Monthly sets, dated the 1st, suffix `_m`: `size_momentum_25_m` (25 size x prior 12-2), `size_profitability_25_m` (25 size x operating profitability), `earnings_price_m` (all E/P columns: `<= 0`, terciles, quintiles, deciles), `long_reversal_m` (10 by prior 60-13). A set whose name ends in `_m` is monthly and is never a strategy universe; the lab refuses it |
 
 The lab loads a French set only when a spec asks for it, sharing one calendar across the set, so 49 industries over 60 years cost about 40 MB per worker. `FF.MKT` (market plus bill) is built from the factors.
 
@@ -1303,6 +1322,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/caps` | The flight plan's bucket shares, its four cap alerts and the no-buy list (see Flight plan) |
 | `GET /api/engine/gates` | The seven-gate scorecard for the plan's watchlist and his own (see Flight plan) |
 | `POST /api/engine/gates/flag` | Clear or restore one flagged filing `{accession, cleared}`; 400 for a filing the desk does not hold |
+| `GET /api/engine/strategy-board` | The strategy board: stored verdicts and ranking, his holdings with live numbers, paper runs and the library count (see Flight plan) |
 | `GET /api/engine/slot` | The company slot against the S&P 500 from its first purchase, and whether the plan's rule stops new money (see Flight plan) |
 | `GET /api/engine/revenue-floors` | Each revenue floor in the plan against the filed quarter (see Flight plan) |
 | `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |
@@ -1336,7 +1356,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | Every 5 minutes, any hour | `restate` ("Catch the book up"): exits at once unless official closes landed for a provisional day or the book is behind the last finished session; then the daily pass and the review run again and the debrief is asked for. Never twice on the same closes |
 | Weekdays 08:35, 17:35 and 17:45 ET | `review`: day, week, month and year packs. 17:35 follows the engine run; 17:45 picks up that evening's discount days; the 17:46 debrief waits while `engine-daily` or `engine-review` is running, so it follows this run directly; 08:35 finalises yesterday once late fund prices are in |
 | Daily 10:30 and 14:30 ET | `public`: the public stock list; fetches only when the stored list is over 6 days old or incomplete |
-| Nightly 00:30 | `french` (a file is fetched only when its rows are missing or it is over 25 days old): daily and monthly factors and portfolios from the Ken French library. The Monte Carlo and factor exposure refresh with each core run |
+| Nightly 00:30 | `french` (a file is fetched only when its rows are missing or it is over 7 days old): daily and monthly factors and portfolios from the Ken French library. The Monte Carlo and factor exposure refresh with each core run |
 
 ### When a run skips
 
