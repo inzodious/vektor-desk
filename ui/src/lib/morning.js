@@ -112,7 +112,7 @@ export function opportunitiesDoor(api, now = new Date()) {
 }
 
 export const DOORS = [
-  { key: 'strategies', title: 'Strategies tested', to: '/strategies', icon: 'flag', api: '/api/lab/library', view: strategiesDoor, go: 'See what held up' },
+  { key: 'strategies', title: 'Strategies tested', to: '/strategies#library', icon: 'flag', api: '/api/lab/library', view: strategiesDoor, go: 'See what held up' },
   { key: 'holdings', title: 'Your holdings analysed', to: '/research', icon: 'book', api: '/api/agents/holdings', view: holdingsDoor, go: 'Read each one' },
   { key: 'opportunities', title: 'Buying opportunities', to: '/research/opportunities', icon: 'bolt', api: '/api/opportunities', view: opportunitiesDoor, go: 'See the list' },
 ];

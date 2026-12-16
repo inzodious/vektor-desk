@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { MONDAY_MIDDAY, overflow, watchErrors } from './helpers.js';
+import { MONDAY_MIDDAY, noBoard, overflow, watchErrors } from './helpers.js';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(MONDAY_MIDDAY);
+  await noBoard(page);
 });
 
 // ---------- leaderboard ----------

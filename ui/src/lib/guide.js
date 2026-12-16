@@ -6,7 +6,7 @@ const GUIDES = [
   ['/portfolio/stocks', 'A written plan for each single stock you hold.', '/portfolio/risk', 'Risk'],
   ['/portfolio/risk', 'How rough the ride could get, and the range of outcomes ahead.', '/portfolio/tax', 'Tax'],
   ['/portfolio/tax', 'Gains and losses so far, and what a sale would cost in tax.', '/strategies', 'Strategies'],
-  ['/strategies', 'Every strategy the lab has tested, what held up out of sample, and the paper race.', '/strategies/mixes', 'Mixes'],
+  ['/strategies', 'What the numbers favor: the names, what you hold and the paper strategies, with the tested library behind them.', '/strategies/mixes', 'Mixes'],
   ['/strategies/mixes', 'Whole-portfolio mixes compared over the same history.', '/strategies/habits', 'My habits'],
   ['/strategies/habits', 'Your own trading habits, replayed under different rules.', '/decisions', 'Decisions'],
   ['/strategies/gates', 'The companies on your plan’s list, scored against its seven gates.', '/decisions', 'Decisions'],

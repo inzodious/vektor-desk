@@ -18,7 +18,7 @@ export const ROUTES = [
   { path: '/portfolio', h1: 'Holdings' },
   { path: '/portfolio/tax', h1: 'Tax' },
   { path: '/plan', h1: 'Holdings' },
-  { path: '/lab', h1: 'Race' },
+  { path: '/lab', h1: 'Strategy board' },
   { path: '/lab/risk', h1: 'Risk' },
   { path: '/lab/patterns/replay?rule=stop-20', h1: 'Replay' },
   { path: '/research/compare', h1: 'Compare' },
@@ -26,7 +26,7 @@ export const ROUTES = [
   { path: '/portfolio/risk', h1: 'Risk' },
   { path: '/portfolio/risk?scenario=empty', h1: 'Risk' },
   { path: '/portfolio?scenario=empty', h1: 'Holdings' },
-  { path: '/strategies', h1: 'Race' },
+  { path: '/strategies', h1: 'Strategy board' },
   { path: '/strategies/sector-momentum', h1: 'Sector momentum' },
   { path: '/strategies/dip-margin', h1: 'Margin in a dip' },
   { path: '/strategies/habits', h1: 'My habits' },
@@ -78,4 +78,9 @@ export async function overflow(page) {
 
 export function record(over = {}) {
   return { id: 'd_test', title: 'Test', status: 'approved', kind: 'buy', ...over };
+}
+
+// ---------- a desk with no strategy board stored ----------
+export async function noBoard(page) {
+  await page.route('**/api/engine/strategy-board*', (route) => route.fulfill({ json: { status: 'not_ready', source: null, note: 'No strategy board is stored yet.', verdicts: [], ranked: [], holdings: [], paper: { rows: [] }, library: null } }));
 }
