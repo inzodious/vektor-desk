@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from desk.agents import advisor, briefs, store, switches
+from desk.agents import advisor, briefs, flight, store, switches
 from desk.agents.adapter import Adapter
 from desk.agents.desks import Desk, get
 from desk.agents.runner import run_desk
@@ -114,7 +114,7 @@ def run_discount_desk(
         report.note = "No discount hits today."
         return report
     view = advisor.gather(cfg, advice)
-    system = briefs.prompt_file(NAME)
+    system = briefs.with_flight(NAME)
     schema = briefs.schema_file(NAME)
     streak = 0
     for i, hit in enumerate(queue):
@@ -136,6 +136,9 @@ def run_discount_desk(
             continue
         streak = 0
         case, dropped = case_for(out.result.structured or {}, hit, out.result.model or desk.model, out.run_id)
+        planned = flight.no_add(view.get("flight"), hit.get("symbol"), (view.get("flight") or {}).get("today") or "")
+        if case["verdict"] == "buy" and planned:
+            case |= {"verdict": "wait", "case": f"{planned} {case['case']}"[:400]}
         report.dropped_numbers += dropped
         try:
             discounts.record(cfg, sid, case)

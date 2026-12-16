@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from desk.agents import advisor, alerts, briefs, checks, store, switches, wording
+from desk.agents import advisor, alerts, briefs, checks, flight, store, switches, wording
 from desk.agents.adapter import Adapter
 from desk.agents.desks import Desk, get
 from desk.agents.runner import Outcome, run_desk
@@ -356,8 +356,10 @@ def run_proposal_desk(
         standing = waiting + [p for p in proposals if p.get("kind") == "hold_off"]
         steps = prep.view.get("plan_steps") or []
         today = datetime.now(ZoneInfo(cfg.timezone)).date().isoformat()
+        plan = prep.view.get("flight")
         for p in proposals:
-            held = no_buy_problem(p, prep.view) or funding_problem(p, idx) or held_off(p, standing)
+            held = no_buy_problem(p, prep.view) or flight.problem(p, plan, plan["today"] if plan else today) or funding_problem(p, idx)
+            held = held or held_off(p, standing)
             held = held or checks.queue_problem(p, steps=steps, today=today, desk=name, standing=waiting)
             if held:
                 report.rejected.append(decisions.reject(cfg, p, name, held, run_id))
