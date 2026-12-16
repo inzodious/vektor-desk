@@ -1,0 +1,146 @@
+{
+ "as_of": "2026-11-09",
+ "today": "2026-11-09",
+ "plan": {
+  "name": "Sample flight plan",
+  "written": "2026-11-02"
+ },
+ "accounts": [
+  "individual-1111"
+ ],
+ "total": 16308,
+ "buckets": [
+  {
+   "key": "funds",
+   "name": "Index funds",
+   "share_pct": 83.7,
+   "value": 13649.8,
+   "target_pct": 80,
+   "cap_pct": null,
+   "status": "ok",
+   "rule": "Everything new goes here.",
+   "symbols": [
+    {
+     "symbol": "FXAIX",
+     "share_pct": 60.7,
+     "value": 9898.96
+    },
+    {
+     "symbol": "VXUS",
+     "share_pct": 13,
+     "value": 2120.04
+    },
+    {
+     "symbol": "BND",
+     "share_pct": 10,
+     "value": 1630.8
+    }
+   ]
+  },
+  {
+   "key": "sleeve",
+   "name": "Company picks",
+   "share_pct": 3,
+   "value": 489.24,
+   "target_pct": null,
+   "cap_pct": 15,
+   "status": "ok",
+   "rule": "Seven gates first.",
+   "symbols": [
+    {
+     "symbol": "NOVA",
+     "share_pct": 3,
+     "value": 489.24
+    }
+   ]
+  },
+  {
+   "key": "breakthrough",
+   "name": "Breakthrough names",
+   "share_pct": 12.4,
+   "value": 2022.19,
+   "target_pct": null,
+   "cap_pct": 10,
+   "status": "over",
+   "rule": "No new money.",
+   "symbols": [
+    {
+     "symbol": "ACME",
+     "share_pct": 12.4,
+     "value": 2022.19
+    }
+   ]
+  },
+  {
+   "key": "cash",
+   "name": "Cash",
+   "share_pct": 0.9,
+   "value": 146.77,
+   "target_pct": 0,
+   "cap_pct": null,
+   "status": "ok",
+   "rule": "Only what a trade needs.",
+   "symbols": []
+  }
+ ],
+ "alerts": [
+  {
+   "id": "acme_cap",
+   "status": "act",
+   "line": "ACME is 12.4% of the account, past 10%. Trim it back to 8%, about $718.",
+   "share_pct": 12.4,
+   "cap_pct": 8,
+   "symbols": [
+    "ACME"
+   ],
+   "trim_above_pct": 10,
+   "trim_usd": 717.55
+  },
+  {
+   "id": "breakthrough_cap",
+   "status": "watch",
+   "line": "Breakthrough names are 12.4% of the account, over the 10% cap. No new money here until the account passes about $20,222.",
+   "share_pct": 12.4,
+   "cap_pct": 10,
+   "symbols": [
+    "ACME"
+   ],
+   "clears_at_usd": 20221.92
+  },
+  {
+   "id": "berkshire_cap",
+   "status": "ok",
+   "line": "BIGB is 0.0% of the account, inside its 6% cap.",
+   "share_pct": 0,
+   "cap_pct": 6,
+   "symbols": [
+    "BIGB"
+   ]
+  },
+  {
+   "id": "single_company",
+   "status": "ok",
+   "line": "NOVA 3.0% is inside the 6% cap for one company.",
+   "share_pct": 3,
+   "cap_pct": 6,
+   "symbols": [
+    "NOVA"
+   ],
+   "trim_to_pct": 4
+  }
+ ],
+ "note": null,
+ "no_buy": [
+  {
+   "symbol": "ACME",
+   "sold": "2026-11-03",
+   "until": "2026-12-04",
+   "days_left": 25,
+   "loss": 310,
+   "sold_in": [
+    "individual-1111"
+   ],
+   "line": "No ACME buy in any account, the HSA included, until 2026-12-04: it would wash the $310 loss from 2026-11-03."
+  }
+ ]
+}
