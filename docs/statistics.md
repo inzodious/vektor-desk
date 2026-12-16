@@ -1170,6 +1170,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/wash` | Open wash-sale windows `{symbol, kind, date, clears, account, amount}` |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
+| `GET /api/lab/daily` | The newest night of the daily forward track: `night`, `tracked`, `days`, `through`, `retested`, `tried`, `leader`, `beyond_luck`, `verdict`, `words`, `left_out`, `rows[]`. Also `desk.engine.lab.daily(cfg)` |
 | `GET /api/engine/scorecard?origin=` | Flight record: groups, desks, saves, off-plan gap, per-decision scores |
 | `GET /api/engine/patterns` | Patterns: market, holdings, drawdown tables, seasonality, correlation shifts, behavior |
 | `GET /api/engine/replay` | Rule replays: you, the index, and each rule's end value, by-symbol effect and weekly path |
@@ -1186,7 +1187,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | Every 5 min, 9:30 to 16:00 ET weekdays | Quotes, live value, day change, intraday drawdown, margin call distance. A fund nothing prices is not asked for, and a symbol Finnhub will not quote keeps its last close (`not_quoted`); neither fails the run. It fails on a rate limit, a server error, or when every symbol asked for is refused |
 | After each mirror (8:00, 17:00 ET) | Reconciliation, holdings, flows, returns, drift, rules, margin, tax (if lots are fresh), risk, correlations, scenarios, look-through exposure, signals, brief for the agents. Comparisons are computed on request |
 | Nightly | Tiingo, EDGAR, FRED pulls (the scorecard and patterns refresh with each core run) |
-| Nightly, 00:55 | `lab-export`: fresh `lab/data/lab.db`, then paper portfolios replay to the newest bar. Queued lab experiments run 01:00 to 06:00 ET under `job_lock("lab")` |
+| Nightly, 00:55 | `lab-export`: fresh `lab/data/lab.db`, then paper portfolios replay to the newest bar. Queued lab experiments run 01:00 to 06:00 ET under `job_lock("lab")`, and once that night's queue is done the lab carries every tested library row forward to the newest bar (the daily forward track) |
 | Weekly, Sunday 02:10 | N-PORT look-through and sector profiles |
 | Weekdays 19:30 ET | `universe`: Alpaca assets, SEC share counts, daily bars, then that day's universe |
 | Nightly 03:35 ET | `filings`: yesterday's EDGAR index for universe names, then excerpts (before the scorer at 04:15) |
@@ -1400,6 +1401,29 @@ The job's `detail` and the route's `detail` are the same sentence, for example "
 | Short histories | UFO starts in 2019, so the two theme rows test from then; a fixed mix starts once 90% of it is trading |
 
 **Row** (`rows[]`): `id`, `title`, `kind`, `family`, `description`, `benchmark`, `type` (`experiment` or `rule`), `status` (`tested`, `waiting`, `not_run`), `verdict`, `line` (one sentence with the numbers), `reason` (why it has not run, as a plain sentence from `shelf.plain`; it never quotes request syntax), `tested_at`, `out_of_sample` (`start`, `end`, `ann_return_pct`, `excess_pts`, `sharpe`, `mdd_pct`), `noise` (`trials`, `band_pts`, `luck`), `rule` (`horizon_years`, `starts`, `p5_pts`, `p50_pts`, `p95_pts`, `share_better`, `share_worse`; list rules add `cases`, `names`, `case_share_better`, `case_share_worse`, `tax_pts`, `tracking_pts`, `cap_pct`), `deflated_sharpe`, `pbo`, `variants`, `research_only`, `caveats`, `detail`, `yardstick`, `gap_pts`, `outdated`, `benchmark_words`. The payload also has `as_of`, `trials`, `note`, `counts`, `kinds` and `benchmarks`. `shelf.ready(cfg)` gives the morning alert its line.
+
+### The daily forward track
+
+A long test says how a rule would have done. The forward track says how it has done since the lab froze it, on days no test ever saw. It grows by one trading day a night.
+
+| | |
+|---|---|
+| Runs | Inside the lab service (`desk.engine.lab.forward`), once per night's data file, after that night's queue is done. It reuses the lab's one loaded copy of the data and makes no model call. A night with nothing queued still loads the data once for it |
+| Which rows | Every experiment row with a test. Left out and counted under `left_out`: deposit rules (a few weeks hold too few deposits to compare), the as-held rows (hindsight, and his own portfolio, which the desk already reports), rows not tested yet, rows the lab could not run that night |
+| Settings | A chain. Each test's `deploy_params` apply from the first bar after the data that test saw (its `holdout_start` plus the two-year holdout). A retest changes the settings from its own day on and never rewrites earlier days. `settings` on a row is how many links the chain has |
+| Scoring | The entry is at the open of the first forward day; scoring starts at that day's close, for the row and its benchmark alike. `days` is the number of scored trading days, `excess_pts` is the row's return less its benchmark's over them, in points, not a yearly rate |
+| Noise | `gate.measure` with every tracked row as one family, so the bar (`band_pts`, at least 1 point) rises with the number of rows. `score` is the excess in units of the row's own noise |
+| Leader | The row with the highest `score` among rows ahead of their benchmark. A leader under 60 scored days or under its band is not beyond luck (`beyond_luck` false) |
+| Lag | French-data rows trail by a month or two because that data does. Each row carries `since` and `through` |
+| Stored | `ledger.db`: `forward_tracks` (per row: days, values, benchmark; rewritten each night) and `forward_nights` (one summary per data day, kept) |
+
+| `verdict` | When | `words` |
+|---|---|---|
+| `stick` | No leader beyond luck. The default | "58 strategies tracked for 24 trading days; none is ahead of its benchmark by more than luck, and 24 trading days is too short to count as proof. Stick with the plan." The proof clause drops at 60 days |
+| `watch` | A leader beyond luck, but its track is under 126 days or its long test did not hold up | "…; X is 6.1 points ahead of the S&P 500, more than luck gives the best of 58, but its long test did not hold up. Watch it; no change to the plan yet." |
+| `switch` | Beyond luck, 126 days or more, and its long test held up. Rare by design | "…, and its long test held up. It has earned a decision on the plan." |
+
+`words` stands alone, for an email with no table beside it. `retested` and `tried` count the rows retested and the variants tried since the night before. Cost on a box-sized file (2.2M bars): the data load plus about a second for all rows, and it does not grow much with the track's length.
 
 ## Memory budget
 

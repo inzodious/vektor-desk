@@ -9,7 +9,7 @@ from desk.engine.lab.data import PUBLIC_ROLE, SCREEN_KIND, NotReady, data_path, 
 from desk.engine.lab.library import TRANSFORMS, catalog
 from desk.engine.lab.rulebook import RULES
 
-__all__ = ["NotReady", "company_figures", "desk_view", "eligible", "features", "grammar", "pending_reviews", "rules", "strategies", "universe_ready"]
+__all__ = ["NotReady", "company_figures", "daily", "desk_view", "eligible", "features", "grammar", "pending_reviews", "rules", "strategies", "universe_ready"]
 
 REVIEW_DAYS = 14
 SPEC_FIELDS = (
@@ -114,6 +114,12 @@ def company_figures(cfg: Config, desk) -> dict:
     except ValueError:
         cover = None
     return out | {"exported_at": stored.get("exported_at"), "lab": cover}
+
+
+def daily(cfg: Config) -> dict:
+    from desk.engine.lab import forward
+
+    return forward.daily(cfg)
 
 
 def _ledger(cfg: Config):
