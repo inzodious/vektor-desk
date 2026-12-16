@@ -742,6 +742,7 @@ test('a pass that became no step says nothing more, and a step that already left
 
 // ---------- every page ----------
 test('every page says what it is in one line and where to go next', async ({ page }) => {
+  test.setTimeout(ROUTES.length * 1500);
   for (const r of ROUTES) {
     await page.goto(r.path);
     await expect(page.getByRole('heading', { level: 1 }), r.path).toHaveText(r.h1);

@@ -1,0 +1,21 @@
+{
+ "as_of": "2026-11-09",
+ "status": "not_ready",
+ "note": "No flight plan is loaded yet.",
+ "line": null,
+ "plan": null,
+ "target": null,
+ "goal_age": null,
+ "goal_date": null,
+ "progress_pct": null,
+ "base": null,
+ "case": null,
+ "cases": [],
+ "balance": null,
+ "history": [],
+ "scenarios": [],
+ "band": null,
+ "tracking": {},
+ "rerun": null,
+ "caveats": []
+}

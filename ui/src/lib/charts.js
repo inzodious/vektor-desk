@@ -33,12 +33,12 @@ export function extent(series, refs = []) {
   return [lo, hi];
 }
 
-export function linePath(values, X, Y) {
+export function linePath(values, X, Y, connect = false) {
   let d = '';
   let pen = false;
   values.forEach((v, i) => {
     if (v == null) {
-      pen = false;
+      if (!connect) pen = false;
       return;
     }
     d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`;

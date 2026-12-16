@@ -23,6 +23,7 @@ export const STRATEGY_TABS = [
   { to: '/strategies', label: 'Race', end: true },
   { to: '/strategies/mixes', label: 'Mixes' },
   { to: '/strategies/habits', label: 'My habits' },
+  { to: '/strategies/gates', label: 'Seven gates' },
 ];
 
 export const SETTINGS_TABS = [

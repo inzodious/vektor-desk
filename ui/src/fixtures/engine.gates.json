@@ -1,0 +1,464 @@
+{
+ "as_of": "2026-11-09",
+ "status": "ok",
+ "note": null,
+ "disclosure": "Sample disclosure: a research list built from public filings, not advice. Nothing here places a trade.",
+ "plan": {
+  "name": "Sample flight plan",
+  "written": "2026-11-02"
+ },
+ "gates": [
+  {
+   "n": 1,
+   "short": "Earns well on its capital",
+   "rule": "Return on capital of 15% on average over 5 years, and never under 10%."
+  },
+  {
+   "n": 2,
+   "short": "Light on debt",
+   "rule": "Net debt under 2 times EBITDA."
+  },
+  {
+   "n": 3,
+   "short": "Growing",
+   "rule": "Revenue up 5% and earnings up 7% a year over 4 years."
+  },
+  {
+   "n": 4,
+   "short": "Not printing shares",
+   "rule": "Share count up no more than 1% over 5 years."
+  },
+  {
+   "n": 5,
+   "short": "Fairly priced",
+   "rule": "Forward P/E at or under its own 5-year average."
+  },
+  {
+   "n": 6,
+   "short": "Nothing odd in the filings",
+   "rule": "No auditor change, restatement or leadership filing in the last 120 days."
+  },
+  {
+   "n": 7,
+   "short": "Not already owned through the funds",
+   "rule": "Under 3% of what you hold is this company through your funds."
+  }
+ ],
+ "limits": {
+  "roic_avg_pct": 15,
+  "roic_min_pct": 10,
+  "net_debt_to_ebitda": 2,
+  "revenue_growth_pct": 5,
+  "earnings_growth_pct": 7,
+  "growth_years": 4,
+  "share_years": 5,
+  "share_room_pct": 1,
+  "lookthrough_pct": 3
+ },
+ "counts": {
+  "names": 5,
+  "passing": 1,
+  "flagged": 1,
+  "no_data": 1
+ },
+ "rows": [
+  {
+   "symbol": "GOOD",
+   "name": "Good Company (synthetic)",
+   "source": "plan",
+   "plan_status": "passes",
+   "held": false,
+   "rank": 1,
+   "passes_today": true,
+   "verdict": "Passes today",
+   "passed": 7,
+   "of": 7,
+   "price_to_average": 0.8,
+   "fiscal_year_end": "2025-12-31",
+   "filed": "2026-02-14",
+   "gates": [
+    {
+     "n": 1,
+     "status": "pass",
+     "value": 20.1,
+     "unit": "pct",
+     "line": "Return on capital averaged 20.1% over 5 years, lowest year 16.5%.",
+     "detail": {}
+    },
+    {
+     "n": 2,
+     "status": "pass",
+     "value": 0.2,
+     "unit": "x",
+     "line": "Net debt is 0.2 times EBITDA.",
+     "detail": {}
+    },
+    {
+     "n": 3,
+     "status": "pass",
+     "value": 10,
+     "unit": "pct",
+     "line": "Revenue +10.0% and net income +10.0% a year over 4 years.",
+     "detail": {}
+    },
+    {
+     "n": 4,
+     "status": "pass",
+     "value": -4.9,
+     "unit": "pct",
+     "line": "Share count down 4.9% over 5 years.",
+     "detail": {}
+    },
+    {
+     "n": 5,
+     "status": "pass",
+     "value": 20,
+     "unit": "x",
+     "line": "Forward P/E 20.0 against a 25.0 average.",
+     "detail": {}
+    },
+    {
+     "n": 6,
+     "status": "pass",
+     "value": 0,
+     "unit": "flags",
+     "line": "No auditor, restatement or leadership filing in the last 120 days.",
+     "detail": {
+      "flags": [],
+      "days": 120
+     }
+    },
+    {
+     "n": 7,
+     "status": "pass",
+     "value": 1.2,
+     "unit": "pct",
+     "line": "1.2% of what you hold is already this company through the funds.",
+     "detail": {}
+    }
+   ]
+  },
+  {
+   "symbol": "SPLT",
+   "name": "Split Company (synthetic)",
+   "source": "plan",
+   "plan_status": "watch",
+   "held": false,
+   "rank": 2,
+   "passes_today": false,
+   "verdict": "Flagged, your call",
+   "passed": 6,
+   "of": 7,
+   "price_to_average": 0.8,
+   "fiscal_year_end": "2025-12-31",
+   "filed": "2026-02-14",
+   "gates": [
+    {
+     "n": 1,
+     "status": "pass",
+     "value": 20.1,
+     "unit": "pct",
+     "line": "Return on capital averaged 20.1% over 5 years, lowest year 16.5%.",
+     "detail": {}
+    },
+    {
+     "n": 2,
+     "status": "pass",
+     "value": 0.2,
+     "unit": "x",
+     "line": "Net debt is 0.2 times EBITDA.",
+     "detail": {}
+    },
+    {
+     "n": 3,
+     "status": "pass",
+     "value": 10,
+     "unit": "pct",
+     "line": "Revenue +10.0% and net income +10.0% a year over 4 years.",
+     "detail": {}
+    },
+    {
+     "n": 4,
+     "status": "pass",
+     "value": -4.9,
+     "unit": "pct",
+     "line": "Share count down 4.9% over 5 years.",
+     "detail": {}
+    },
+    {
+     "n": 5,
+     "status": "pass",
+     "value": 20,
+     "unit": "x",
+     "line": "Forward P/E 20.0 against a 25.0 average.",
+     "detail": {}
+    },
+    {
+     "n": 6,
+     "status": "flagged",
+     "value": 1,
+     "unit": "flags",
+     "line": "Flagged, your call: an officer or director change filed on 2026-10-20.",
+     "detail": {
+      "flags": [
+       {
+        "accession": "SPLT-0001",
+        "filed": "2026-10-20",
+        "items": [
+         "5.02"
+        ],
+        "what": [
+         "an officer or director change"
+        ],
+        "url": "https://example.test/SPLT/0001",
+        "cleared": false
+       }
+      ],
+      "days": 120
+     }
+    },
+    {
+     "n": 7,
+     "status": "pass",
+     "value": 1.2,
+     "unit": "pct",
+     "line": "1.2% of what you hold is already this company through the funds.",
+     "detail": {}
+    }
+   ]
+  },
+  {
+   "symbol": "NOVA",
+   "name": "Nova Systems (synthetic)",
+   "source": "watchlist",
+   "plan_status": "watch",
+   "held": true,
+   "rank": 3,
+   "passes_today": false,
+   "verdict": "Fails gate 5",
+   "passed": 6,
+   "of": 7,
+   "price_to_average": 0.8,
+   "fiscal_year_end": "2025-12-31",
+   "filed": "2026-02-14",
+   "gates": [
+    {
+     "n": 1,
+     "status": "pass",
+     "value": 20.1,
+     "unit": "pct",
+     "line": "Return on capital averaged 20.1% over 5 years, lowest year 16.5%.",
+     "detail": {}
+    },
+    {
+     "n": 2,
+     "status": "pass",
+     "value": 0.2,
+     "unit": "x",
+     "line": "Net debt is 0.2 times EBITDA.",
+     "detail": {}
+    },
+    {
+     "n": 3,
+     "status": "pass",
+     "value": 10,
+     "unit": "pct",
+     "line": "Revenue +10.0% and net income +10.0% a year over 4 years.",
+     "detail": {}
+    },
+    {
+     "n": 4,
+     "status": "pass",
+     "value": -4.9,
+     "unit": "pct",
+     "line": "Share count down 4.9% over 5 years.",
+     "detail": {}
+    },
+    {
+     "n": 5,
+     "status": "fail",
+     "value": 31,
+     "unit": "x",
+     "line": "Forward P/E 31.0 against a 24.0 average.",
+     "detail": {}
+    },
+    {
+     "n": 6,
+     "status": "pass",
+     "value": 0,
+     "unit": "flags",
+     "line": "No auditor, restatement or leadership filing in the last 120 days.",
+     "detail": {
+      "flags": [],
+      "days": 120
+     }
+    },
+    {
+     "n": 7,
+     "status": "pass",
+     "value": 1.2,
+     "unit": "pct",
+     "line": "1.2% of what you hold is already this company through the funds.",
+     "detail": {}
+    }
+   ]
+  },
+  {
+   "symbol": "DEBT",
+   "name": "Debt Company (synthetic)",
+   "source": "plan",
+   "plan_status": "watch",
+   "held": false,
+   "rank": 4,
+   "passes_today": false,
+   "verdict": "Fails gates 1 and 2",
+   "passed": 5,
+   "of": 7,
+   "price_to_average": 0.8,
+   "fiscal_year_end": "2025-12-31",
+   "filed": "2026-02-14",
+   "gates": [
+    {
+     "n": 1,
+     "status": "fail",
+     "value": 6.4,
+     "unit": "pct",
+     "line": "Return on capital averaged 6.4% over 5 years, lowest year 5.3%.",
+     "detail": {}
+    },
+    {
+     "n": 2,
+     "status": "fail",
+     "value": 5.9,
+     "unit": "x",
+     "line": "Net debt is 5.9 times EBITDA.",
+     "detail": {}
+    },
+    {
+     "n": 3,
+     "status": "pass",
+     "value": 10,
+     "unit": "pct",
+     "line": "Revenue +10.0% and net income +10.0% a year over 4 years.",
+     "detail": {}
+    },
+    {
+     "n": 4,
+     "status": "pass",
+     "value": -4.9,
+     "unit": "pct",
+     "line": "Share count down 4.9% over 5 years.",
+     "detail": {}
+    },
+    {
+     "n": 5,
+     "status": "pass",
+     "value": 20,
+     "unit": "x",
+     "line": "Forward P/E 20.0 against a 25.0 average.",
+     "detail": {}
+    },
+    {
+     "n": 6,
+     "status": "pass",
+     "value": 0,
+     "unit": "flags",
+     "line": "No auditor, restatement or leadership filing in the last 120 days.",
+     "detail": {
+      "flags": [],
+      "days": 120
+     }
+    },
+    {
+     "n": 7,
+     "status": "pass",
+     "value": 1.2,
+     "unit": "pct",
+     "line": "1.2% of what you hold is already this company through the funds.",
+     "detail": {}
+    }
+   ]
+  },
+  {
+   "symbol": "NEWC",
+   "name": "New Company (synthetic)",
+   "source": "plan",
+   "plan_status": "watch",
+   "held": false,
+   "rank": 5,
+   "passes_today": false,
+   "verdict": "No data on gates 1, 3 and 4",
+   "passed": 4,
+   "of": 7,
+   "price_to_average": 0.8,
+   "fiscal_year_end": "2025-12-31",
+   "filed": "2026-02-14",
+   "gates": [
+    {
+     "n": 1,
+     "status": "no_data",
+     "value": null,
+     "unit": null,
+     "line": "Only 3 of 5 years have operating income, equity and debt in the filings.",
+     "detail": {}
+    },
+    {
+     "n": 2,
+     "status": "pass",
+     "value": 0.2,
+     "unit": "x",
+     "line": "Net debt is 0.2 times EBITDA.",
+     "detail": {}
+    },
+    {
+     "n": 3,
+     "status": "no_data",
+     "value": null,
+     "unit": null,
+     "line": "Fewer than 5 fiscal years in the filings.",
+     "detail": {}
+    },
+    {
+     "n": 4,
+     "status": "no_data",
+     "value": null,
+     "unit": null,
+     "line": "Fewer than 6 years of share counts in the filings.",
+     "detail": {}
+    },
+    {
+     "n": 5,
+     "status": "pass",
+     "value": 20,
+     "unit": "x",
+     "line": "Forward P/E 20.0 against a 25.0 average.",
+     "detail": {}
+    },
+    {
+     "n": 6,
+     "status": "pass",
+     "value": 0,
+     "unit": "flags",
+     "line": "No auditor, restatement or leadership filing in the last 120 days.",
+     "detail": {
+      "flags": [],
+      "days": 120
+     }
+    },
+    {
+     "n": 7,
+     "status": "pass",
+     "value": 1.2,
+     "unit": "pct",
+     "line": "1.2% of what you hold is already this company through the funds.",
+     "detail": {}
+    }
+   ]
+  }
+ ],
+ "caveats": [
+  "Figures are from each company’s annual filings with the SEC. A company that files under other accounting rules has no figures here.",
+  "Gate 6 only flags filings. It does not judge them: read the filing, then clear the flag or leave it.",
+  "Ranked by gates passed, then by forward P/E against the company’s own average."
+ ]
+}

@@ -30,6 +30,8 @@ export const ROUTES = [
   { path: '/strategies/sector-momentum', h1: 'Sector momentum' },
   { path: '/strategies/dip-margin', h1: 'Margin in a dip' },
   { path: '/strategies/habits', h1: 'My habits' },
+  { path: '/strategies/gates', h1: 'Seven gates' },
+  { path: '/strategies/gates?scenario=fresh', h1: 'Seven gates' },
   { path: '/strategies/habits/replay', h1: 'Replay' },
   { path: '/strategies/habits/replay?rule=long-term', h1: 'Replay' },
   { path: '/research/boards', h1: 'Saved boards' },
