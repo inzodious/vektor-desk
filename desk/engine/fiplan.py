@@ -22,7 +22,7 @@ NO_PLAN = "No flight plan is loaded yet, so there are no lines to track."
 NO_PATHS = "The flight plan carries no scenario paths."
 NO_HOLDINGS = "No holdings yet. The lines appear after the first engine run."
 NO_CASES = "The flight plan does not carry its return cases yet, so there is nothing to re-run."
-NO_HISTORY = "The re-run needs the monthly market history; the engine's monthly job fetches it."
+NO_HISTORY = "The re-run needs the monthly market history; the engine's French job fetches it."
 
 
 def _day(value: object) -> str | None:

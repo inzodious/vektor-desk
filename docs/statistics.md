@@ -854,9 +854,11 @@ Code: `desk.engine.flight.judge(cfg, checkpoint, today)` returns `{value, passed
 | Checkpoint `source` | Reading | Passes when |
 |---|---|---|
 | `positions` | The capped name's share, then each bucket's share | The capped name is at or under its cap and every bucket is within 3 points of its `after_december`. With `expect` on the checkpoint (`shares`, `value_usd`, `cash_usd`, `within_pct`) those are checked instead of the buckets |
-| `realized gains` | Realized short plus long term for the checkpoint's year | Only judged against `expect.realized_usd` (within `within_usd`, else 15%); with no target the reading has no verdict |
+| `realized gains` | Realized short plus long term for the checkpoint's year | Only judged against `expect.realized_usd` (within `within_usd`, else `within_pct`, else 15%); with no target the reading has no verdict |
 | `filing` | A quarter's revenue against the plan's floor (see Revenue floor). The floor is matched by the symbol in the checkpoint's key or name, or `expect.symbol` | Revenue is at or above the floor. Until the filing is read the reading has no verdict |
 | `Desk lab` | The paper run's lead over its benchmark in points, and its day out of 182 or where the paper gate left it. The run is `strategy` on the checkpoint (an id or a list); without it, the longest-running paper strategy with "sector momentum" in its id or title that is not retired | The run is ahead of its benchmark and not retired. Under 20 days there is no verdict |
+| any, with `expect.deposit_usd_per_month` | Deposits into the plan's accounts for the checkpoint's month. A month runs from its 4th to the next month's 3rd, so a transfer sent on the last payday still counts | Deposits reach the amount. Short of it there is no verdict until the window closes, then it fails |
+| any, with `expect.total_usd_flat_market` | The plan's start value plus his net deposits since, plus the plan's payroll for accounts the desk cannot see: what the accounts would read had the market not moved | That total is within 2% of the amount (or `expect.within_pct`). Short of it there is no verdict before the checkpoint's date |
 
 ### FI view against the plan
 
@@ -939,6 +941,20 @@ Code: `desk.engine.slot.floor_view`, served by `GET /api/engine/revenue-floors`.
 | Fourth quarter | Companies do not report it on its own, so it is the year's revenue in the 10-K less the first nine months in the third-quarter 10-Q. Quarters two and three use the year to date the same way, or the three months as filed |
 | When | The reading appears the night after the filing reaches the SEC's company facts. An earnings press release alone does not move it |
 | Reads | `pass`, `fail` or `waiting`; one line each |
+
+### Strategy board
+
+Code: `desk.engine.board`, served by `GET /api/engine/strategy-board`. One answer for the Strategies page; always 200.
+
+| Part | Source | Rule |
+|---|---|---|
+| `verdicts`, `ranked`, `fields`, `method`, `is`, `prices_through` | The stored board, through `desk.decisions.strategyboard.load(cfg)` | Passed through. Each row gains `tone` (`good`, `watch`, `bad`, `plain`; the file's own `tone` wins) and ranked rows gain `chip` (the file's `st`). `source` is `file` |
+| `holdings` | The stored board, with two numbers live | `rel`: the symbol's return for the board's year less the S&P 500's, from the desk's prices, when it has the symbol from the last close of the year before and a close in the last 7 days. `pl`: value less cost of his position in the plan's accounts, when every lot has a cost. `live` names which of the two the desk worked out; the rest are the file's. `chip` is the file's `st`, else `The bar` for an S&P 500 fund, `Working` for `rel` at or above zero, `Not working` below |
+| `paper` | Live, from the paper leaderboard | Every paper run that is not retired: points ahead of its benchmark, calendar and trading days, and `Too young` until 126 trading days, then `Ahead` or `Behind` |
+| `library` | Live, from the strategy library | Counts (`tested`, `held_up`, `within_noise`, `fell_short`), the three tested rows closest to holding up, the rows that held up, and each `not_run` row with its reason. The per-rule rows stay at `rows_at` |
+| `disclosure` | The flight plan | Its disclosure line, as on the scorecard |
+
+With no board stored, `status` is `not_ready`, the three file lists are empty, and `paper` and `library` are still live.
 
 ## Strategy lab
 
@@ -1164,7 +1180,7 @@ Nothing a worker runs needs `own.db`: a screen reads only role `public`, a hand-
 | Table | From | Holds |
 |---|---|---|
 | `factors_daily(series, date, value)` | 5 factors (2x3) and momentum, daily; 3 factors monthly | `mkt_rf`, `smb`, `hml`, `rmw`, `cma`, `rf`, `mom`, and monthly `mkt_rf_m`, `rf_m` (dated the 1st), in percent |
-| `french_returns(set_name, name, date, ret)` | Value-weighted block only | `industry_12`, `industry_49`, and deciles by name: `size_deciles`, `momentum_deciles`, `value_deciles` (book-to-market), `profitability_deciles` (operating profitability), `investment_deciles`. Monthly sets, dated the 1st, suffix `_m`: `size_momentum_25_m` (25 size x prior 12-2), `size_profitability_25_m` (25 size x operating profitability), `earnings_price_m` (all E/P columns: `<= 0`, terciles, quintiles, deciles), `long_reversal_m` (10 by prior 60-13) |
+| `french_returns(set_name, name, date, ret)` | Value-weighted block only | `industry_12`, `industry_49`, and deciles by name: `size_deciles`, `momentum_deciles`, `value_deciles` (book-to-market), `profitability_deciles` (operating profitability), `investment_deciles`. Monthly sets, dated the 1st, suffix `_m`: `size_momentum_25_m` (25 size x prior 12-2), `size_profitability_25_m` (25 size x operating profitability), `earnings_price_m` (all E/P columns: `<= 0`, terciles, quintiles, deciles), `long_reversal_m` (10 by prior 60-13). A set whose name ends in `_m` is monthly and is never a strategy universe; the lab refuses it |
 
 The lab loads a French set only when a spec asks for it, sharing one calendar across the set, so 49 industries over 60 years cost about 40 MB per worker. `FF.MKT` (market plus bill) is built from the factors.
 
@@ -1306,6 +1322,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/caps` | The flight plan's bucket shares, its four cap alerts and the no-buy list (see Flight plan) |
 | `GET /api/engine/gates` | The seven-gate scorecard for the plan's watchlist and his own (see Flight plan) |
 | `POST /api/engine/gates/flag` | Clear or restore one flagged filing `{accession, cleared}`; 400 for a filing the desk does not hold |
+| `GET /api/engine/strategy-board` | The strategy board: stored verdicts and ranking, his holdings with live numbers, paper runs and the library count (see Flight plan) |
 | `GET /api/engine/slot` | The company slot against the S&P 500 from its first purchase, and whether the plan's rule stops new money (see Flight plan) |
 | `GET /api/engine/revenue-floors` | Each revenue floor in the plan against the filed quarter (see Flight plan) |
 | `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |

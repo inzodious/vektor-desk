@@ -1,10 +1,11 @@
 import json
 import sqlite3
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 
 from desk.config import Config
 from desk.db import connect
 from desk.engine import caps, fiplan, slot
+from desk.engine.fi import add_months
 from desk.engine.gate import PAPER_DAYS
 from desk.engine.leaderboard import MIN_DAYS
 from desk.engine.market import et_day
@@ -15,6 +16,8 @@ NEAR_PTS = 3.0
 NEAR_PCT = 15.0
 SHARE_ROOM = 0.01
 LAB_WORDS = ("sector", "momentum")
+DEPOSIT_GRACE = 3
+FLAT_ROOM_PCT = 2.0
 
 
 def plan(cfg: Config) -> dict | None:
@@ -93,7 +96,8 @@ def _realized(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetim
     want = expect.get("realized_usd")
     passed = None
     if isinstance(want, int | float) and not got["unknown"]:
-        room = float(expect["within_usd"]) if isinstance(expect.get("within_usd"), int | float) else abs(want) * NEAR_PCT / 100
+        pct = float(expect["within_pct"]) if isinstance(expect.get("within_pct"), int | float) else NEAR_PCT
+        room = float(expect["within_usd"]) if isinstance(expect.get("within_usd"), int | float) else abs(want) * pct / 100
         passed = abs(total - want) <= room
     return {"value": f"{year} realized {_usd(total)}"[:VALUE_MAX], "passed": passed, "as_of": day or today}
 
@@ -150,7 +154,64 @@ def _lab(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) ->
     return {"value": value[:VALUE_MAX], "passed": passed, "as_of": pick["as_of"]}
 
 
+def _deposits(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) -> dict | None:
+    want = checkpoint["expect"]["deposit_usd_per_month"]
+    rows, _, _, _, today = caps.snapshot(cfg, now=now)
+    stamp = str(checkpoint.get("date") or "")[:7]
+    month = stamp if len(stamp) == 7 and stamp[:4].isdigit() else today[:7]
+    if not rows or not isinstance(want, int | float) or want <= 0:
+        return None
+    _, accounts = caps.scope(rows, the_plan or {})
+    if not accounts:
+        return None
+    opens = (date.fromisoformat(f"{month}-01") + timedelta(days=DEPOSIT_GRACE)).isoformat()
+    closes = (date.fromisoformat(add_months(f"{month}-01", 1)) + timedelta(days=DEPOSIT_GRACE)).isoformat()
+    desk = connect(cfg.desk_db, readonly=True)
+    try:
+        if desk.execute("SELECT 1 FROM sqlite_master WHERE name='cash_flows'").fetchone() is None:
+            return None
+        marks = ", ".join("?" * len(accounts))
+        got = desk.execute(
+            "SELECT coalesce(sum(amount), 0) FROM cash_flows WHERE external_portfolio=1 AND amount > 0 AND date >= ? AND date < ? AND date <= ? "
+            f"AND account IN ({marks})",
+            (opens, closes, today, *accounts),
+        ).fetchone()[0]
+    finally:
+        desk.close()
+    passed = True if got >= want - 0.5 else None if today < closes else False
+    said = date.fromisoformat(f"{month}-01").strftime("%b")
+    return {"value": f"{said} deposits {_usd(got)} of {_usd(want)}"[:VALUE_MAX], "passed": passed, "as_of": today}
+
+
+def _flat(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) -> dict | None:
+    expect = checkpoint["expect"]
+    want = expect["total_usd_flat_market"]
+    if not cfg.desk_db.exists() or not isinstance(want, int | float) or want <= 0:
+        return None
+    desk = connect(cfg.desk_db, readonly=True)
+    try:
+        tables = {r[0] for r in desk.execute("SELECT name FROM sqlite_master WHERE name IN ('engine_views', 'cash_flows')")}
+        row = desk.execute("SELECT body FROM engine_views WHERE name=?", (fiplan.NAME,)).fetchone() if "engine_views" in tables else None
+        bal = json.loads(row[0]).get("balance") if row else None
+        if not bal or not bal.get("accounts") or "cash_flows" not in tables:
+            return None
+        marks = ", ".join("?" * len(bal["accounts"]))
+        put_in = desk.execute(
+            f"SELECT coalesce(sum(amount), 0) FROM cash_flows WHERE external_portfolio=1 AND date > ? AND date <= ? AND account IN ({marks})",
+            (bal["counted_from"], bal["date"], *bal["accounts"]),
+        ).fetchone()[0]
+    finally:
+        desk.close()
+    flat = bal["start_value"] + put_in + sum(a["usd"] for a in bal["assumed"])
+    room = float(expect["within_pct"]) if isinstance(expect.get("within_pct"), int | float) else FLAT_ROOM_PCT
+    reached = flat >= want * (1 - room / 100)
+    due = str(checkpoint.get("date") or "")[:10]
+    passed = True if reached else None if due and et_day(now) < due else False
+    return {"value": f"Flat market {_usd(flat)} of {_usd(want)}"[:VALUE_MAX], "passed": passed, "as_of": bal["date"]}
+
+
 JUDGES = {"positions": _positions, "realized gains": _realized, "filing": _filing, "desk lab": _lab}
+EXPECTS = {"deposit_usd_per_month": _deposits, "total_usd_flat_market": _flat}
 
 
 # ---- The FI line in one sentence ----
@@ -171,7 +232,8 @@ def scenario_line(cfg: Config, today: date) -> str | None:
 
 
 def judge(cfg: Config, checkpoint: dict, today: date, *, the_plan: dict | None = None) -> dict | None:
-    fn = JUDGES.get(str(checkpoint.get("source") or "").strip().lower())
+    expect = checkpoint.get("expect") if isinstance(checkpoint.get("expect"), dict) else {}
+    fn = next((f for key, f in EXPECTS.items() if key in expect), None) or JUDGES.get(str(checkpoint.get("source") or "").strip().lower())
     if fn is None:
         return None
     the_plan = the_plan if the_plan is not None else plan(cfg)

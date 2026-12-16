@@ -3,11 +3,11 @@ from datetime import UTC, datetime, timedelta
 
 from desk.config import Config
 from desk.db import connect
-from desk.engine.french import PORTFOLIO_FILES
 from desk.engine.lab import fund, listrules
 from desk.engine.lab.data import PUBLIC_ROLE, SCREEN_KIND, NotReady, data_path, ledger_path
 from desk.engine.lab.library import TRANSFORMS, catalog
 from desk.engine.lab.rulebook import RULES
+from desk.engine.lab.spec import FRENCH_SETS
 
 __all__ = ["NotReady", "company_figures", "daily", "desk_view", "eligible", "features", "grammar", "pending_reviews", "rules", "strategies", "universe_ready"]
 
@@ -38,7 +38,7 @@ def grammar() -> dict:
             'after the list date; under 90% of the list priced, a pass is research only. {"type": "screen", "min_history_days": 300, "min_price": 5}',
             "small_caps": 'point-in-time US small caps from insider-filing names since 2016; min_price (default 2); benchmark IWM. {"type": "small_caps"}',
             "french": "Ken French research portfolios, no survivorship bias, daily from 1963 on the factor calendar. set: "
-            + " | ".join(PORTFOLIO_FILES)
+            + " | ".join(FRENCH_SETS)
             + '. {"type": "french", "set": "industry_12"}. members: ["hi"] keeps only the portfolios whose name starts that way. '
             "Benchmark defaults to FF.MKT; a pass is research only, never paper",
         },

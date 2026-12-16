@@ -190,6 +190,8 @@ def test_the_tax_checkpoint_reads_the_year_and_only_judges_against_a_target_it_w
     assert flight.judge(cfg, point, date(2026, 11, 4)) == {"value": "2026 realized -$180", "passed": None, "as_of": "2026-11-04"}
     assert flight.judge(cfg, point | {"expect": {"realized_usd": -200, "within_usd": 50}}, date(2026, 11, 4))["passed"] is True
     assert flight.judge(cfg, point | {"expect": {"realized_usd": 1000}}, date(2026, 11, 4))["passed"] is False
+    assert flight.judge(cfg, point | {"expect": {"realized_usd": -150, "within_pct": 10}}, date(2026, 11, 4))["passed"] is False
+    assert flight.judge(cfg, point | {"expect": {"realized_usd": -150, "within_pct": 25}}, date(2026, 11, 4))["passed"] is True
     assert flight.judge(cfg, point | {"date": "2027-12-31"}, date(2026, 11, 4)) is None
 
 
