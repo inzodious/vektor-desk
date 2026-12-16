@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { MONDAY_MIDDAY, ROUTES, overflow, record, watchErrors } from './helpers.js';
+import { MONDAY_MIDDAY, ROUTES, noBoard, overflow, record, watchErrors } from './helpers.js';
 
 const NIGHT = JSON.parse(readFileSync(new URL('../src/fixtures/overnight.json', import.meta.url), 'utf8'));
 
@@ -79,7 +79,8 @@ test('What ran overnight is a closed fold that lists each step with the line it 
 test('each door opens the page it promises', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('morning').locator('[data-door="strategies"]').click();
-  await expect(page).toHaveURL(/\/strategies$/);
+  await expect(page).toHaveURL(/\/strategies#library$/);
+  await expect(page.getByTestId('board-library')).toHaveAttribute('open', '');
   await expect(page.getByTestId('library')).toBeVisible();
 
   await page.goto('/');
@@ -128,6 +129,7 @@ test('a desk that does not serve them yet says so, and one that fails says that'
 // ---------- strategies ----------
 test('Strategies leads with the overnight table, grouped by kind, with honest words', async ({ page }) => {
   const errors = watchErrors(page);
+  await noBoard(page);
   await page.goto('/strategies');
   await expect(page.getByTestId('strat-count')).toHaveText('24');
   await expect(page.locator('.ph-big')).toContainText('of 26 tested overnight · 5 held up · 7 on paper or eligible');
@@ -183,6 +185,7 @@ test('Strategies leads with the overnight table, grouped by kind, with honest wo
 });
 
 test('before the first night the table lists every strategy with its reason, and an older desk shows the race alone', async ({ page }) => {
+  await noBoard(page);
   await page.goto('/strategies?scenario=fresh');
   const lib = page.getByTestId('library');
   await expect(lib).toContainText('On tonight’s list');
@@ -768,6 +771,7 @@ test('the next links chain from the Bridge through the desk and back', async ({ 
 });
 
 test('an older desk note gets the Held up legend above it, once', async ({ page }) => {
+  await noBoard(page);
   const LIB = JSON.parse(readFileSync(new URL('../src/fixtures/lab.library.json', import.meta.url), 'utf8'));
   await page.route('**/api/lab/library*', (route) => route.fulfill({ json: { ...LIB, note: 'Every result is out of sample.' } }));
   await page.goto('/strategies');
@@ -786,6 +790,7 @@ test('an older desk note gets the Held up legend above it, once', async ({ page 
 
 test('a library of 60 stays short: three rows a kind with counts, the rest behind Show all', async ({ page }) => {
   const errors = watchErrors(page);
+  await noBoard(page);
   await page.goto('/strategies?scenario=big');
   const lib = page.getByTestId('library');
   await expect(lib.locator('.card-head .chip')).toContainText('59 of 61 tested');

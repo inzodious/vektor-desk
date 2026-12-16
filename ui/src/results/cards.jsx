@@ -367,7 +367,7 @@ export function PaperCard({ pack, i }) {
       <div className="card-head">
         <span className="tag sky">Paper race</span>
         <span className="acts">
-          <Link className="link" to="/strategies">
+          <Link className="link" to="/strategies#library">
             Leaderboard
           </Link>
         </span>

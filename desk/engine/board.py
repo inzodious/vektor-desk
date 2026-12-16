@@ -1,11 +1,12 @@
 import importlib
+import json
 import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
 from desk.config import Config
 from desk.db import connect
-from desk.engine import caps, flight, leaderboard, paper_exec, slot
+from desk.engine import boardmodel, caps, flight, leaderboard, paper_exec, slot
 from desk.engine.compare import price_book
 from desk.engine.lab import shelf
 from desk.engine.lots import current_lots
@@ -18,6 +19,8 @@ NO_BOARD = "No strategy board is stored yet. The paper strategies and the librar
 TONES = {"passes": "good", "working": "good", "ahead": "good", "watch": "watch", "below a coin flip": "watch", "not working": "bad", "behind": "bad"}
 TICKER = re.compile(r"\b[A-Z][A-Z.]{1,5}\b")
 LIBRARY_AT = "/api/lab/library"
+RANK = {"ref": 0, "basket": 1}
+NOT_YET = "The Desk has not recomputed this board yet; it does on its next engine run."
 
 # ---- The stored board ----
 
@@ -203,6 +206,52 @@ def holdings(rows: list[dict], conn: sqlite3.Connection | None, held: list[dict]
     return out
 
 
+# ---- The Desk's own weekly numbers over the advisor's ----
+
+
+def model(conn: sqlite3.Connection | None, body: dict) -> dict:
+    row = None
+    if conn is not None and conn.execute("SELECT 1 FROM sqlite_master WHERE name='engine_views'").fetchone():
+        row = conn.execute("SELECT body FROM engine_views WHERE name=?", (boardmodel.NAME,)).fetchone()
+    got = json.loads(row[0]) if row else None
+    if not isinstance(got, dict) or got.get("key") != boardmodel.key(body):
+        return {"status": "not_ready", "note": NOT_YET, "ranked": {}, "holdings": {}}
+    return got
+
+
+def recomputed(rows: list[dict], got: dict) -> list[dict]:
+    return [r | (got.get(r.get("s")) or {"model": "file", "model_note": None}) for r in rows]
+
+
+def ranked(rows: list[dict]) -> list[dict]:
+    if not any(r["model"] == "desk" for r in rows):
+        return rows
+    return sorted(rows, key=lambda r: (RANK.get(r.get("k"), 2), -(r.get("b5") or 0.0)))
+
+
+def summary(got: dict, rows: list[dict]) -> dict:
+    mine = sum(r["model"] == "desk" for r in rows)
+    return {
+        "status": got.get("status"),
+        "note": got.get("note"),
+        "computed": got.get("computed"),
+        "prices_through": got.get("prices_through"),
+        "benchmark": got.get("benchmark"),
+        "french_through": got.get("french_through"),
+        "every_days": boardmodel.EVERY_DAYS,
+        "desk_rows": mine,
+        "file_rows": len(rows) - mine,
+    }
+
+
+def method(body: dict, got: dict) -> dict:
+    said = body.get("method") if isinstance(body.get("method"), dict) else {}
+    if got.get("status") != "ok":
+        return said
+    keys = ("computed", "benchmark", "returns", "momentum_cutoffs_pts", "momentum_cutoffs_from", "edges_pts", "french_through")
+    return said | {"desk": {k: got.get(k) for k in keys}}
+
+
 # ---- The answer ----
 
 
@@ -229,26 +278,31 @@ def view(cfg: Config, *, now: datetime | None = None) -> dict:
             "holdings": [],
             "fields": {},
             "method": {},
+            "model": None,
             "paper": racing,
             "library": library(cfg),
             "note": NO_BOARD,
         }
         if not body:
             return out
-        through = str(body.get("prices_through") or body.get("written") or today)
+        got = model(conn, body)
+        top, own = recomputed(_rows(body, "ranked"), got.get("ranked") or {}), recomputed(_rows(body, "holdings"), got.get("holdings") or {})
+        desk = any(r["model"] == "desk" for r in top + own)
+        through = str((got.get("prices_through") if desk else None) or body.get("prices_through") or body.get("written") or today)
         year = int(through[:4]) if through[:4].isdigit() else int(today[:4])
         return out | {
             "status": "ok",
-            "source": "file",
+            "source": "desk" if desk else "file",
             "written": body.get("written"),
-            "prices_through": body.get("prices_through"),
+            "prices_through": through if desk else body.get("prices_through"),
             "year": year,
             "is": body.get("is"),
             "verdicts": [v | {"tone": tone(v.get("verdict"), v.get("tone"))} for v in _rows(body, "verdicts")],
-            "ranked": [r | {"chip": r.get("st") or None, "tone": tone(r.get("st"), r.get("tone"))} for r in _rows(body, "ranked")],
-            "holdings": holdings(_rows(body, "holdings"), conn, mine, lots, core(plan), year, day),
+            "ranked": [r | {"chip": r.get("st") or None, "tone": tone(r.get("st"), r.get("tone"))} for r in ranked(top)],
+            "holdings": holdings(own, conn, mine, lots, core(plan), year, day),
             "fields": body.get("fields") if isinstance(body.get("fields"), dict) else {},
-            "method": body.get("method") if isinstance(body.get("method"), dict) else {},
+            "method": method(body, got),
+            "model": summary(got, top + own),
             "note": None,
         }
     finally:

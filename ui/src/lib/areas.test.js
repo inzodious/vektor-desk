@@ -10,7 +10,7 @@ describe('menu', () => {
 
   it('groups the subtabs the way the menu reads', () => {
     expect(PORTFOLIO_TABS.map((t) => t.label)).toEqual(['Holdings', 'Stock plans', 'Risk', 'Tax']);
-    expect(STRATEGY_TABS.map((t) => t.label)).toEqual(['Race', 'Mixes', 'My habits', 'Seven gates']);
+    expect(STRATEGY_TABS.map((t) => t.label)).toEqual(['Board', 'Mixes', 'My habits', 'Seven gates']);
     expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Desk', 'Crew', 'Data', 'Box', 'Risk check', 'First run']);
   });
 });

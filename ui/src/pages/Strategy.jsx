@@ -563,7 +563,7 @@ export default function Strategy() {
   const foot = (
     <>
       <AreaTabs area="strategies" />
-      <Link className="btn sm ghost" to={isRule ? '/strategies/habits' : '/strategies'}>
+      <Link className="btn sm ghost" to={isRule ? '/strategies/habits' : '/strategies#library'}>
         <Icon name="right" className="mirror" />
         {isRule ? 'My habits' : 'The race'}
       </Link>
