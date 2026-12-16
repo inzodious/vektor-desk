@@ -21,12 +21,13 @@ test('bridge shows live value, four KPI tiles, what changed and the steps due', 
   expect(errors).toEqual([]);
 });
 
-test('the Bridge, with This morning on top, stays within a screen and a half on a desktop and three phone screens', async ({ page }) => {
+test('the Bridge, with the flight plan and This morning on top, stays within 1.7 screens on a desktop and 3.3 phone screens', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('steps-due').locator('.sp-step').first()).toBeVisible();
   await expect(page.getByTestId('today-run').locator('.run-stage')).toHaveCount(5);
+  await expect(page.getByTestId('flight-plan')).toBeVisible();
   const { height, wide } = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, wide: window.innerWidth }));
-  expect(height).toBeLessThanOrEqual(wide < 600 ? 844 * 3 : 1350);
+  expect(height).toBeLessThanOrEqual(wide < 600 ? 2785 : 1530);
 });
 
 test('the holdings drawer shows the departures board and links to Portfolio', async ({ page }) => {

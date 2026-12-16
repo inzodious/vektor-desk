@@ -1900,4 +1900,6 @@ a.fp-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 }
 @media (max-width: 560px) {
   .cp .ns-more > div { grid-template-columns: minmax(0, 1fr); }
+  .fp-tiles { gap: 8px; }
+  .fp-tile { gap: 6px; padding: 10px 12px; }
 }
