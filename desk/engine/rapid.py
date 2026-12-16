@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from desk.engine.market import ProviderError
+from desk.engine.market import ProviderError, wire
 
 KEY = "RAPIDAPI_KEY"
 AV, FMP, YH = "alphavantage", "fmp", "yhfinance"
@@ -189,7 +189,7 @@ def av_daily(http, symbol: str, api_key: str, start: str, today: date | None = N
     src = BY_NAME[AV]
     today = today or datetime.now(UTC).date()
     size = "compact" if date.fromisoformat(start) >= today - timedelta(days=COMPACT_DAYS - 10) else "full"
-    params = {"function": "TIME_SERIES_DAILY_ADJUSTED", "symbol": symbol, "outputsize": size, "datatype": "json"}
+    params = {"function": "TIME_SERIES_DAILY_ADJUSTED", "symbol": wire(symbol), "outputsize": size, "datatype": "json"}
     body = ask(http, src, "/query", params, api_key, symbol) or {}
     if "Error Message" in body:
         raise ProviderError(f"{src.title} has no daily prices for {symbol}")
@@ -215,14 +215,14 @@ def av_daily(http, symbol: str, api_key: str, start: str, today: date | None = N
 
 
 def fmp_daily(http, symbol: str, api_key: str, start: str) -> list[dict]:
-    body = ask(http, BY_NAME[FMP], f"/v3/historical-price-full/{symbol}", {"from": start}, api_key, symbol) or {}
+    body = ask(http, BY_NAME[FMP], f"/v3/historical-price-full/{wire(symbol)}", {"from": start}, api_key, symbol) or {}
     rows = body.get("historical") or [] if isinstance(body, dict) else []
     out = [_bar(str(r.get("date"))[:10], r.get("open"), r.get("high"), r.get("low"), r.get("close"), r.get("adjClose"), r.get("volume")) for r in rows]
     return sorted((b for b in out if b and b["date"] >= start), key=lambda b: b["date"])
 
 
 def yh_daily(http, symbol: str, api_key: str, start: str) -> list[dict]:
-    params = {"symbol": symbol, "interval": "1d", "diffandsplits": "false"}
+    params = {"symbol": wire(symbol), "interval": "1d", "diffandsplits": "false"}
     body = ask(http, BY_NAME[YH], "/api/v1/markets/stock/history", params, api_key, symbol) or {}
     rows = body.get("body") or {} if isinstance(body, dict) else {}
     out = []
