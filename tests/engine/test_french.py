@@ -55,6 +55,17 @@ SIZE_CSV = """This file was created by CMPT_ME_RETS_DAILY.
 ,<= 0,Lo 30,Med 40,Hi 30,Lo 20,Qnt 2,Qnt 3,Qnt 4,Hi 20,Lo 10,Dec 2,Dec 3,Dec 4,Dec 5,Dec 6,Dec 7,Dec 8,Dec 9,Hi 10
 19630701,-99.99,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
 """
+PORTFOLIO_M_CSV = """This file was created by CMPT_ME_PRIOR_RETS using the 202510 CRSP database.
+
+  Average Value Weighted Returns -- Monthly
+,SMALL LoPRIOR,ME1 PRIOR2,BIG HiPRIOR
+192701,   1.10,   -0.50,   2.25
+192702,  -99.99,    0.75,   1.50
+
+  Average Equal Weighted Returns -- Monthly
+,SMALL LoPRIOR,ME1 PRIOR2,BIG HiPRIOR
+192701,   9,   9,   9
+"""
 INDUSTRY_CSV = (
     """This file was created by CMPT_IND_RETS_DAILY.
 
@@ -106,6 +117,10 @@ class Http:
             "Portfolios_Formed_on_OP_Daily_CSV.zip": SIZE_CSV,
             "Portfolios_Formed_on_INV_Daily_CSV.zip": SIZE_CSV,
             "F-F_Research_Data_Factors_CSV.zip": MONTHLY_CSV,
+            "25_Portfolios_ME_Prior_12_2_CSV.zip": PORTFOLIO_M_CSV,
+            "25_Portfolios_ME_OP_5x5_CSV.zip": PORTFOLIO_M_CSV,
+            "Portfolios_Formed_on_E-P_CSV.zip": PORTFOLIO_M_CSV,
+            "10_Portfolios_Prior_60_13_CSV.zip": PORTFOLIO_M_CSV,
         }
         name = url.rsplit("/", 1)[-1]
         if name in files:
@@ -139,6 +154,9 @@ def test_french_job_fills_factors_and_portfolios_and_waits_a_month(desk_db):
     size = desk_db.execute("SELECT name, ret FROM french_returns WHERE set_name='size_deciles' AND date='1963-07-02' ORDER BY ret").fetchall()
     assert [r[0] for r in size] == list(french.DECILES) and size[0][1] == 1.5
     assert desk_db.execute("SELECT count(*) FROM french_returns WHERE set_name='industry_12'").fetchone()[0] == 24
+    monthly = desk_db.execute("SELECT name, date, ret FROM french_returns WHERE set_name='size_momentum_25_m' ORDER BY date, name").fetchall()
+    assert [tuple(r) for r in monthly][:3] == [("BIG HiPRIOR", "1927-01-01", 2.25), ("ME1 PRIOR2", "1927-01-01", -0.5), ("SMALL LoPRIOR", "1927-01-01", 1.1)]
+    assert len(monthly) == 5
     calls = len(http.calls)
     french.run(desk_db, http, now=now)
     assert len(http.calls) == calls + 2

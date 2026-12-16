@@ -53,7 +53,7 @@ def wanted(conn: sqlite3.Connection, now: datetime) -> list[str]:
 
 def _ask(http, api_key: str, symbol: str, function: str) -> dict:
     src = rapid.BY_NAME[rapid.AV]
-    body = rapid.ask(http, src, "/query", {"function": function, "symbol": symbol}, api_key, symbol) or {}
+    body = rapid.ask(http, src, "/query", {"function": function, "symbol": rapid.wire(symbol)}, api_key, symbol) or {}
     if not isinstance(body, dict):
         raise ProviderError(f"{src.title} sent something other than figures for {symbol}")
     if body.get("Error Message"):

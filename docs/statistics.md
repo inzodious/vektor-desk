@@ -24,7 +24,7 @@ Siblings: [architecture.md](architecture.md) (mirror, compose app), [agents.md](
 | **Alpaca market data** (paper keys, free plan) | Daily bars for the small-cap universe, raw and split/dividend adjusted, plus the asset list (exchange, tradable) | `data.alpaca.markets` is a fixed constant, read only; the asset list comes from the paper trading host via `desk.paper_check.paper_base()`. SIP feed by default (`DESK_ALPACA_FEED`), 20 minutes behind, so bars end there | Weekdays 19:30 ET |
 | **SEC EDGAR** | Filings index, XBRL company facts (revenue, margins, share count), Form 4 insider trades, N-PORT fund holdings | Free; a `User-Agent` with contact details is required (`DESK_SEC_USER_AGENT`), at most 10 requests a second | Nightly for holdings and watchlist |
 | **FRED** (free key, `FRED_API_KEY`) | Risk-free rate (3-month T-bill), 10y and 2y yields, CPI, high-yield spread, VIX close | Free key, generous rate limit | Nightly |
-| **Ken French data library** | Daily and monthly Fama-French 5 factors plus momentum, US market back to 1926 | Free CSV ([library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.French/data_library.html)) | Monthly |
+| **Ken French data library** | Daily and monthly Fama-French 5 factors plus momentum, US market back to 1926, daily decile and industry portfolios, and four monthly portfolio sets (see [French files](#french-files)) | Free CSV ([library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.French/data_library.html)); monthly files run 1 to 2 months behind | Weekly |
 
 Escape Vektor's `priceCloses` only refresh when Joshua opens it, so they can lag. Price sources, in order:
 
@@ -50,6 +50,9 @@ A held symbol is fetched from Tiingo unless the mirror already has a close for t
 | An error | Asked again next run; a rate limit or no answer also ends the run. A name is parked only when Tiingo says "no prices" and has never had a bar for it: 7 days, or 20 hours for a held name |
 | Result | `fetched`, `advanced` (a new bar landed), `behind` (answered with nothing new for `target`), `unpriced`, `errors`, `left`, and `detail`, one sentence the jobs page keeps |
 | Lock | `engine-backfill` only, never `engine-daily`; each name is its own short write, the request itself holds nothing |
+| Plan and board names | Each run reads the stored flight plan (`desk.decisions.flightplan.load`: `watchlist[].symbol`, `berkshire.symbol`, `new_money.split` keys, `buckets[].symbols`) and the strategy board (`desk.decisions.strategyboard.load` when it exists: `ranked[]` and `holdings[]` `s` or `symbol`, `verdicts[].symbols`). Anything shaped like a ticker gets role `plan`: refreshed daily, full history from `DESK_BACKFILL_START` (2005-01-01) on first ask. A missing or broken file adds nothing and warns nothing |
+| Class shares | Stored as `BRK.B`. Sent as `BRK-B` to Tiingo, Alpha Vantage, FMP and YH (`market.wire`); `BRK/B` from a broker goes out the same way |
+| Dividends | `price_bars(symbol, date, open, high, low, close, adj_close, volume, div_cash, split_factor)`; the source of each bar is in `prices_daily.source`. Tiingo and Alpha Vantage fill `div_cash` and `split_factor`; FMP and YH bars carry `adj_close` only (`div_cash` 0, `split_factor` 1). Total return = `adj_close` change, or close plus `div_cash` on the ex-date |
 
 **`GET /api/engine/backfill`.** `{target, asks, limits, used, last_run, symbols, backups, earnings}`. `backups`: `{key_set (from the last earnings run: false when it was skipped for no key, null before any run; the API service can't see the key itself), providers: [{name, title, per_minute, limits, used: {day, month}, last_error: {at, symbol, error}}]}`. `earnings`: `{asked, with_quarters, errors: [{symbol, at, error}] (newest 50), last_run}`. Each symbol: `symbol, role, priority, daily, first_bar, last_bar, fetched_at, error, parked_until, behind, due`. `last_run` is the newest run's `finished_at, ok, detail` and name lists. Read-only; no account data.
 
@@ -1156,12 +1159,12 @@ Nothing a worker runs needs `own.db`: a screen reads only role `public`, a hand-
 
 ### As built (phase 9b)
 
-**French data.** Engine job `french` (first of the engine's steps in the night's order, `"overnight": 100`, with 00:30 as its fallback time, so new files reach the same night's `lab-export`; skips files fetched in the last 25 days) downloads the daily zips into `desk.db`:
+<a id="french-files"></a>**French data.** Engine job `french` (first of the engine's steps in the night's order, `"overnight": 100`, with 00:30 as its fallback time, so new files reach the same night's `lab-export`; skips files fetched in the last 7 days, so each file is refreshed weekly) downloads the zips into `desk.db`:
 
 | Table | From | Holds |
 |---|---|---|
 | `factors_daily(series, date, value)` | 5 factors (2x3) and momentum, daily; 3 factors monthly | `mkt_rf`, `smb`, `hml`, `rmw`, `cma`, `rf`, `mom`, and monthly `mkt_rf_m`, `rf_m` (dated the 1st), in percent |
-| `french_returns(set_name, name, date, ret)` | Value-weighted block only | `industry_12`, `industry_49`, and deciles by name: `size_deciles`, `momentum_deciles`, `value_deciles` (book-to-market), `profitability_deciles` (operating profitability), `investment_deciles` |
+| `french_returns(set_name, name, date, ret)` | Value-weighted block only | `industry_12`, `industry_49`, and deciles by name: `size_deciles`, `momentum_deciles`, `value_deciles` (book-to-market), `profitability_deciles` (operating profitability), `investment_deciles`. Monthly sets, dated the 1st, suffix `_m`: `size_momentum_25_m` (25 size x prior 12-2), `size_profitability_25_m` (25 size x operating profitability), `earnings_price_m` (all E/P columns: `<= 0`, terciles, quintiles, deciles), `long_reversal_m` (10 by prior 60-13) |
 
 The lab loads a French set only when a spec asks for it, sharing one calendar across the set, so 49 industries over 60 years cost about 40 MB per worker. `FF.MKT` (market plus bill) is built from the factors.
 
@@ -1336,7 +1339,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | Every 5 minutes, any hour | `restate` ("Catch the book up"): exits at once unless official closes landed for a provisional day or the book is behind the last finished session; then the daily pass and the review run again and the debrief is asked for. Never twice on the same closes |
 | Weekdays 08:35, 17:35 and 17:45 ET | `review`: day, week, month and year packs. 17:35 follows the engine run; 17:45 picks up that evening's discount days; the 17:46 debrief waits while `engine-daily` or `engine-review` is running, so it follows this run directly; 08:35 finalises yesterday once late fund prices are in |
 | Daily 10:30 and 14:30 ET | `public`: the public stock list; fetches only when the stored list is over 6 days old or incomplete |
-| Nightly 00:30 | `french` (a file is fetched only when its rows are missing or it is over 25 days old): daily and monthly factors and portfolios from the Ken French library. The Monte Carlo and factor exposure refresh with each core run |
+| Nightly 00:30 | `french` (a file is fetched only when its rows are missing or it is over 7 days old): daily and monthly factors and portfolios from the Ken French library. The Monte Carlo and factor exposure refresh with each core run |
 
 ### When a run skips
 
