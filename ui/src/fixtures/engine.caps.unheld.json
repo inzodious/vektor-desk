@@ -1,0 +1,26 @@
+{
+ "as_of": "2026-11-09",
+ "today": "2026-11-09",
+ "plan": {
+  "name": "Sample flight plan",
+  "written": "2026-11-02"
+ },
+ "accounts": [],
+ "total": null,
+ "buckets": [],
+ "alerts": [],
+ "note": "No holdings are loaded yet, so the buckets have nothing to measure.",
+ "no_buy": [
+  {
+   "symbol": "ACME",
+   "sold": "2026-11-03",
+   "until": "2026-12-04",
+   "days_left": 25,
+   "loss": 310,
+   "sold_in": [
+    "individual-1111"
+   ],
+   "line": "No ACME buy in any account, the HSA included, until 2026-12-04: it would wash the $310 loss from 2026-11-03."
+  }
+ ]
+}

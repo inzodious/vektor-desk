@@ -1903,3 +1903,43 @@ a.fp-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .fp-tiles { gap: 8px; }
   .fp-tile { gap: 6px; padding: 10px 12px; }
 }
+
+/* ---------- buckets against their caps ---------- */
+.cap-list { display: grid; gap: 2px; }
+.cap-row > summary { display: grid; grid-template-columns: 170px minmax(0, 1fr) 84px 104px; gap: 6px 14px; align-items: center; padding: 9px 6px; border-radius: 10px; cursor: pointer; list-style: none; }
+.cap-row > summary::-webkit-details-marker { display: none; }
+.cap-row > summary:hover { background: var(--track); }
+.cap-row > summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.cap-name { font-size: 13.5px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.cap-track { position: relative; height: 22px; border-radius: 4px; background: linear-gradient(var(--track), var(--track)) left center / 100% 2px no-repeat; }
+.cap-bar { position: absolute; left: 0; top: 5px; height: 12px; display: flex; gap: 2px; min-width: 3px; }
+.cap-bar i { display: block; min-width: 2px; background: var(--s1); }
+.cap-bar i:last-child { border-radius: 0 4px 4px 0; }
+.cap-track.over .cap-bar i { background: var(--mustard); }
+.cap-tick { position: absolute; top: 0; width: 2px; height: 22px; margin-left: -1px; background: var(--ink); border-radius: 1px; box-shadow: 0 0 0 1px var(--card); }
+.cap-tick.target { background: repeating-linear-gradient(180deg, var(--ink-3) 0 4px, transparent 4px 7px); box-shadow: none; }
+.cap-key-target { width: 2px !important; height: 12px !important; background: repeating-linear-gradient(180deg, var(--ink-3) 0 4px, transparent 4px 7px) !important; }
+.cap-num { text-align: right; font-weight: 800; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+.cap-num small { display: block; font-weight: 700; font-size: 11px; color: var(--ink-3); }
+.cap-row > summary .chip { justify-self: end; white-space: nowrap; }
+.cap-more { margin: 2px 6px 10px 190px; display: grid; gap: 6px; font-size: 12.5px; max-width: 460px; }
+.cap-more p { margin: 0; color: var(--ink); }
+.cap-legend { margin: 8px 0 0 6px; }
+.cap-alerts { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-2); display: grid; gap: 4px; }
+.cap-alerts .kicker { margin-left: 6px; }
+.cap-line { margin: 0 6px 10px; font-size: 12.5px; color: var(--ink); max-width: 720px; }
+.cap-guard { margin-top: 10px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line); }
+.cap-guard > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 9px 12px; cursor: pointer; list-style: none; font-size: 13px; color: var(--ink); border-radius: 12px; }
+.cap-guard > summary::-webkit-details-marker { display: none; }
+.cap-guard > summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.cap-guard > summary svg { width: 16px; height: 16px; color: var(--teal); flex: none; }
+.cap-guard .cap-line { margin: 0 12px 10px 38px; }
+@media (max-width: 760px) {
+  .cap-row > summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .cap-row > summary .cap-name { grid-column: 1; grid-row: 1; }
+  .cap-row > summary .chip { grid-column: 2; grid-row: 1; }
+  .cap-row > summary .cap-track { grid-column: 1; grid-row: 2; }
+  .cap-row > summary .cap-num { grid-column: 2; grid-row: 2; }
+  .cap-more { margin-left: 6px; }
+  .cap-guard .cap-line { margin-left: 12px; }
+}

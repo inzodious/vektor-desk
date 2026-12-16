@@ -5,6 +5,7 @@ import { Kpi } from '../components/Kpi.jsx';
 import { LineChart } from '../components/LineChart.jsx';
 import { Panel } from '../components/Panel.jsx';
 import { Scatter } from '../components/Scatter.jsx';
+import { Caps } from '../lab/Caps.jsx';
 import { Factors } from '../lab/Factors.jsx';
 import { LabHero } from '../lab/parts.jsx';
 import { useLive } from '../live/context.js';
@@ -241,6 +242,7 @@ export default function Risk() {
           )
         }
       />
+      <Caps />
       <GapGate k="portfolio.risk" icon="shield" title="Risk has nothing to measure yet" hasData={m.rows.length > 0}>
         <section className="kpis kpis-6" data-testid="risk-kpis">
           {kpis.map((k, i) => (

@@ -1,0 +1,122 @@
+{
+ "as_of": "2026-11-09",
+ "today": "2026-11-09",
+ "plan": {
+  "name": "Sample flight plan",
+  "written": "2026-11-02"
+ },
+ "accounts": [
+  "individual-1111"
+ ],
+ "total": 16308,
+ "buckets": [
+  {
+   "key": "funds",
+   "name": "Index funds",
+   "share_pct": 87.1,
+   "value": 14204.27,
+   "target_pct": 80,
+   "cap_pct": null,
+   "status": "ok",
+   "rule": "Everything new goes here.",
+   "symbols": [
+    {
+     "symbol": "FXAIX",
+     "share_pct": 64.1,
+     "value": 10453.43
+    },
+    {
+     "symbol": "VXUS",
+     "share_pct": 13,
+     "value": 2120.04
+    },
+    {
+     "symbol": "BND",
+     "share_pct": 10,
+     "value": 1630.8
+    }
+   ]
+  },
+  {
+   "key": "sleeve",
+   "name": "Company picks",
+   "share_pct": 3,
+   "value": 489.24,
+   "target_pct": null,
+   "cap_pct": 15,
+   "status": "ok",
+   "rule": "Seven gates first.",
+   "symbols": [
+    {
+     "symbol": "NOVA",
+     "share_pct": 3,
+     "value": 489.24
+    }
+   ]
+  },
+  {
+   "key": "breakthrough",
+   "name": "Breakthrough names",
+   "share_pct": 9,
+   "value": 1467.72,
+   "target_pct": null,
+   "cap_pct": 10,
+   "status": "ok",
+   "rule": "No new money.",
+   "symbols": [
+    {
+     "symbol": "ACME",
+     "share_pct": 9,
+     "value": 1467.72
+    }
+   ]
+  },
+  {
+   "key": "cash",
+   "name": "Cash",
+   "share_pct": 0.9,
+   "value": 146.77,
+   "target_pct": 0,
+   "cap_pct": null,
+   "status": "ok",
+   "rule": "Only what a trade needs.",
+   "symbols": []
+  }
+ ],
+ "alerts": [
+  {
+   "id": "acme_cap",
+   "status": "ok",
+   "line": "ACME is 9.0% of the account, inside 10%.",
+   "share_pct": 9,
+   "cap_pct": 8,
+   "symbols": [
+    "ACME"
+   ],
+   "trim_above_pct": 10,
+   "trim_usd": null
+  },
+  {
+   "id": "breakthrough_cap",
+   "status": "ok",
+   "line": "Breakthrough names are 9.0% of the account, inside the 10% cap.",
+   "share_pct": 9,
+   "cap_pct": 10,
+   "symbols": [
+    "ACME"
+   ]
+  },
+  {
+   "id": "berkshire_cap",
+   "status": "ok",
+   "line": "BIGB is 0.0% of the account, inside its 6% cap.",
+   "share_pct": 0,
+   "cap_pct": 6,
+   "symbols": [
+    "BIGB"
+   ]
+  }
+ ],
+ "note": null,
+ "no_buy": []
+}
