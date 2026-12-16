@@ -20,6 +20,7 @@ KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$")
 EVERY = re.compile(r"^every (\d{2})-(\d{2})$")
 MONTHLY = "every month"
 DESK_SOURCES = ("positions", "realized gains", "desk lab", "filing")
+DESK_EXPECTS = ("deposit_usd_per_month", "total_usd_flat_market")
 PATH = "/api/decisions/flight-plan/checkpoints"
 STATES = ("ahead", "due", "passed", "missed")
 
@@ -146,6 +147,8 @@ def judged_by(c: dict) -> str:
     if c.get("judged_by") in ("desk", "you"):
         return c["judged_by"]
     if c.get("date") == MONTHLY and cardcheck.is_card(c):
+        return "desk"
+    if isinstance(c.get("expect"), dict) and any(k in c["expect"] for k in DESK_EXPECTS):
         return "desk"
     return "desk" if str(c.get("source") or "").strip().lower() in DESK_SOURCES else "you"
 

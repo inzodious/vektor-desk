@@ -357,3 +357,14 @@ def test_a_card_at_zero_passes_and_past_due_does_not(cfg, now, engine):
     bank(cfg, [(card(STATEMENT | {"dueDate": "2026-12-25", "overdue": True}), "2026-12-27T13:00:00Z")])
     assert states(cfg, now + timedelta(days=52))["card-full-2026-12"] == ("missed", "desk", "A card shows past due")
     assert checkpoint_line(cfg, today=date(2026, 12, 31)) == "Checkpoint not met: Card paid in full. A card shows past due."
+
+
+def test_a_checkpoint_the_engine_can_answer_is_judged_by_the_desk(cfg, now, engine):
+    readings, calls = engine
+    deposits = {"key": "auto", "date": "2026-11-27", "name": "Monthly deposits", "source": "bank activity", "expect": {"deposit_usd_per_month": 500}}
+    review = {"key": "review", "date": "2026-12-01", "name": "Review", "source": "balances", "expect": {"total_usd_flat_market": 9000}}
+    save(cfg, PLAN | {"checkpoints": [deposits, review, {"key": "other", "date": "2026-12-01", "name": "Other", "source": "balances"}]}, now=now)
+    readings["auto"] = {"value": "Nov deposits $500 of $500", "passed": True, "as_of": "2026-12-04"}
+    assert states(cfg, now) == {"auto": ("ahead", "desk", "Nov deposits $500 of $500"), "review": ("ahead", "desk", None), "other": ("ahead", "you", None)}
+    assert states(cfg, now + timedelta(days=25))["auto"] == ("passed", "desk", "Nov deposits $500 of $500")
+    assert {k for k, *_ in calls} == {"auto", "review"}
