@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from desk.config import Config
-from desk.decisions import evmarks
+from desk.decisions import cardcheck, evmarks
 from desk.decisions.plan import _today
 from desk.decisions.records import DecisionError, _now, day_words, local_day, now_iso
 from desk.decisions.said import passed
@@ -187,6 +187,9 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
     today = _today(cfg, moment)
     plan = load(cfg)
     points = _expand(plan.get("checkpoints", []) if plan else [], today)
+    taken = {c["_key"] for c in points}
+    monthly = [c | {"_key": c["key"], "_date": c["date"]} for c in cardcheck.monthly(plan, today) if c["key"] not in taken]
+    points = sorted(points + monthly, key=lambda c: c["_date"])
     judge = _judge()
     items = []
     with session(cfg) as conn:
@@ -200,7 +203,7 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
             if ev and (not mark or mark["judged_by"] == "desk" or str(ev["at"] or "") > mark["judged_at"]):
                 mark = {"state": ev["state"], "judged_by": "you", "value": None, "reason": evmarks.REASON, "judged_at": ev["at"] or at, "ev": True}
             if by == "desk" and not (mark and mark["judged_by"] == "you") and not (mark and mark["state"] == "passed"):
-                got = _read(judge, cfg, c, today)
+                got = cardcheck.judge(conn, c["_card"]) if c.get("_card") else _read(judge, cfg, c, today)
                 if got:
                     value = _short(got.get("value"), VALUE_MAX) or value
                     verdict = got.get("passed")

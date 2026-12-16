@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from desk.config import Config
-from desk.decisions import flightplan, given, plan, plans, records, risk, said, starter, steps, tickets, yamlfile
+from desk.decisions import flightplan, given, plan, plans, records, risk, said, starter, steps, strategyboard, tickets, yamlfile
 from desk.decisions import profile as profiles
 from desk.decisions import rules as ruleset
 from desk.decisions.store import session
@@ -206,6 +206,23 @@ def pass_checkpoint(key: str, cfg: Cfg, body: StepPass | None = None) -> JSONRes
 @router.delete("/flight-plan/checkpoints/{key}")
 def clear_checkpoint(key: str, cfg: Cfg) -> JSONResponse:
     return act(flightplan.unmark, cfg, key)
+
+
+@router.get("/strategy-board")
+def get_strategy_board(cfg: Cfg) -> JSONResponse:
+    return fresh(strategyboard.current(cfg))
+
+
+@router.put("/strategy-board")
+async def put_strategy_board(request: Request, cfg: Cfg) -> JSONResponse:
+    raw = await request.body()
+    if len(raw) > strategyboard.MAX_BYTES:
+        raise HTTPException(400, "The strategy board is larger than 1 MB.")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "That is not JSON.") from None
+    return act(strategyboard.save, cfg, body)
 
 
 @router.get("/reminders")

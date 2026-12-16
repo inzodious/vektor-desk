@@ -198,8 +198,16 @@ The plan desk writes through `desk.decisions.plans.save_draft`. It never changes
   | Ticks in Escape Vektor | Read only, from the mirrored pref `flightMarks` (`mirror.rows`, `tbl='prefs'`, pulled 8:00 AM and 5:00 PM ET): step keys from the steps file, checkpoints as `cp:<key>` (a recurring one by its year key, `cp:birthday-2027`). An entry is `true`, a word, or `{state or status or done, at?}`: done, passed, met or `true` count as done (a step) or passed (a checkpoint); pass, skipped count as passed on (a step) or not met (a checkpoint); missed, not met too; `false` or empty is no tick. A ticked step leaves the list and the reminders; untick it there and it comes back. For a checkpoint the later of his two marks wins, and either beats the desk |
   | Email line | `checkpoint_line(cfg, today)`, at most 160 characters: a checkpoint judged since the last weekday, else one dated today, else one of his past its date and unmarked. None when there is nothing |
   | Bridge card | `flight_card(cfg)` (and `GET /api/decisions/flight-plan/card` with the line): plan name and date, the next action from the reminders, the next checkpoint, and Statistics' `scenario_line` when present |
+  | Card paid in full | When the plan has `cash_flow_flag`, one checkpoint a month, `card-paid-YYYY-MM`, dated the month's last day, from the month of `new_money.starts` through next month. Amount from `cash_flow_flag.transfer`, else `new_money.per_month`. The desk judges it from the mirrored pref `bank` (cards Escape Vektor links, every pulled version): the statement due that month is paid in full when payments between its statement date and due date reach the statement balance, or the card reads $0 in that span; past due is not met. No reading means it is due on its date and his to mark. A plan checkpoint with the same key wins. It never blocks or hides the transfer step |
 
   A row with `stance` `against` cites a test of the opposite (borrowing to buy a dip, for the no-margin rule), so its reading is flipped. A step the lab does not back stays on the list and says so; it is his to change.
+- **Strategy board (2026-12-16).** The advisor's ranked names, odds and holdings verdicts, stored the same way as the flight plan. Real figures: on the box only.
+
+  | Piece | Rule |
+  |---|---|
+  | In and out | `PUT /api/decisions/strategy-board` with the board's JSON (up to 1 MB) stores it whole as a new version; the same file again changes nothing. Checked: `written` and `prices_through` dates; `ranked`, `holdings`, `verdicts` lists of objects; `fields`, `method` objects. Everything else is kept untouched |
+  | GET | `GET /api/decisions/strategy-board` returns `{version, written, prices_through, loaded_at, board, versions}` |
+  | Readers | `desk.decisions.strategyboard.load(cfg)` returns the newest board or None. Statistics serves `GET /api/engine/strategy-board` from it with the live paper and library blocks |
 - FI projection: the path to the FI number at current contributions, with scenarios (contribution changes, return assumptions, a drawdown at a bad time). Lines and bars only, no area fills.
 
 ### Lab
