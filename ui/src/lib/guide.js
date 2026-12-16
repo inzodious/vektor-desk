@@ -9,6 +9,7 @@ const GUIDES = [
   ['/strategies', 'Every strategy the lab has tested, what held up out of sample, and the paper race.', '/strategies/mixes', 'Mixes'],
   ['/strategies/mixes', 'Whole-portfolio mixes compared over the same history.', '/strategies/habits', 'My habits'],
   ['/strategies/habits', 'Your own trading habits, replayed under different rules.', '/decisions', 'Decisions'],
+  ['/strategies/gates', 'The companies on your plan’s list, scored against its seven gates.', '/decisions', 'Decisions'],
   ['/strategies/', 'One strategy: its rule, its test and its paper record.', '/strategies', 'All strategies'],
   ['/decisions', 'Proposals waiting for your yes or no. Nothing trades without you.', '/decisions/journal', 'Journal'],
   ['/decisions/journal', 'Every decision made, with the reason given at the time.', '/decisions/flight', 'Flight record'],

@@ -1,0 +1,70 @@
+{
+ "as_of": "2026-11-09",
+ "status": "not_ready",
+ "note": "The scorecard fills in after one night of research on the plan’s companies.",
+ "disclosure": "Sample disclosure: a research list built from public filings, not advice. Nothing here places a trade.",
+ "plan": {
+  "name": "Sample flight plan",
+  "written": "2026-11-02"
+ },
+ "gates": [
+  {
+   "n": 1,
+   "short": "Earns well on its capital",
+   "rule": "Return on capital of 15% on average over 5 years, and never under 10%."
+  },
+  {
+   "n": 2,
+   "short": "Light on debt",
+   "rule": "Net debt under 2 times EBITDA."
+  },
+  {
+   "n": 3,
+   "short": "Growing",
+   "rule": "Revenue up 5% and earnings up 7% a year over 4 years."
+  },
+  {
+   "n": 4,
+   "short": "Not printing shares",
+   "rule": "Share count up no more than 1% over 5 years."
+  },
+  {
+   "n": 5,
+   "short": "Fairly priced",
+   "rule": "Forward P/E at or under its own 5-year average."
+  },
+  {
+   "n": 6,
+   "short": "Nothing odd in the filings",
+   "rule": "No auditor change, restatement or leadership filing in the last 120 days."
+  },
+  {
+   "n": 7,
+   "short": "Not already owned through the funds",
+   "rule": "Under 3% of what you hold is this company through your funds."
+  }
+ ],
+ "limits": {
+  "roic_avg_pct": 15,
+  "roic_min_pct": 10,
+  "net_debt_to_ebitda": 2,
+  "revenue_growth_pct": 5,
+  "earnings_growth_pct": 7,
+  "growth_years": 4,
+  "share_years": 5,
+  "share_room_pct": 1,
+  "lookthrough_pct": 3
+ },
+ "counts": {
+  "names": 0,
+  "passing": 0,
+  "flagged": 0,
+  "no_data": 0
+ },
+ "rows": [],
+ "caveats": [
+  "Figures are from each company’s annual filings with the SEC. A company that files under other accounting rules has no figures here.",
+  "Gate 6 only flags filings. It does not judge them: read the filing, then clear the flag or leave it.",
+  "Ranked by gates passed, then by forward P/E against the company’s own average."
+ ]
+}

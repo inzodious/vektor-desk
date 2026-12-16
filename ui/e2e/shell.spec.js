@@ -60,8 +60,8 @@ test('each area shows its own subtabs', async ({ page }) => {
   const groups = [
     ['/portfolio', 'Portfolio views', ['Holdings', 'Stock plans', 'Risk', 'Tax']],
     ['/portfolio/risk', 'Portfolio views', ['Holdings', 'Stock plans', 'Risk', 'Tax']],
-    ['/strategies', 'Strategies views', ['Race', 'Mixes', 'My habits']],
-    ['/strategies/sector-momentum', 'Strategies views', ['Race', 'Mixes', 'My habits']],
+    ['/strategies', 'Strategies views', ['Race', 'Mixes', 'My habits', 'Seven gates']],
+    ['/strategies/sector-momentum', 'Strategies views', ['Race', 'Mixes', 'My habits', 'Seven gates']],
     ['/research/compare', 'Research views', ['Holdings', 'Opportunities', 'Sources', 'Watchlist', 'Calendar', 'Compare', 'Boards']],
   ];
   for (const [path, label, tabs] of groups) {

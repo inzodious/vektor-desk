@@ -21,6 +21,7 @@ import Compare from './pages/Compare.jsx';
 import Risk from './pages/Risk.jsx';
 import Boards from './pages/Boards.jsx';
 import Flight from './pages/Flight.jsx';
+import Gates from './pages/Gates.jsx';
 import Patterns from './pages/Patterns.jsx';
 import Replay from './pages/Replay.jsx';
 import Strategies from './pages/Strategies.jsx';
@@ -60,6 +61,7 @@ export default function App() {
                 <Route path="portfolio/*" element={<NotFound />} />
                 <Route path="strategies" element={<Strategies />} />
                 <Route path="strategies/mixes" element={<Mixes />} />
+                <Route path="strategies/gates" element={<Gates />} />
                 <Route path="strategies/habits" element={<Patterns />} />
                 <Route path="strategies/habits/replay" element={<Replay />} />
                 <Route path="strategies/:id" element={<Strategy />} />
