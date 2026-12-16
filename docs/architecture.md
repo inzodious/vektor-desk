@@ -47,7 +47,7 @@ All state lives in `/mnt/Manifest/apps/vektor-desk/data`, mounted at `/data`, ow
 
 ### The mirror
 
-`python -m desk.mirror` runs at 8:00 and 17:00 ET, after Escape Vektor's 7:30 and 16:30 bank pulls.
+`python -m desk.mirror` runs at 8:00 and 17:00 ET, after Escape Vektor's 7:30 and 16:30 bank pulls. On weekdays `python -m desk.mirror --prefs` (jobs `mirror-prefs` 6:40 and `mirror-prefs-midday` 12:30 ET, "Escape Vektor ticks") pulls only the `prefs` table, so a step ticked in Escape Vektor (`flightMarks`) is closed before the 6:50 Daily brief and on the page by midday. A prefs pull shares the mirror's lock and is not written to `runs`, so mirror freshness still means a full pull.
 
 - **Read-only by construction.** It signs in as a Google service account with only the Cloud Datastore Viewer role, which can read Firestore and cannot write, delete or change rules. The code only lists, reads and queries. The desk never writes to Escape Vektor.
 - **Every table.** It lists the collections under `lockIn/{uid}`, so `positions`, `snapshots`, `activity`, `plans`, `transactions`, `paystubs`, `prices` (`board`), `priceCloses` (`{SYM}_{YEAR}`), `priceProfiles` and anything Escape Vektor adds later come along. If listing is refused it falls back to a fixed list (`desk/config.py`).

@@ -182,6 +182,21 @@ The plan desk writes through `desk.decisions.plans.save_draft`. It never changes
   | State | `now`: window open, due today, or past due and still open. `soon`: starts within 7 days. `later`: within `days` |
   | Repeats | Every weekday until done, passed, or filled at the broker. This replaces the one-alert-at-window-open rule for the email only; phone alerts stay as they are |
 
+  | Order | Inside the same day, plan-file steps keep the file's order, so a buy with a sale's proceeds stays below the sale |
+
+- **Flight plan (2026-12-16).** The desk is built for him alone, around the plan he wrote with the advisor. The plan holds real figures: it lives on the box only, never in the repo; tests use a synthetic file of the same shape.
+
+  | Piece | Rule |
+  |---|---|
+  | In and out | `PUT /api/decisions/flight-plan` with the plan's JSON (up to 1 MB) stores it whole as a new version; the same file again changes nothing. `GET` returns the newest with every version's date. A bad file is refused with one plain reason. Checked: `plan` name, `written` date, and each checkpoint's `key`, `date` (a day, or `every MM-DD`) and `name`. Everything else is kept untouched |
+  | Readers | `desk.decisions.flightplan.load(cfg)` returns the newest plan or None. Other packages read the plan only through it or the GET |
+  | Checkpoints | `GET /api/decisions/flight-plan/checkpoints` returns `{as_of, plan, next, items}`; each item has `key, date, name, pass, source, state, judged_by, value, reason, judged_at` and, when his to mark, `done`, `pass_on` and `undo` paths. Ordered by date, then the file's order. `every 07-12` becomes its next date, keyed by year |
+  | State | `ahead` before its date, `due` on or after it until judged, then `passed` or `missed`. `next` is the first `due`, else the first `ahead` |
+  | Who judges | The desk, for sources `positions`, `realized gains` and `Desk lab` (or `"judged_by": "desk"`), through Statistics' `desk.engine.flight.judge`. It shows the reading before the date and records a verdict only on or after it; a later read can turn `missed` into `passed`, never back. Without a reading, or with a reading but no verdict, it is `due` on its date and his to mark like the others. Everything else is his: `POST .../{key}/done` (passed), `POST .../{key}/pass` `{reason?}` (not met), `DELETE .../{key}` clears his mark. His mark always wins |
+  | Ticks in Escape Vektor | Read only, from the mirrored pref `flightMarks` (`mirror.rows`, `tbl='prefs'`, pulled 8:00 AM and 5:00 PM ET): step keys from the steps file, checkpoints as `cp:<key>` (a recurring one by its year key, `cp:birthday-2027`). An entry is `true`, a word, or `{state or status or done, at?}`: done, passed, met or `true` count as done (a step) or passed (a checkpoint); pass, skipped count as passed on (a step) or not met (a checkpoint); missed, not met too; `false` or empty is no tick. A ticked step leaves the list and the reminders; untick it there and it comes back. For a checkpoint the later of his two marks wins, and either beats the desk |
+  | Email line | `checkpoint_line(cfg, today)`, at most 160 characters: a checkpoint judged since the last weekday, else one dated today, else one of his past its date and unmarked. None when there is nothing |
+  | Bridge card | `flight_card(cfg)` (and `GET /api/decisions/flight-plan/card` with the line): plan name and date, the next action from the reminders, the next checkpoint, and Statistics' `scenario_line` when present |
+
   A row with `stance` `against` cites a test of the opposite (borrowing to buy a dip, for the no-margin rule), so its reading is flipped. A step the lab does not back stays on the list and says so; it is his to change.
 - FI projection: the path to the FI number at current contributions, with scenarios (contribution changes, return assumptions, a drawdown at a bad time). Lines and bars only, no area fills.
 

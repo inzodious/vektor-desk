@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime
 
 from desk.config import Config
+from desk.decisions import evmarks
 from desk.decisions.plan import _today
 from desk.decisions.records import DecisionError, _now, day_words, now_iso
 from desk.decisions.said import DONE, passed
@@ -15,6 +16,7 @@ NAME_MAX = 80
 KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$")
 SYMBOL = re.compile(r"^[A-Z][A-Z0-9.]{0,9}$")
 OPEN = "open"
+ORDER = "seq IS NULL, seq, rowid"
 
 
 class PlanFileError(DecisionError):
@@ -103,8 +105,8 @@ def load(cfg: Config, body, *, now: datetime | None = None) -> dict:
     with session(cfg) as conn:
         have = {r["key"]: dict(r) for r in conn.execute("SELECT * FROM given_steps")}
         with conn:
-            for s in plan["steps"]:
-                fields = {**s, "plan": plan["plan"], "plan_date": plan["written"], "updated_at": at}
+            for seq, s in enumerate(plan["steps"]):
+                fields = {**s, "plan": plan["plan"], "plan_date": plan["written"], "seq": seq, "updated_at": at}
                 old = have.get(s["key"])
                 if old is None:
                     row = {"id": _id(s["key"]), **fields, "status": OPEN, "status_reason": None, "created_at": at}
@@ -127,7 +129,11 @@ def load(cfg: Config, body, *, now: datetime | None = None) -> dict:
 
 def current(cfg: Config, *, now: datetime | None = None) -> dict:
     with session(cfg) as conn:
-        rows = [dict(r) for r in conn.execute("SELECT * FROM given_steps WHERE status != 'replaced' ORDER BY due, created_at")]
+        rows = [dict(r) for r in conn.execute("SELECT * FROM given_steps WHERE status != 'replaced' ORDER BY due, " + ORDER)]
+        ticked = evmarks.marks(conn)["steps"]
+    for r in rows:
+        if r["status"] == OPEN and r["key"] in ticked:
+            r |= {"status": ticked[r["key"]]["state"], "status_reason": evmarks.REASON}
     newest = max(rows, key=lambda r: (r["plan_date"], r["updated_at"]), default=None)
     keep = ("id", "key", "text", "why", "symbol", "due", "until", "status", "status_reason")
     return {
@@ -139,7 +145,8 @@ def current(cfg: Config, *, now: datetime | None = None) -> dict:
 
 def open_steps(cfg: Config) -> list[dict]:
     with session(cfg) as conn:
-        return [dict(r) for r in conn.execute("SELECT * FROM given_steps WHERE status=? ORDER BY due, created_at", (OPEN,))]
+        ticked = evmarks.marks(conn)["steps"]
+        return [dict(r) for r in conn.execute("SELECT * FROM given_steps WHERE status=? ORDER BY due, " + ORDER, (OPEN,)) if r["key"] not in ticked]
 
 
 def close(cfg: Config, step_id: str, status: str, reason: str, *, now: datetime | None = None) -> dict:

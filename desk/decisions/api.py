@@ -1,3 +1,4 @@
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -5,7 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from desk.config import Config
-from desk.decisions import given, plan, plans, records, risk, said, starter, steps, tickets, yamlfile
+from desk.decisions import flightplan, given, plan, plans, records, risk, said, starter, steps, tickets, yamlfile
 from desk.decisions import profile as profiles
 from desk.decisions import rules as ruleset
 from desk.decisions.store import session
@@ -161,13 +162,55 @@ async def put_given_plan(request: Request, cfg: Cfg) -> JSONResponse:
     return act(given.load, cfg, body)
 
 
+class StepPass(BaseModel):
+    reason: str | None = None
+
+
+@router.get("/flight-plan")
+def get_flight_plan(cfg: Cfg) -> JSONResponse:
+    return fresh(flightplan.current(cfg))
+
+
+@router.put("/flight-plan")
+async def put_flight_plan(request: Request, cfg: Cfg) -> JSONResponse:
+    raw = await request.body()
+    if len(raw) > flightplan.MAX_BYTES:
+        raise HTTPException(400, "The flight plan is larger than 1 MB.")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "That is not JSON.") from None
+    return act(flightplan.save, cfg, body)
+
+
+@router.get("/flight-plan/checkpoints")
+def get_checkpoints(cfg: Cfg) -> JSONResponse:
+    return fresh(flightplan.checkpoints(cfg))
+
+
+@router.get("/flight-plan/card")
+def get_flight_card(cfg: Cfg) -> JSONResponse:
+    return fresh({"card": flightplan.flight_card(cfg), "checkpoint_line": flightplan.checkpoint_line(cfg)})
+
+
+@router.post("/flight-plan/checkpoints/{key}/done")
+def done_checkpoint(key: str, cfg: Cfg) -> JSONResponse:
+    return act(flightplan.mark, cfg, key, True)
+
+
+@router.post("/flight-plan/checkpoints/{key}/pass")
+def pass_checkpoint(key: str, cfg: Cfg, body: StepPass | None = None) -> JSONResponse:
+    return act(flightplan.mark, cfg, key, False, body.reason if body else None)
+
+
+@router.delete("/flight-plan/checkpoints/{key}")
+def clear_checkpoint(key: str, cfg: Cfg) -> JSONResponse:
+    return act(flightplan.unmark, cfg, key)
+
+
 @router.get("/reminders")
 def get_reminders(cfg: Cfg, days: int = Query(steps.REMIND_DAYS, ge=0, le=366)) -> JSONResponse:
     return fresh(steps.reminders(cfg, days=days))
-
-
-class StepPass(BaseModel):
-    reason: str | None = None
 
 
 def _which(step_id: str):

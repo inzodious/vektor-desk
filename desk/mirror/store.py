@@ -165,10 +165,11 @@ def run_mirror(
     fallback: Iterable[str] = (),
     full: bool = False,
     now: datetime | None = None,
+    quick: bool = False,
 ) -> dict:
     started = time.monotonic()
     now = now or datetime.now(UTC)
-    run_id = store.start_run()
+    run_id = None if quick else store.start_run()
     try:
         chosen = list(tables)
         prune: list[str] = []
@@ -194,8 +195,10 @@ def run_mirror(
         read = sum(len(v) for v in whole.values()) + sum(len(v) for v in delta.values())
         stats = {"tables": len(chosen), "full_tables": len(whole), "read": read, "skipped": skipped, **applied}
         seconds = round(time.monotonic() - started, 2)
-        store.finish_run(run_id, ok=True, seconds=seconds, **stats)
-        return {"ok": True, **stats, "seconds": seconds}
+        if run_id is not None:
+            store.finish_run(run_id, ok=True, seconds=seconds, **stats)
+        return {"ok": True, **stats, "seconds": seconds} | ({"quick": True} if quick else {})
     except (MirrorError, sqlite3.Error, OSError) as e:
-        store.finish_run(run_id, ok=False, seconds=round(time.monotonic() - started, 2), error=str(e))
+        if run_id is not None:
+            store.finish_run(run_id, ok=False, seconds=round(time.monotonic() - started, 2), error=str(e))
         raise
