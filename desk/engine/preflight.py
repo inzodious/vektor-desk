@@ -369,6 +369,8 @@ def preflight(ctx: Context, trade: dict) -> dict:
     tax = tax or {"lot_method": t["lot_method"], "lots": []}
     loss = t["side"] == "sell" and (gain < 0 if gain is not None else t["kind"] == "harvest")
     windows = shared(ctx.windows, ctx.wash_accounts, t["account"])
+    if t["side"] == "buy":
+        windows = [w for w in ctx.windows if w["kind"] == "loss_sale"] + [w for w in windows if w["kind"] != "loss_sale"]
     w_status, w_detail, clear = wash_check(t["symbol"], t["side"], loss, windows, ctx.upcoming, ctx.as_of)
     if t["side"] == "sell" and loss:
         tax["harvest_loss"] = round(-gain, 2) if gain is not None else None

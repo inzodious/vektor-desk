@@ -512,7 +512,7 @@ Code: `desk.engine.preflight.check_trade(cfg, trade, ticket_id=None)`; the trade
 | Conviction hold | A buy of the symbol that ends above `band_max_pct`, or any margin-funded buy of it (also breaks the hold in Plan rules). The symbol is left out of the single-stock band and the satellite total | Nothing; inside or under the band is ok |
 | Drift after | | Largest drift grows past the drift limit |
 | Funding | A buy is margin-funded or cash runs short, with the monthly interest in dollars and the drop to a call. Cash and debit come from the same `desk.engine.cash.picture` as `cash.ready` and `margin.debit`, so "Cash covers" is the account's ready cash. A cash buy with no account named is checked against the account holding the most ready cash | |
-| Wash sales | A buy within 30 days of a loss sale of that symbol; a loss sale within 30 days of a buy of it in any account | A scheduled deposit or dividend reinvest would buy it back; a possibly identical fund |
+| Wash sales | A buy within 30 days of a loss sale of that symbol, in every account whatever `tax.wash_sale_accounts` lists (the HSA and the 401(k) count); a loss sale within 30 days of a buy of it in any account | A scheduled deposit or dividend reinvest would buy it back; a possibly identical fund |
 | Lots and tax | | No lot export; lots cover fewer shares than the sale; a harvest that realizes a gain |
 | Plan rules | A buy breaks a rule that held before | A sale breaks one; a rule already off before and no worse |
 
@@ -814,6 +814,44 @@ Module `desk.engine.planfacts`. The numbers a stock plan is written from, one ro
 **`GET /api/engine/planfacts[?symbol=]`.** `{as_of, rows, note}`.
 
 For the plans desk: `planfacts.facts(cfg, symbol=None)` returns the rows and raises `planfacts.NotReady` before the first engine run. Every price a plan may name as a zone is in `zones` or `numbers`.
+
+## Flight plan
+
+The plan is one JSON file he loads (stored by Decisions, read with `desk.decisions.flightplan.load(cfg)`). Its figures are his and never enter the repo; tests use an invented plan of the same shape. Engine functions take the plan dict. No model is called.
+
+### Caps and the no-buy list
+
+Code: `desk.engine.caps`. Served by `GET /api/engine/caps`.
+
+| Item | Rule |
+|---|---|
+| Account | Shares are of the account the plan names in `account`; with none, every account whose name has no sheltered word (HSA, 401(k), IRA). Cash counts in the total |
+| Bucket share | Value of the bucket's `symbols` over the total. A stock the plan does not list sits with the company picks (the bucket that lists `berkshire.symbol`); anything else unlisted is shown as `unassigned`. The bucket with no `symbols` is cash |
+| Symbols | Matched without punctuation, so `BRK.B` and `BRKB` are one |
+| Capped name | From `caps.<name>_pct` and `caps.<name>_trim_above_pct` (else `breakthrough_rules.<name>_cap` and `<name>_trim_above`): over the cap is `watch` (no new money), past the trim line is `act` with the dollars back to the cap |
+| Its bucket | Over the bucket's `cap` is `watch`, with the account value at which it is back inside |
+| Berkshire | Over `berkshire.cap_pct` is `watch` |
+| One company | Any other stock over `caps.single_company_pct` is `watch`, trim to `caps.single_company_trim_to_pct`. No limit in the plan, no alert: the code holds no limit of its own |
+| No buy until | One row per symbol sold at a loss in the last 30 days in any account: `until` is the sale day plus 31 days, the first day a buy no longer washes the loss. Same date as `clears` on the wash calendar |
+| Preflight | A buy of that symbol before `until` is `act` on the Wash sales lamp in every account, so the ticket is blocked |
+
+Answer: `{as_of, today, plan {name, written}, accounts, total, buckets, alerts, no_buy, note}`.
+
+| Field | Shape |
+|---|---|
+| `buckets[]` | `{key, name, share_pct, value, target_pct, cap_pct, status: ok\|over, rule, symbols [{symbol, share_pct, value}]}` |
+| `alerts[]` | `{id, status: ok\|watch\|act, line, share_pct, cap_pct, symbols}` plus `trim_above_pct, trim_usd` (capped name), `clears_at_usd` (its bucket), `trim_to_pct` (one company). Ids: `<name>_cap`, `<bucket>_cap`, `berkshire_cap`, `single_company`. Always four when the plan has all four limits |
+| `no_buy[]` | `{symbol, sold, until, days_left, loss, sold_in, line}` |
+| `note` | Set when there is no plan or no holdings yet; `no_buy` is filled either way |
+
+### Checkpoint readings
+
+Code: `desk.engine.flight.judge(cfg, checkpoint, today)` returns `{value, passed, as_of}` or nothing. `value` is at most 40 characters, failing part first. Decisions calls it and records the verdict on or after the checkpoint's date.
+
+| Checkpoint `source` | Reading | Passes when |
+|---|---|---|
+| `positions` | The capped name's share, then each bucket's share | The capped name is at or under its cap and every bucket is within 3 points of its `after_december`. With `expect` on the checkpoint (`shares`, `value_usd`, `cash_usd`, `within_pct`) those are checked instead of the buckets |
+| `realized gains` | Realized short plus long term for the checkpoint's year | Only judged against `expect.realized_usd` (within `within_usd`, else 15%); with no target the reading has no verdict |
 
 ## Strategy lab
 
@@ -1178,6 +1216,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `POST /api/preflight` | The Preflight answer for a hypothetical trade (nothing stored); 400 on a bad trade |
 | `GET /api/engine/preflight?ticket_id=` | Stored before and after rows for a ticket |
 | `GET /api/engine/wash` | Open wash-sale windows `{symbol, kind, date, clears, account, amount}` |
+| `GET /api/engine/caps` | The flight plan's bucket shares, its four cap alerts and the no-buy list (see Flight plan) |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
 | `GET /api/lab/daily` | The newest night of the daily forward track: `night`, `tracked`, `days`, `through`, `retested`, `tried`, `leader`, `beyond_luck`, `verdict`, `words`, `left_out`, `rows[]`. Also `desk.engine.lab.daily(cfg)` |

@@ -8,7 +8,25 @@ from fastapi.responses import JSONResponse
 from desk.api.deps import get_cfg
 from desk.config import Config
 from desk.db import connect
-from desk.engine import asof, avhistory, backfill, discounts, heal, lab, lane, leaderboard, paper_exec, planfacts, public, rapid, review, schema, watchlist
+from desk.engine import (
+    asof,
+    avhistory,
+    backfill,
+    caps,
+    discounts,
+    flight,
+    heal,
+    lab,
+    lane,
+    leaderboard,
+    paper_exec,
+    planfacts,
+    public,
+    rapid,
+    review,
+    schema,
+    watchlist,
+)
 from desk.engine.compare import CompareError, compare
 from desk.engine.lab import shelf
 from desk.engine.live import live_view
@@ -272,6 +290,12 @@ def get_preflight(request: Request, ticket_id: str) -> JSONResponse:
     finally:
         conn.close()
     return _json({"ticket_id": ticket_id, "rows": rows})
+
+
+@router.get("/api/engine/caps")
+def plan_caps(request: Request) -> JSONResponse:
+    cfg = get_cfg(request)
+    return _json(caps.view(cfg, flight.plan(cfg)))
 
 
 @router.get("/api/engine/wash")
