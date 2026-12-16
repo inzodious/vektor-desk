@@ -455,8 +455,12 @@ for (const z of asleep) write(`decisions.${z.id}.snoozed`, { ...read(`decisions.
 // ---------- next steps ----------
 const READINGS = { yes: 'The lab’s test backs this.', no_edge: 'The lab’s test shows no clear edge either way.', no: 'The lab’s test does not back this.', untested: 'The lab has not judged this yet.' };
 const labTest = (row, title, sentence, verdict, stance, reading) => ({ row, title, sentence, verdict, tested_at: at('05:00:00', '2026-11-08'), stance, reading, words: READINGS[reading] });
-const todo = (id, text, source, o = {}) => ({ id, symbol: null, date: null, until: null, text, detail: null, why: null, basis: null, changes_if: null, source, ref: null, status: null, completes: null, when: null, read: null, undo: null, evidence: [], backed: null, ...o });
+const todo = (id, text, source, o = {}) => ({ id, symbol: null, date: null, until: null, text, detail: null, why: null, basis: null, changes_if: null, source, ref: null, status: null, completes: null, when: null, read: null, undo: null, done: null, pass: null, evidence: [], backed: null, ...o });
 const mine = (sid) => ({ method: 'DELETE', path: `/api/decisions/next-steps/${sid}` });
+const close = (sid) => ({ undo: mine(sid), done: { method: 'POST', path: `/api/decisions/next-steps/${sid}/done` }, pass: { method: 'POST', path: `/api/decisions/next-steps/${sid}/pass` } });
+const GIVEN_BASIS = 'Your plan of Nov 2: Sample six-month plan.';
+const GIVEN_CHANGE = 'Yours to mark done or pass on. A revised plan replaces it.';
+const given = (sid, key, text, o = {}) => todo(`given:${sid}`, text, 'agreed', { basis: GIVEN_BASIS, changes_if: GIVEN_CHANGE, ref: { step_id: sid, key }, status: 'open', completes: 'you', ...close(sid), ...o });
 const PLAN_BASIS = 'Your ACME plan, version 2, approved Nov 6.';
 const nextSteps = {
   as_of: '2026-11-09',
@@ -499,7 +503,7 @@ const nextSteps = {
       status: 'upcoming',
       completes: 'broker',
       read: { date: '2026-12-07', until: '2026-12-31', phrase: 'after Dec 6' },
-      undo: mine('s_20261109150000_32032d_4835'),
+      ...close('s_20261109150000_32032d_4835'),
       evidence: [labTest('lib-trim-winners', 'Trim what has run ahead', null, null, 'for', 'untested')],
       backed: 'untested',
     }),
@@ -511,7 +515,7 @@ const nextSteps = {
       changes_if: 'Yours to take off the list.',
       ref: { step_id: 's_20261109150000_632595_d3af', decision_id: 'd_20261109150000_632595', kind: 'add' },
       completes: 'broker',
-      undo: mine('s_20261109150000_632595_d3af'),
+      ...close('s_20261109150000_632595_d3af'),
     }),
     todo('nobuy:ACME', 'No ACME buys in any account until 31 days after the sale', 'plan', { symbol: 'ACME', why: 'A buy within 31 days of a loss sale cancels the tax loss (the wash-sale rule).', basis: PLAN_BASIS, changes_if: 'Ends by itself.', ref: { symbol: 'ACME', version: 2, step_id: 'harvest' }, completes: 'desk' }),
     todo('agreed:d_20261107150000_e09ae0', 'Hold off on new BND until the rate decision', 'agreed', {
@@ -538,7 +542,17 @@ const nextSteps = {
   readings: READINGS,
 };
 const nextStepsNone = { as_of: null, days: 90, count: 0, items: [], standing: [], readings: READINGS };
+const nextStepsGiven = {
+  ...nextSteps,
+  count: 5,
+  items: [
+    given('g_5d0c7a41e2b9', 'sample-transfer', 'Move $200 from Individual to the bank for the card', { date: '2026-11-03', until: '2026-11-06', why: 'The card costs more each month than the portfolio is expected to earn.' }),
+    given('g_91be03c6f7a2', 'sample-review', 'Read the ACME plan again before earnings', { date: '2026-11-10', until: '2026-11-12' }),
+    ...nextSteps.items,
+  ],
+};
 write('decisions.next-steps', nextSteps);
+write('decisions.next-steps.given', nextStepsGiven);
 for (const name of ['fresh', 'never', 'empty']) write(`decisions.next-steps.${name}`, nextStepsNone);
 
 // ---------- what a finished job did ----------
