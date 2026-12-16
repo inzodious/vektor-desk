@@ -153,3 +153,23 @@ def test_status_says_when_the_installed_compose_is_older_than_the_checkout(tmp_p
     assert drift(tmp_path, user_config=yaml.safe_dump({"custom_compose_config_string": current})) == "Compose:     matches the checkout"
     assert "eval: command" in drift(tmp_path, user_config=yaml.safe_dump({"custom_compose_config": old}))
     assert "couldn't read" in drift(tmp_path)
+
+
+def test_a_killed_midclt_logs_what_the_host_said(tmp_path):
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "midclt").write_text("#!/bin/sh\nkill -9 $$\n")
+    (stub / "midclt").chmod(0o755)
+    (stub / "journalctl").write_text('#!/bin/sh\necho "Out of memory: Killed process 4242 (midclt)"\n')
+    (stub / "journalctl").chmod(0o755)
+    env = {"DESK_ROOT": str(tmp_path), "PATH": "/usr/bin:/bin"}
+    done = subprocess.run(
+        ["bash", "-c", f'source "{DEPLOY}"; PATH="{stub}:$PATH"; run_job app.update vektor-desk "{{}}" || echo refused'],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    assert done.stdout.strip() == "refused"
+    log = next(tmp_path.rglob("deploy-build.log")).read_text()
+    assert "didn't start a job (midclt exit 137)" in log and "midclt died of signal 9" in log and "Killed process 4242" in log
