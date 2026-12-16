@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from desk.decisions import checkpoint_line, flight_card, reminders
+from desk.decisions import checkpoint_line, create_proposal, flight_card, next_steps, pass_on, reminders
 from desk.decisions import steps as listing
 from desk.decisions.flightplan import FlightPlanError, check, checkpoints, current, load, mark, save
 from desk.decisions.given import current as step_states
@@ -249,3 +249,28 @@ def test_a_tick_in_escape_vektor_counts_on_the_desk(cfg, now, engine):
     engine[0]["trades"] = {"value": "XYZ 9%", "passed": True, "as_of": "2026-11-13"}
     assert states(cfg, now + timedelta(days=4))["trades"] == ("missed", "you", None)
     assert [r["text"] for r in reminders(cfg, today=date(2026, 11, 11))["items"]][0] == "Pay the card"
+
+
+# ---- His own step beside the plan ----
+
+
+def test_the_nearest_deadline_comes_first_and_a_step_the_plan_covers_steps_aside(cfg, now, preflight, proposal):
+    trim = create_proposal(cfg, proposal(kind="trim", symbol="XYZ", expires="2099-01-01"), "risk", "k1", now=now)
+    pass_on(cfg, trim["id"], "I will sell enough to harvest tax losses after Nov 9", now=now)
+    other = create_proposal(cfg, proposal(kind="trim", symbol="QQQ", expires="2099-01-01"), "risk", "k1", now=now)
+    pass_on(cfg, other["id"], "I will trim this after Nov 9", now=now)
+    load_steps(cfg, STEPS | {"steps": [*STEPS["steps"], {"key": "cancel", "text": "Cancel the transfer", "from": "2026-11-11", "to": "2026-11-12"}]}, now=now)
+    mine = {r["symbol"]: r for r in next_steps(cfg, now=now)["items"] if r["source"] == "you"}
+    sell = next(r for r in next_steps(cfg, now=now)["items"] if r["text"] == "Sell 2 XYZ")
+    assert mine["XYZ"]["covered_by"] == {"id": sell["id"], "text": "Sell 2 XYZ", "date": "2026-11-10"}
+    assert mine["XYZ"]["changes_if"] == "Covered by your plan's step on Nov 10. Yours to take off the list."
+    assert mine["QQQ"]["covered_by"] is None
+    out = reminders(cfg, today=date(2026, 11, 11))["items"]
+    assert [(r["text"], r["due_to"]) for r in out] == [
+        ("Pay the card", "2026-11-09"),
+        ("Sell 2 XYZ", "2026-11-12"),
+        ("The same day, buy ABC with the proceeds", "2026-11-12"),
+        ("Cancel the transfer", "2026-11-12"),
+        ("I will trim this after Nov 9", "2026-12-10"),
+    ]
+    assert flight_card(cfg, today=date(2026, 11, 11)) is None

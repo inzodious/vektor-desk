@@ -271,6 +271,7 @@ def test_a_missing_row_reads_untested_and_the_route_answers(home, lab, now, app_
         "undo",
         "done",
         "pass",
+        "covered_by",
     }
 
 

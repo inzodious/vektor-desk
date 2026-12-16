@@ -158,7 +158,7 @@ Open the desk at home without Tailscale, the way Hemline has its own address. Ca
 
 | When | Do |
 |---|---|
-| RAM goes to 32 GB (done 2026-11-15) | Nothing to raise. The desk stays inside the NAS's shared rules: 2.5 GiB for all its containers, limits in `compose.yaml` ([Shared NAS rules](architecture.md#shared-nas-rules)). The lab keeps 3 workers in 512m; a wider night is one compose change, only if the NAS-only night runs long |
+| RAM goes to 32 GB (done 2026-11-15) | Limits raised 2026-12-16 to 8 GiB for all the desk's containers, in `compose.yaml` ([Shared NAS rules](architecture.md#shared-nas-rules)); Apply compose puts them on the box. The lab keeps 3 workers, now in 2g |
 | 30 days before the Claude token expires | Settings and a `desk-ops` alert flag it. Run `claude setup-token`, then paste it in Settings → Keys → `CLAUDE_CODE_OAUTH_TOKEN` and set `DESK_CLAUDE_TOKEN_EXPIRES` (or `setup-truenas.sh set` each) |
 | A market key arrives | Settings → Keys, or `setup-truenas.sh set TIINGO_API_KEY` (or `FINNHUB_API_KEY`, `FRED_API_KEY`, `RAPIDAPI_KEY`, `RESEND_API_KEY`; Alpaca paper: `ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY`) |
 | Any one setting changes | Settings → Keys (saved and redeployed within 5 minutes; values are never shown back), or `bash /mnt/Manifest/apps/vektor-desk-src/deploy/setup-truenas.sh set KEY`, e.g. `DESK_SEC_USER_AGENT` or `DESK_MARGIN_RATE_PCT`. It asks for the value (spaces kept; keys hidden), changes that one line in the right `*.env` file and redeploys. After editing an env file by hand, run `deploy.sh redeploy`: a `docker restart` or `deploy.sh now` with nothing new to build doesn't re-read env files |
