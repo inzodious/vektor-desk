@@ -148,6 +148,7 @@ const SHOTS = [
   { name: 'morning-decisions', path: '/decisions', fixtures: true, clock: MONDAY },
   { name: 'morning-decisions-cleared', path: '/decisions', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.getByTestId('cleared').locator('summary').click() },
   { name: 'decisions-snoozed', path: '/decisions?scenario=snoozed', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.getByTestId('snoozed-chip').click() },
+  { name: 'decisions-next-steps-done', path: '/decisions?scenario=given', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.locator('[data-step="given:g_5d0c7a41e2b9"] summary').click() },
   { name: 'decisions-next-steps-rest', path: '/decisions', fixtures: true, clock: MONDAY, full: true },
   { name: 'decisions-next-steps', path: '/decisions', fixtures: true, clock: MONDAY, full: true, act: async (p) => { await p.locator('[data-step="plan:ACME:harvest"] summary').click(); await p.getByTestId('ns-standing').locator('> summary').click(); } },
   { name: 'decisions-snoozed-closed', path: '/decisions?scenario=snoozed', fixtures: true, clock: MONDAY, full: true },

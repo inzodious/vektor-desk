@@ -1877,3 +1877,4 @@ a.chip { text-decoration: none; }
 .rs-more { margin-top: 0; font-size: inherit; }
 .rs-more > summary { font-size: 12.5px; }
 .rs-more[open] > summary { margin-bottom: 8px; }
+.ns-more dd.ns-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

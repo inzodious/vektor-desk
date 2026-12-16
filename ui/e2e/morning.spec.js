@@ -648,6 +648,59 @@ test('his own pass reason sits in the list in his words, with how its date was r
   expect(errors).toEqual([]);
 });
 
+test('a step from his own plan has a Done button that takes it off the list, and a way to pass on it', async ({ page }) => {
+  const errors = watchErrors(page);
+  const { readFileSync } = await import('node:fs');
+  const list = JSON.parse(readFileSync(new URL('../src/fixtures/decisions.next-steps.given.json', import.meta.url), 'utf8'));
+  const gone = [];
+  const calls = [];
+  await page.route('**/api/decisions/next-steps?*', (route) => route.fulfill({ json: { ...list, items: list.items.filter((s) => !gone.some((id) => s.id.endsWith(id))) } }));
+  await page.route('**/api/decisions/next-steps/**', async (route) => {
+    const parts = new URL(route.request().url()).pathname.split('/');
+    const id = parts[4];
+    calls.push(`${route.request().method()} ${parts.slice(4).join('/')}`);
+    expect(route.request().postData()).toBeNull();
+    gone.push(id);
+    await route.fulfill({ json: parts[5] === 'done' ? { done: id, status_reason: 'You marked it done.' } : { removed: id } });
+  });
+  await page.goto('/decisions');
+  const card = page.getByTestId('next-steps');
+  await expect(card.locator('.card-head .chip')).toHaveText('5 dated');
+  const first = card.locator('[data-step="given:g_5d0c7a41e2b9"]');
+  await expect(first.locator('summary')).toHaveText('Nov 3Move $200 from Individual to the bank for the cardDue now');
+  await expect(first.getByTestId('ns-done')).toBeHidden();
+  await expect(card.locator('[data-testid="ns-done"]:visible')).toHaveCount(0);
+  await first.locator('summary').click();
+  await expect(first.getByTestId('ns-close')).toContainText('Yours to close');
+  await expect(first.getByTestId('ns-undo')).toHaveText('Pass on it');
+  await first.getByTestId('ns-done').click();
+  await expect(card.getByTestId('ns-msg')).toHaveText('Marked done. It is off your next steps.');
+  await expect(first).toHaveCount(0);
+  await expect(card.locator('.card-head .chip')).toHaveText('4 dated');
+  const second = card.locator('[data-step="given:g_91be03c6f7a2"]');
+  await second.locator('summary').click();
+  await second.getByTestId('ns-undo').click();
+  await expect(card.getByTestId('ns-msg')).toHaveText('Taken off your next steps.');
+  await expect(second).toHaveCount(0);
+  expect(calls).toEqual(['POST g_5d0c7a41e2b9/done', 'DELETE g_91be03c6f7a2']);
+  const harvest = card.locator('[data-step="plan:ACME:harvest"]');
+  await harvest.locator('summary').click();
+  await expect(harvest.getByTestId('ns-close')).toHaveCount(0);
+  const o = await overflow(page);
+  expect(o.scroll).toBeLessThanOrEqual(o.view);
+  expect(errors).toEqual([]);
+});
+
+test('Done on a step that already left says so plainly', async ({ page }) => {
+  await page.route('**/api/decisions/next-steps/**', (route) => route.fulfill({ status: 409, json: { detail: 'That step already left the list.' } }));
+  await page.goto('/decisions?scenario=given');
+  const card = page.getByTestId('next-steps');
+  const first = card.locator('[data-step="given:g_5d0c7a41e2b9"]');
+  await first.locator('summary').click();
+  await first.getByTestId('ns-done').click();
+  await expect(card.getByTestId('ns-msg')).toHaveText('It had already left your next steps.');
+});
+
 test('a pass whose reason became a step says so, and Undo takes it back', async ({ page }) => {
   const { readFileSync } = await import('node:fs');
   const list = JSON.parse(readFileSync(new URL('../src/fixtures/decisions.next-steps.json', import.meta.url), 'utf8'));
