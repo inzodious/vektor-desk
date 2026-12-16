@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from desk.config import Config
+from desk.decisions import evmarks
 from desk.decisions.plan import _today
 from desk.decisions.records import DecisionError, _now, day_words, local_day, now_iso
 from desk.decisions.said import passed
@@ -190,10 +191,14 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
     items = []
     with session(cfg) as conn:
         marks = _marks(conn)
+        ticked = evmarks.marks(conn)["checkpoints"]
         for c in points:
             key, when, by = c["_key"], c["_date"], judged_by(c)
             mark = marks.get(key)
             value = mark["value"] if mark else None
+            ev = ticked.get(key)
+            if ev and (not mark or mark["judged_by"] == "desk" or str(ev["at"] or "") > mark["judged_at"]):
+                mark = {"state": ev["state"], "judged_by": "you", "value": None, "reason": evmarks.REASON, "judged_at": ev["at"] or at, "ev": True}
             if by == "desk" and not (mark and mark["judged_by"] == "you") and not (mark and mark["state"] == "passed"):
                 got = _read(judge, cfg, c, today)
                 if got:
@@ -224,7 +229,7 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
                     "judged_at": mark["judged_at"] if mark else None,
                     "done": {"method": "POST", "path": f"{PATH}/{key}/done"} if mine else None,
                     "pass_on": {"method": "POST", "path": f"{PATH}/{key}/pass"} if mine else None,
-                    "undo": {"method": "DELETE", "path": f"{PATH}/{key}"} if mark and mark["judged_by"] == "you" else None,
+                    "undo": {"method": "DELETE", "path": f"{PATH}/{key}"} if mark and mark["judged_by"] == "you" and not mark.get("ev") else None,
                 }
             )
     following = next((i for i in items if i["state"] == "due"), None) or next((i for i in items if i["state"] == "ahead"), None)

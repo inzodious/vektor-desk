@@ -1,3 +1,5 @@
+import json
+import sqlite3
 import sys
 import types
 from datetime import date, timedelta
@@ -7,7 +9,9 @@ import pytest
 from desk.decisions import checkpoint_line, flight_card, reminders
 from desk.decisions import steps as listing
 from desk.decisions.flightplan import FlightPlanError, check, checkpoints, current, load, mark, save
+from desk.decisions.given import current as step_states
 from desk.decisions.given import load as load_steps
+from desk.mirror.store import SCHEMA as MIRROR_SCHEMA
 
 PLAN = {
     "plan": "Made-up flight plan",
@@ -197,3 +201,40 @@ def test_a_buy_with_the_proceeds_stays_below_its_sale(cfg, now):
     load_steps(cfg, STEPS, now=now)
     out = reminders(cfg, today=date(2026, 11, 10))
     assert [r["text"] for r in out["items"]] == ["Pay the card", "Sell 2 XYZ", "The same day, buy ABC with the proceeds"]
+
+
+# ---- Ticks from Escape Vektor ----
+
+
+def ticks(cfg, value, at="2026-11-11T14:00:00Z"):
+    conn = sqlite3.connect(cfg.mirror_db)
+    conn.executescript(MIRROR_SCHEMA)
+    body = json.dumps({"key": "flightMarks", "value": value})
+    conn.execute("INSERT OR REPLACE INTO rows (tbl, id, json, at) VALUES ('prefs', 'enc', ?, ?)", (body, at))
+    conn.commit()
+    conn.close()
+
+
+def test_a_tick_in_escape_vektor_counts_on_the_desk(cfg, now, engine):
+    save(cfg, PLAN, now=now)
+    load_steps(cfg, STEPS, now=now)
+    ticks(cfg, {"card": True, "sell": {"state": "skipped", "at": "2026-11-11T15:00:00Z"}, "proceeds": False, "cp:card": "done", "cp:income": {"done": False}})
+    out = reminders(cfg, today=date(2026, 11, 11))
+    assert [r["text"] for r in out["items"]] == ["The same day, buy ABC with the proceeds"]
+    seen = {s["key"]: (s["status"], s["status_reason"]) for s in step_states(cfg)["steps"]}
+    assert seen == {"card": ("done", "Ticked in Escape Vektor."), "sell": ("passed", "Ticked in Escape Vektor."), "proceeds": ("open", None)}
+    items = {i["key"]: i for i in checkpoints(cfg, now=now + timedelta(days=2))["items"]}
+    assert (items["card"]["state"], items["card"]["judged_by"], items["card"]["reason"], items["card"]["undo"]) == (
+        "passed",
+        "you",
+        "Ticked in Escape Vektor.",
+        None,
+    )
+    assert items["income"]["state"] == "ahead"
+    assert checkpoint_line(cfg, today=date(2026, 11, 11)) == "Checkpoint passed: Card near $0."
+    mark(cfg, "card", False, "Not yet.", now=now + timedelta(days=3))
+    assert states(cfg, now + timedelta(days=3))["card"] == ("missed", "you", None)
+    ticks(cfg, {"cp:trades": "missed"}, at="2026-11-13T14:00:00Z")
+    engine[0]["trades"] = {"value": "XYZ 9%", "passed": True, "as_of": "2026-11-13"}
+    assert states(cfg, now + timedelta(days=4))["trades"] == ("missed", "you", None)
+    assert [r["text"] for r in reminders(cfg, today=date(2026, 11, 11))["items"]][0] == "Pay the card"
