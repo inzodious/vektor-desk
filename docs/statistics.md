@@ -1420,10 +1420,10 @@ A long test says how a rule would have done. The forward track says how it has d
 | `verdict` | When | `words` |
 |---|---|---|
 | `stick` | No leader beyond luck. The default | "58 strategies tracked for 24 trading days; none is ahead of its benchmark by more than luck, and 24 trading days is too short to count as proof. Stick with the plan." The proof clause drops at 60 days |
-| `watch` | A leader beyond luck, but its track is under 126 days or its long test did not hold up | "…; X is 6.1 points ahead of the S&P 500, more than luck gives the best of 58, but its long test did not hold up. Watch it; no change to the plan yet." |
-| `switch` | Beyond luck, 126 days or more, and its long test held up. Rare by design | "…, and its long test held up. It has earned a decision on the plan." |
+| `watch` | A leader beyond luck, but its track is under 126 days or its long test did not hold up | "X is 6.1 points ahead of the S&P 500 after 130 days, more than luck allows across 58, but its long test did not hold up. Watch it; no change yet." |
+| `switch` | Beyond luck, 126 days or more, and its long test held up. Rare by design | "…, and its long test held up. It has earned a decision." |
 
-`words` stands alone, for an email with no table beside it. `retested` and `tried` count the rows retested and the variants tried since the night before. Cost on a box-sized file (2.2M bars): the data load plus about a second for all rows, and it does not grow much with the track's length.
+`words` stands alone, for an email with no table beside it, and never passes 200 characters (`forward.WORDS_MAX`, the email's own limit; tested for every row's title). `retested` and `tried` count the rows retested and the variants tried since the night before. Cost on a box-sized file (2.2M bars): the data load plus about a second for all rows, and it does not grow much with the track's length.
 
 ## Memory budget
 

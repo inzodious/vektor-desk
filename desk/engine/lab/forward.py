@@ -16,7 +16,8 @@ from desk.engine.lab.spec import SpecError, parse, resolve
 PROOF_DAYS = 126
 SINCE_DEFAULT = timedelta(hours=24)
 STICK, WATCH, SWITCH = "stick", "watch", "switch"
-BENCH_SAY = {shelf.SPY: "the S&P 500", shelf.PLAN: "your plan's mix", shelf.MARKET: "the US stock market", shelf.SMALL: "the small-company index"}
+WORDS_MAX = 200
+BENCH_SAY = {shelf.SPY: "the S&P 500", shelf.PLAN: "your plan's mix", shelf.MARKET: "the US market", shelf.SMALL: "small caps"}
 NOT_YET = "The daily track has no trading days yet; it starts the day after a strategy is tested. Stick with the plan."
 
 # ---- Is tonight's file tracked yet ----
@@ -167,12 +168,14 @@ def summary(rows: list[dict], held_up: set[str]) -> dict:
     if top["days"] < gate.MIN_OBS or top["band_pts"] is None or top["excess_pts"] < top["band_pts"]:
         return out | {"words": quiet}
     out["beyond_luck"] = True
-    lead = f"{head}; {top['title']} is {top['excess_pts']:.1f} points ahead of {_bench(top['benchmark'])}, more than luck gives the best of {tracked}"
+    lead = (
+        f"{top['title']} is {top['excess_pts']:.1f} points ahead of {_bench(top['benchmark'])} after {top['days']} days, more than luck allows across {tracked}"
+    )
     if top["days"] < PROOF_DAYS:
-        return out | {"verdict": WATCH, "words": f"{lead}, but its own {_days(top['days'])} is under six months. Watch it; no change to the plan yet."}
+        return out | {"verdict": WATCH, "words": f"{lead}, but under six months in. Watch it; no change yet."}
     if top["id"] not in held_up:
-        return out | {"verdict": WATCH, "words": f"{lead}, but its long test did not hold up. Watch it; no change to the plan yet."}
-    return out | {"verdict": SWITCH, "words": f"{lead}, and its long test held up. It has earned a decision on the plan."}
+        return out | {"verdict": WATCH, "words": f"{lead}, but its long test did not hold up. Watch it; no change yet."}
+    return out | {"verdict": SWITCH, "words": f"{lead}, and its long test held up. It has earned a decision."}
 
 
 def _bench(name: str) -> str:

@@ -1265,13 +1265,21 @@ def test_the_daily_sentence_never_calls_a_short_or_lucky_lead_proof():
     early = forward.summary([row("a", 80, 9.0, 5.0, 3.5), row("b", 80, 1.0, 5.0)], {"a"})
     assert early["verdict"] == "watch" and early["beyond_luck"]
     assert early["words"] == (
-        "2 strategies tracked for 80 trading days; Strategy a is 9.0 points ahead of the S&P 500, more than luck gives the best of 2, "
-        "but its own 80 trading days is under six months. Watch it; no change to the plan yet."
+        "Strategy a is 9.0 points ahead of the S&P 500 after 80 days, more than luck allows across 2, but under six months in. Watch it; no change yet."
     )
     unproven = forward.summary([row("a", 130, 9.0, 5.0, 3.5)], set())
-    assert unproven["verdict"] == "watch" and "but its long test did not hold up. Watch it; no change to the plan yet." in unproven["words"]
+    assert unproven["verdict"] == "watch" and unproven["words"].endswith("across 1, but its long test did not hold up. Watch it; no change yet.")
     earned = forward.summary([row("a", 130, 9.0, 5.0, 3.5)], {"a"})
-    assert earned["verdict"] == "switch" and earned["words"].endswith("and its long test held up. It has earned a decision on the plan.")
+    assert earned["verdict"] == "switch" and earned["words"].endswith(
+        "after 130 days, more than luck allows across 1, and its long test held up. It has earned a decision."
+    )
+    tracked = [e for e in shelf.LIBRARY if e["type"] == "experiment" and not e.get("hindsight")]
+    for e in tracked:
+        wide = [row(x["id"], 1234, 123.4, 5.0, 3.5 if x is e else 1.0) | {"title": x["title"], "benchmark": x["benchmark"]} for x in tracked]
+        for days, held in ((80, set()), (1234, set()), (1234, {e["id"]})):
+            said = forward.summary([r | {"days": days} for r in wide], held)
+            assert said["leader"]["id"] == e["id"] and said["verdict"] != "stick" and len(said["words"]) <= forward.WORDS_MAX
+    assert len(forward.summary([row(e["id"], 1234, -1.0, 5.0, -1.0) for e in tracked], set())["words"]) <= forward.WORDS_MAX
     behind = forward.summary([row("a", 70, -2.0, 5.0, -1.0)], set())
     assert behind["leader"] is None and behind["verdict"] == "stick"
     assert forward.summary([], set())["words"] == forward.NOT_YET
