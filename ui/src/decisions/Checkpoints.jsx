@@ -33,6 +33,12 @@ function Point({ r, busy, onMark }) {
             <dd>{r.source}</dd>
           </div>
         ) : null}
+        {r.value ? (
+          <div data-testid="cp-reading">
+            <dt>The desk reads</dt>
+            <dd>{r.value}</dd>
+          </div>
+        ) : null}
         {r.reason ? (
           <div data-testid="cp-reason">
             <dt>What was said</dt>

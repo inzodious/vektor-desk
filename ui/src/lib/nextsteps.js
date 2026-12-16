@@ -37,6 +37,13 @@ export function closePath(act, tail) {
   return act && act.method === 'POST' && typeof act.path === 'string' && act.path.startsWith(UNDO_BASE) && act.path.endsWith(`/${tail}`) && act.path.length > UNDO_BASE.length + tail.length + 1 ? act.path : null;
 }
 
+function coveredBy(c) {
+  if (!c || typeof c.id !== 'string' || !c.id) return null;
+  const on = dayLabel(c.date || '');
+  const text = plainLine(c.text);
+  return { text: 'Covered by your plan', words: `${text ? `Your plan has this step: ${text}` : 'Your plan has a step for this'}${on ? `, on ${on}` : ''}.` };
+}
+
 export function stepRow(s, readings = null, asOf = null) {
   const date = dayLabel(s.date || '');
   const mine = s.source === 'you';
@@ -62,6 +69,7 @@ export function stepRow(s, readings = null, asOf = null) {
     queue: queued ? `/decisions?d=${encodeURIComponent(queued)}` : null,
     done,
     undo: mine || done ? undoPath(s.undo) : null,
+    covered: coveredBy(s.covered_by),
     ...evidenceOf(s, readings),
   };
 }

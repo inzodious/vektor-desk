@@ -551,8 +551,15 @@ const nextStepsGiven = {
     ...nextSteps.items,
   ],
 };
+const TRIM = given('g_7c2e19d4a0b3', 'sample-trim', 'Trim FTEC back to its target', { date: '2026-12-07', until: '2026-12-11' });
+const nextStepsCovered = {
+  ...nextStepsGiven,
+  count: 6,
+  items: [...nextStepsGiven.items.map((s) => (s.source === 'you' ? { ...s, changes_if: 'Covered by your plan’s step on Dec 7. Yours to take off the list.', covered_by: { id: TRIM.id, text: TRIM.text, date: TRIM.date } } : { ...s, covered_by: null })), TRIM],
+};
 write('decisions.next-steps', nextSteps);
 write('decisions.next-steps.given', nextStepsGiven);
+write('decisions.next-steps.covered', nextStepsCovered);
 for (const name of ['fresh', 'never', 'empty']) write(`decisions.next-steps.${name}`, nextStepsNone);
 
 // ---------- flight plan ----------

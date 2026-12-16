@@ -1982,3 +1982,13 @@ a.fp-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .gate { grid-template-columns: 22px minmax(0, 1fr); }
   .gate .chip { grid-column: 2; justify-self: start; }
 }
+
+/* ---------- company slot ---------- */
+.coslot { margin-top: 14px; }
+.coslot-more { margin: 2px 6px 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.coslot-more .cap-line { margin: 0; }
+.coslot-rows { display: grid; gap: 2px; max-width: 560px; }
+.coslot-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px dashed var(--line-2); }
+.coslot-num { text-align: right; font-weight: 800; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.coslot-num small { display: block; font-weight: 700; font-size: 11px; color: var(--ink-3); }
+.coslot-key { margin: 4px 0 0; font-size: 12px; }
