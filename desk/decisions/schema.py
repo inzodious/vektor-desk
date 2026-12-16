@@ -140,6 +140,14 @@ CREATE TABLE IF NOT EXISTS flight_plans (
   body TEXT NOT NULL,
   loaded_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS strategy_boards (
+  version INTEGER PRIMARY KEY AUTOINCREMENT,
+  written TEXT NOT NULL,
+  prices_through TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  body TEXT NOT NULL,
+  loaded_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS checkpoint_marks (
   key TEXT PRIMARY KEY,
   state TEXT NOT NULL CHECK (state IN ('passed', 'missed')),
