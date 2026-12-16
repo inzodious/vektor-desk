@@ -17,6 +17,7 @@ REMIND_DAYS = 30
 SOON_DAYS = 7
 REMIND_WHY_MAX = 160
 PATH = "/api/decisions/next-steps"
+LEAD_VERB = re.compile(r"\s*(sell|trim|harvest|buy|add)\b", re.I)
 SHELTERED = re.compile(r"hsa|health savings|\bira\b|roth|rollover|retire|401|403|457|529", re.I)
 AGREED_DAYS = 30
 WHY_MAX = 240
@@ -116,7 +117,7 @@ def _cite(rows: dict[str, dict], key: str) -> list[dict]:
 def _row(rid: str, text: str, source: str, *, evidence: list[dict] | None = None, **more) -> dict:
     base = {"id": rid, "symbol": None, "date": None, "until": None, "text": text, "detail": None, "why": None, "basis": None}
     base |= {"changes_if": None, "source": source, "ref": None, "status": None, "completes": None, "when": None, "read": None, "undo": None}
-    base |= {"done": None, "pass": None}
+    base |= {"done": None, "pass": None, "covered_by": None}
     evidence = evidence or []
     return base | more | {"evidence": evidence, "backed": evidence[0]["reading"] if evidence else None}
 
@@ -395,6 +396,29 @@ def _given_row(s: dict, today: str, tz: str) -> dict:
     )
 
 
+def _side(kind: str | None = None, text: str | None = None) -> str | None:
+    if kind:
+        return "sell" if kind in SELLS else "buy" if kind in BUYS else None
+    lead = LEAD_VERB.match(text or "")
+    return None if not lead else "sell" if lead[1].lower() in ("sell", "trim", "harvest") else "buy"
+
+
+def _covered(row: dict, s: dict, plan: list[dict], tz: str) -> dict:
+    side = _side(s["kind"])
+    hit = next(
+        (
+            g
+            for g in plan
+            if side and s["symbol"] and g["symbol"] == s["symbol"] and _side(text=g["text"]) == side and s["due"] <= g["due"] <= (s["until"] or s["due"])
+        ),
+        None,
+    )
+    if hit:
+        row["covered_by"] = {"id": f"given:{hit['id']}", "text": hit["text"], "date": hit["due"]}
+        row["changes_if"] = f"Covered by your plan's step on {day_words(hit['due'], tz)}. Yours to take off the list."
+    return row
+
+
 def step_row(cfg: Config, step_id: str, *, now: datetime | None = None) -> dict | None:
     found = next((s for s in loose(cfg, now=now) if s["id"] == step_id), None)
     return _you_row(found, _library(cfg, sorted({row for row, _ in EVIDENCE.values()})), cfg.timezone) if found else None
@@ -421,8 +445,9 @@ def next_steps(cfg: Config, *, days: int = DAYS, now: datetime | None = None) ->
     planned = {(r["symbol"], r["ref"]["kind"] in SELLS) for r in dated}
     dated += _deposit_rows(upcoming_deposits(cfg, days=days, now=moment), today.isoformat(), dated, agreed, routes, owing, lib, rate, tz)
     mine = [s for s in loose(cfg, now=moment) if not (s["due"] and s["symbol"] and (s["symbol"], s["kind"] in SELLS) in planned)]
-    dated += [_you_row(s, lib, tz) for s in mine if s["due"] and (s["status"] == "open" or s["due"] <= ahead)]
-    given = [s for s in given_steps(cfg) if s["due"] <= ahead]
+    open_given = given_steps(cfg)
+    dated += [_covered(_you_row(s, lib, tz), s, open_given, tz) for s in mine if s["due"] and (s["status"] == "open" or s["due"] <= ahead)]
+    given = [s for s in open_given if s["due"] <= ahead]
     dated += [_given_row(s, today.isoformat(), tz) for s in given]
     order = {f"given:{s['id']}": n for n, s in enumerate(given)}
     items = sorted(dated, key=lambda r: (r["date"], r["id"] not in order, order.get(r["id"], 0), r["symbol"] or "", r["id"]))
@@ -441,7 +466,7 @@ def reminders(cfg: Config, today: date | None = None, *, days: int = REMIND_DAYS
     day = date.fromisoformat(listed["as_of"])
     items = []
     for r in listed["items"]:
-        if r["completes"] == "desk" or r["status"] in ("done", "passed"):
+        if r["completes"] == "desk" or r["status"] in ("done", "passed") or r["covered_by"]:
             continue
         start = date.fromisoformat(r["date"])
         end = date.fromisoformat(r["until"] or r["date"])
@@ -460,4 +485,5 @@ def reminders(cfg: Config, today: date | None = None, *, days: int = REMIND_DAYS
                 "why": why,
             }
         )
+    items.sort(key=lambda i: (i["state"] != "now", i["due_to"] if i["state"] == "now" else ""))
     return {"as_of": listed["as_of"], "items": items}
