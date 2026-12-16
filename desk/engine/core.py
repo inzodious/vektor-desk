@@ -42,6 +42,7 @@ from desk.engine.returns import WINDOWS, annualize, base_index, daily_returns, d
 from desk.engine.shadows import TotalReturn, deposit_split, shadow
 from desk.engine.source import current_rows
 from desk.engine.tax import held_long, realized, wash_windows
+from desk.notify.email import health as email_health
 
 UNITS = {"usd": 2, "pct": 4, "pts": 2, "ratio": 4, "days": 0, "count": 0, "flag": 0}
 SP500 = risk.SP500
@@ -1271,6 +1272,9 @@ def _health(out: Out, cfg: Config, mirror, desk, holdings, now: datetime):
     if snap_days:
         out.c(_value_check(holdings[max(snap_days)], max(snap_days), price_series(mirror, desk)))
     out.c(_market_keys())
+    mail = email_health(cfg)
+    if mail:
+        out.h("email", mail["status"], mail["detail"], mail["say"], heal.NEEDS if mail["status"] != "ok" else None)
     out.c(_history_check(out.history))
     lots = current_lots(desk, out.book.lots if out.book else None)
     modelled = any(lot.get("quality") == "modelled" for lot in lots)
