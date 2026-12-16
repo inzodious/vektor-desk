@@ -149,6 +149,8 @@ const SHOTS = [
   { name: 'morning-decisions-cleared', path: '/decisions', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.getByTestId('cleared').locator('summary').click() },
   { name: 'decisions-snoozed', path: '/decisions?scenario=snoozed', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.getByTestId('snoozed-chip').click() },
   { name: 'decisions-next-steps-done', path: '/decisions?scenario=given', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.locator('[data-step="given:g_5d0c7a41e2b9"] summary').click() },
+  { name: 'bridge-split', path: '/', fixtures: true, clock: MONDAY },
+  { name: 'box-compose-hand', path: '/settings/box?scenario=unproven', fixtures: true, clock: MONDAY, el: 'box-compose' },
   { name: 'bridge-flight-plan', path: '/', fixtures: true, clock: MONDAY, el: 'flight-plan' },
   { name: 'bridge-flight-plan-bare', path: '/?scenario=bare', fixtures: true, clock: MONDAY, el: 'flight-plan' },
   { name: 'decisions-checkpoints', path: '/decisions', fixtures: true, clock: MONDAY, full: true, act: async (p) => { await p.locator('[data-checkpoint="sample-transfer"] > summary').click(); await p.getByTestId('cp-judged').locator('> summary').click(); } },

@@ -74,7 +74,7 @@ function Point({ r, busy, onMark }) {
 
 // ---------- the list ----------
 export function Checkpoints() {
-  const api = useApi('/api/decisions/flight-plan/checkpoints', { every: 300000 });
+  const api = useApi('/api/decisions/flight-plan/checkpoints', { every: (d) => (d?.items?.length ? 300000 : 30000), onReturn: true });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [all, setAll] = useState(false);

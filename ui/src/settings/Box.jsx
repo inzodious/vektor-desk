@@ -54,26 +54,23 @@ function CopyCompose() {
 }
 
 function Compose({ cv, action, alive, mine, onRun }) {
+  const row = cv.hand && action ? { ...action, title: 'Try Apply compose' } : action;
   return (
-    <div className={`box-script${cv.state === 'apply' ? '' : ' eyes'}`} data-testid="box-compose" data-state={cv.state}>
+    <div className={`box-script${cv.state === 'apply' ? '' : ' eyes'}`} data-testid="box-compose" data-state={cv.state} data-hand={String(cv.hand)}>
       <span>
         <b>{cv.line}</b>
         {cv.drift.length ? <small>What changed: {cv.drift.join('; ')}</small> : null}
       </span>
-      {cv.state === 'apply' && action ? <ActionRow a={action} alive={alive} mine={mine} onRun={onRun} /> : null}
-      {cv.state === 'eyes' ? (
-        <>
-          {cv.needs.length ? (
-            <ul className="box-needs" data-testid="compose-needs">
-              {cv.needs.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-          ) : null}
-          <small>Read it, then paste it into TrueNAS → Apps → vektor-desk → Edit.</small>
-          {cv.copy ? <CopyCompose /> : null}
-        </>
+      {cv.state === 'eyes' && cv.needs.length ? (
+        <ul className="box-needs" data-testid="compose-needs">
+          {cv.needs.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
       ) : null}
+      {cv.place ? <small data-testid="compose-place">{cv.place}</small> : null}
+      {cv.place && cv.copy ? <CopyCompose /> : null}
+      {cv.state === 'apply' && row ? <ActionRow a={row} alive={alive} mine={mine} onRun={onRun} /> : null}
     </div>
   );
 }

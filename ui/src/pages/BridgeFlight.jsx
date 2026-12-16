@@ -4,7 +4,7 @@ import { flightCard } from '../lib/flightplan.js';
 
 // ---------- flight plan ----------
 export function FlightPlan() {
-  const api = useApi('/api/decisions/flight-plan/card', { every: 300000 });
+  const api = useApi('/api/decisions/flight-plan/card', { every: (d) => (flightCard(d) ? 300000 : 30000), onReturn: true });
   const v = flightCard(api.data);
   if (!v) return null;
   return (

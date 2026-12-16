@@ -15,7 +15,7 @@ const lastRun = (name) => {
   return { action: name, request_id: `b0${name.length}c0ffee0`, started: at(s), finished: at(f), result, exit_code: rc, output: out };
 };
 
-const compose = (o) => ({ checked_at: at('16:40'), state: 'drift', drift: ['cron: environment', 'api: healthcheck'], escalations: [], missing_dirs: [], missing_files: [], can_apply: true, copy_available: true, ...o });
+const compose = (o) => ({ checked_at: at('16:40'), state: 'drift', drift: ['cron: environment', 'api: healthcheck'], escalations: [], missing_dirs: [], missing_files: [], can_apply: true, copy_available: true, apply_proven: true, apply_proven_at: at('09:12'), ...o });
 const eyes = compose({ drift: ['cron: cap_add, volumes'], escalations: ['cron: new cap_add SYS_ADMIN', 'cron: bind mount /mnt/Other/share is outside the app folder'], can_apply: false });
 
 const script = (o) => ({ checked_at: at('16:40'), pinned: true, current: false, behind: 2, from: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', to: 'f9e8d7c6b5a49382716051f4e3d2c1b0a9876543', off: false, ...o });
@@ -36,5 +36,6 @@ export function boxFixtures(api) {
     'box.fresh': quiet,
     'box.current': { ...base, script: script({ current: true, behind: 0, from: null, to: null }), compose: compose({ state: 'current', drift: [], can_apply: false, copy_available: false }), actions },
     'box.off': { ...base, script: script({ off: true, pinned: false }), compose: eyes, actions },
+    'box.unproven': { ...base, script: script(), compose: compose({ apply_proven: false, apply_proven_at: null }), actions },
   };
 }

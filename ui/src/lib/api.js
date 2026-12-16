@@ -37,7 +37,7 @@ export async function getJson(path, { signal } = {}) {
   }
 }
 
-export function useApi(path, { every } = {}) {
+export function useApi(path, { every, onReturn = false } = {}) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const [nonce, setNonce] = useState(0);
   const first = useRef(true);
@@ -62,6 +62,15 @@ export function useApi(path, { every } = {}) {
     const id = setInterval(reload, ms);
     return () => clearInterval(id);
   }, [ms, reload]);
+
+  useEffect(() => {
+    if (!path || !onReturn) return undefined;
+    const back = () => {
+      if (document.visibilityState === 'visible') reload();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [path, onReturn, reload]);
 
   return path ? { ...state, reload } : { data: null, error: null, loading: false, reload };
 }

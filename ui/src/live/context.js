@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { dayLabel } from '../lib/charts.js';
+import { usd } from '../lib/format.js';
 
 export const LiveContext = createContext({ live: null, symbols: [], cash: 0, names: {}, intraday: {}, loading: true, error: null, reload: () => {} });
 export const SymbolContext = createContext({ openSymbol: () => {} });
@@ -22,6 +23,28 @@ export function accountLabel(key) {
   if (!key) return '—';
   const head = String(key).split(/[-_]/)[0].toLowerCase();
   return ACCOUNTS[head] || head.charAt(0).toUpperCase() + head.slice(1);
+}
+
+const RETIREMENT = ['hsa', '401k', '403b', '457', 'roth', 'ira'];
+
+export function accountGroup(key) {
+  const head = String(key || '').split(/[-_]/)[0].toLowerCase();
+  return RETIREMENT.includes(head) ? 'retirement' : 'brokerage';
+}
+
+export function splitValue(accounts = [], headline = null) {
+  let total = 0;
+  let kept = 0;
+  accounts.forEach((a) => {
+    total += a.value || 0;
+    if (accountGroup(a.account) === 'retirement') kept += a.value || 0;
+  });
+  const whole = headline == null ? total : headline;
+  if (!whole || Math.abs(total - whole) > Math.abs(whole) * 0.01) return null;
+  const retirement = Math.round(kept);
+  const brokerage = Math.round(whole) - retirement;
+  if (retirement <= 0 || brokerage <= 0) return null;
+  return { brokerage, retirement, text: `Brokerage ${usd(brokerage)} · Retirement ${usd(retirement)}` };
 }
 
 export function groupLive(rows = []) {

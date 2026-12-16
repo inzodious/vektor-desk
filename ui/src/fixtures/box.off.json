@@ -24,7 +24,9 @@
   "missing_dirs": [],
   "missing_files": [],
   "can_apply": false,
-  "copy_available": true
+  "copy_available": true,
+  "apply_proven": true,
+  "apply_proven_at": "2026-11-09T09:12:00Z"
  },
  "actions": [
   {

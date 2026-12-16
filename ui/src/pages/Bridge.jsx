@@ -11,7 +11,7 @@ import { StepsDue } from './BridgeSteps.jsx';
 import { Morning } from './BridgeMorning.jsx';
 import { FlightPlan } from './BridgeFlight.jsx';
 import { CashDrawer, DiscountsDrawer, ExcessDrawer, HoldingsDrawer, MixDrawer, ValueDrawer } from './BridgeDrawers.jsx';
-import { LIVE_STATES, useLive, useSymbol } from '../live/context.js';
+import { LIVE_STATES, splitValue, useLive, useSymbol } from '../live/context.js';
 import { useApi } from '../lib/api.js';
 import { fundsFromMetrics, useMetrics, val } from '../lib/metrics.js';
 import { driftTone, usePlanLimits, useReference } from '../lib/plan.js';
@@ -100,6 +100,7 @@ export default function Bridge() {
   const trading = LIVE_STATES.includes(live.state);
   const head = clock?.headline || { value: live.value, change: live.day_change, pct: live.day_change_pct, when: 'today', live: true };
   const up = head.change >= 0;
+  const split = splitValue(accounts, head.value);
   const showMove = clock?.headline ? head.change != null : trading || ctx.symbols.some((r) => Math.abs(r.day_change) >= 0.5);
   const liveAt = live.as_of ? `${etTime(new Date(live.as_of))} ET` : live.holdings_date ? `close ${dayLabel(live.holdings_date)}` : null;
   const asOf = clock ? null : liveAt;
@@ -153,6 +154,7 @@ export default function Bridge() {
             )}
           </>
         }
+        sub={split ? <span data-testid="bridge-split">{split.text}</span> : null}
         foot={
           <>
             {q ? <span className="chip lilac">{q}</span> : null}
