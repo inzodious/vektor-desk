@@ -274,3 +274,97 @@ def test_the_nearest_deadline_comes_first_and_a_step_the_plan_covers_steps_aside
         ("I will trim this after Nov 9", "2026-12-10"),
     ]
     assert flight_card(cfg, today=date(2026, 11, 11)) is None
+
+
+# ---- The monthly card check ----
+
+MONTHLY = {
+    "key": "card-full",
+    "name": "Card paid in full",
+    "date": "every month",
+    "from": "2026-11-30",
+    "pass": "The last card statement is paid in full after the $500 transfer",
+}
+FLAG = PLAN | {"checkpoints": [*PLAN["checkpoints"], MONTHLY]}
+LINE = "Checkpoint today: Card paid in full. Pass when: The last card statement is paid in full after the $500 transfer."
+
+
+def bank(cfg, versions):
+    conn = sqlite3.connect(cfg.mirror_db)
+    conn.executescript(MIRROR_SCHEMA)
+    for n, (value, at) in enumerate(versions):
+        body = json.dumps({"key": "bank", "value": value})
+        conn.execute("INSERT INTO row_history (tbl, id, json, at, pulled_at, op) VALUES ('prefs', 'bank', ?, ?, ?, 'upsert')", (body, at, at))
+        if n == len(versions) - 1:
+            conn.execute("INSERT OR REPLACE INTO rows (tbl, id, json, at) VALUES ('prefs', 'bank', ?, ?)", (body, at))
+    conn.commit()
+    conn.close()
+
+
+def card(debt, balance=-900.0, on="2026-11-20", others=(), mapping=None):
+    visa = {"id": "V", "name": "Sample Visa", "balance": balance, "balanceDate": on, "debt": {"kind": "card"} | debt}
+    return {"accounts": [visa, *others], "mapping": mapping or {}}
+
+
+STATEMENT = {"statementDate": "2026-10-29", "statementBalance": 800, "dueDate": "2026-11-25"}
+
+
+def test_an_every_month_checkpoint_comes_once_a_month_from_its_start(cfg, now):
+    with pytest.raises(FlightPlanError, match='Checkpoint 1 "from" must be a date'):
+        check({"plan": "x", "written": "2026-11-09", "checkpoints": [MONTHLY | {"from": None}]})
+    save(cfg, FLAG, now=now)
+    keys = [(i["key"], i["date"]) for i in checkpoints(cfg, now=now)["items"] if i["key"].startswith("card-full")]
+    assert keys == [("card-full-2026-11", "2026-11-30"), ("card-full-2026-12", "2026-12-31")]
+    later = [i["key"] for i in checkpoints(cfg, now=now + timedelta(days=90))["items"] if i["key"].startswith("card-full")]
+    assert later == ["card-full-2026-11", "card-full-2026-12", "card-full-2027-01", "card-full-2027-02", "card-full-2027-03"]
+    save(cfg, FLAG | {"checkpoints": [MONTHLY | {"from": "2027-03-31"}]}, now=now)
+    assert [i["key"] for i in checkpoints(cfg, now=now)["items"]] == ["card-full-2027-03"]
+
+
+def test_without_a_card_reading_the_check_is_his_to_mark(cfg, now, engine):
+    save(cfg, FLAG, now=now)
+    load_steps(cfg, STEPS, now=now)
+    before = [r["text"] for r in reminders(cfg, today=date(2026, 11, 30))["items"]]
+    items = {i["key"]: i for i in checkpoints(cfg, now=now)["items"]}
+    assert (items["card-full-2026-11"]["state"], items["card-full-2026-11"]["judged_by"], items["card-full-2026-11"]["done"]) == ("ahead", "desk", None)
+    month_end = now + timedelta(days=21)
+    item = next(i for i in checkpoints(cfg, now=month_end)["items"] if i["key"] == "card-full-2026-11")
+    assert item["state"] == "due" and item["done"]["path"].endswith("/card-full-2026-11/done")
+    assert checkpoint_line(cfg, today=date(2026, 11, 30)) == LINE
+    mark(cfg, "card-full-2026-11", True, now=month_end)
+    assert states(cfg, month_end)["card-full-2026-11"] == ("passed", "you", None)
+    assert [r["text"] for r in reminders(cfg, today=date(2026, 11, 30))["items"]] == before
+    ticks(cfg, {"cp:card-full-2026-12": {"state": "missed", "at": "2027-01-02T14:00:00Z"}})
+    assert states(cfg, now + timedelta(days=54))["card-full-2026-12"] == ("missed", "you", None)
+
+
+def test_the_desk_judges_the_card_from_its_statement(cfg, now, engine):
+    save(cfg, FLAG, now=now)
+    bank(cfg, [(card(STATEMENT | {"lastPaid": 300, "lastPaidOn": "2026-11-10"}), "2026-11-10T13:00:00Z")])
+    assert states(cfg, now + timedelta(days=6))["card-full-2026-11"] == ("ahead", "desk", "Paid $300 of $800 so far")
+    assert states(cfg, now + timedelta(days=21))["card-full-2026-11"] == ("due", "desk", "Paid $300 of $800 so far")
+    bank(cfg, [(card(STATEMENT | {"lastPaid": 500, "lastPaidOn": "2026-11-20"}), "2026-11-20T13:00:00Z")])
+    assert states(cfg, now + timedelta(days=21))["card-full-2026-11"] == ("passed", "desk", "Paid in full")
+    assert states(cfg, now + timedelta(days=21))["card-full-2026-12"] == ("ahead", "desk", None)
+    assert not [k for k, *_ in engine[1] if k.startswith("card-full")]
+
+
+def test_a_card_at_zero_passes_and_past_due_does_not(cfg, now, engine):
+    save(cfg, FLAG, now=now)
+    other = {"id": "W", "name": "Old card", "balance": -50, "debt": {"kind": "card", "statementBalance": 50, "dueDate": "2026-11-20", "overdue": True}}
+    bank(cfg, [(card(STATEMENT, balance=0, on="2026-11-21", others=[other], mapping={"W": "ignore"}), "2026-11-21T13:00:00Z")])
+    assert states(cfg, now + timedelta(days=21))["card-full-2026-11"] == ("passed", "desk", "Paid in full")
+    bank(cfg, [(card(STATEMENT | {"dueDate": "2026-12-25", "overdue": True}), "2026-12-27T13:00:00Z")])
+    assert states(cfg, now + timedelta(days=52))["card-full-2026-12"] == ("missed", "desk", "A card shows past due")
+    assert checkpoint_line(cfg, today=date(2026, 12, 31)) == "Checkpoint not met: Card paid in full. A card shows past due."
+
+
+def test_a_checkpoint_the_engine_can_answer_is_judged_by_the_desk(cfg, now, engine):
+    readings, calls = engine
+    deposits = {"key": "auto", "date": "2026-11-27", "name": "Monthly deposits", "source": "bank activity", "expect": {"deposit_usd_per_month": 500}}
+    review = {"key": "review", "date": "2026-12-01", "name": "Review", "source": "balances", "expect": {"total_usd_flat_market": 9000}}
+    save(cfg, PLAN | {"checkpoints": [deposits, review, {"key": "other", "date": "2026-12-01", "name": "Other", "source": "balances"}]}, now=now)
+    readings["auto"] = {"value": "Nov deposits $500 of $500", "passed": True, "as_of": "2026-12-04"}
+    assert states(cfg, now) == {"auto": ("ahead", "desk", "Nov deposits $500 of $500"), "review": ("ahead", "desk", None), "other": ("ahead", "you", None)}
+    assert states(cfg, now + timedelta(days=25))["auto"] == ("passed", "desk", "Nov deposits $500 of $500")
+    assert {k for k, *_ in calls} == {"auto", "review"}
