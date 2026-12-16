@@ -155,6 +155,17 @@ def test_a_reading_without_a_verdict_is_his_to_judge_on_the_date(cfg, now, engin
     assert states(cfg, now + timedelta(days=11))["tax"] == ("passed", "you", None)
 
 
+def test_a_filing_checkpoint_is_judged_by_the_desk_once_it_is_read(cfg, now, engine):
+    readings, _ = engine
+    plan = PLAN | {"checkpoints": [{"key": "q4", "date": "2026-11-12", "name": "XYZ Q4 revenue", "pass": "At least $60M", "source": "filing"}]}
+    save(cfg, plan, now=now)
+    readings["q4"] = {"value": "XYZ Q4 revenue not filed yet", "passed": None, "as_of": "2026-11-12"}
+    item = checkpoints(cfg, now=now + timedelta(days=3))["items"][0]
+    assert (item["state"], item["judged_by"], item["value"], bool(item["done"])) == ("due", "desk", "XYZ Q4 revenue not filed yet", True)
+    readings["q4"] = {"value": "XYZ Q4 revenue $63.2M", "passed": True, "as_of": "2026-11-13"}
+    assert states(cfg, now + timedelta(days=4))["q4"] == ("passed", "desk", "XYZ Q4 revenue $63.2M")
+
+
 def test_without_the_engine_a_desk_checkpoint_waits_as_due(cfg, now, monkeypatch):
     monkeypatch.setitem(sys.modules, "desk.engine.flight", None)
     save(cfg, PLAN, now=now)
