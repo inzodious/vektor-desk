@@ -27,6 +27,7 @@ from desk.engine import (
     review,
     schema,
     scorecard,
+    slot,
     watchlist,
 )
 from desk.engine.compare import CompareError, compare
@@ -298,6 +299,18 @@ def get_preflight(request: Request, ticket_id: str) -> JSONResponse:
 def plan_caps(request: Request) -> JSONResponse:
     cfg = get_cfg(request)
     return _json(caps.view(cfg, flight.plan(cfg)))
+
+
+@router.get("/api/engine/slot")
+def company_slot(request: Request) -> JSONResponse:
+    cfg = get_cfg(request)
+    return _json(slot.view(cfg, flight.plan(cfg)))
+
+
+@router.get("/api/engine/revenue-floors")
+def revenue_floors(request: Request) -> JSONResponse:
+    cfg = get_cfg(request)
+    return _json(slot.floor_view(cfg, flight.plan(cfg)))
 
 
 @router.get("/api/engine/fi-plan")
