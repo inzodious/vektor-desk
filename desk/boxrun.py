@@ -17,6 +17,7 @@ from desk.worker import build
 PICKUP_SECONDS = 300
 ALIVE_WITHIN = timedelta(minutes=12)
 STALE_RUN = timedelta(hours=2)
+APPLIED = "Compose applied at"
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,24 @@ def compose_state(cfg: Config) -> dict | None:
     if state is None:
         return None
     text = state.pop("compose", None)
-    return state | {"copy_available": isinstance(text, str)}
+    proven = apply_proven(cfg)
+    return state | {"copy_available": isinstance(text, str), "apply_proven": proven is not None, "apply_proven_at": (proven or {}).get("at")}
+
+
+def apply_proven(cfg: Config) -> dict | None:
+    flag = box_dir(cfg) / "apply-proven.json"
+    seen = _read(flag)
+    if seen:
+        return seen
+    run = last_run(cfg, "apply-compose") or {}
+    if run.get("result") == "ok" and APPLIED in str(run.get("output") or ""):
+        seen = {"at": run.get("finished")}
+        try:
+            _write(flag, seen)
+        except OSError:
+            pass
+        return seen
+    return None
 
 
 def compose_text(cfg: Config) -> str | None:
