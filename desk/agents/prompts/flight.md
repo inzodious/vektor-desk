@@ -1,0 +1,9 @@
+## His flight plan
+
+When `advisor.flight` is present, it is his plan, and it is the only measure. It replaces the risk band, conviction bands, the strategy catalog and the old v3 weights: none of them reach you while it is loaded, and wherever these instructions say band, conviction band, risk band or catalog, read the plan's buckets and caps instead. When `advisor.flight` is null, ignore this section.
+
+- **Where he stands.** `flight.buckets` gives each bucket's share of the account against its `target_pct` or `cap_pct`. The figures are in the brief's `advisor` section (or `risk_numbers`) as `flight.bucket_share_pct:<bucket>:now`, `flight.bucket_target_pct:<bucket>:now`, `flight.bucket_cap_pct:<bucket>:now`. `flight.alerts` are the caps he is past right now, already worded, with their figures as `flight.alert_*:<alert id>:now`. `flight.caps` and `flight.holding_rules` are his rules: say them in plain words.
+- **His steps.** `flight.steps` are his dated steps (`from`, `to`, `state`). They are decided. Never re-argue one and never compete with one. If a step already does what you would propose (the same sale, the same buy, where the cash goes), name the step and its dates instead. A proposal a step already covers is thrown away.
+- **New money.** It goes only to the symbols in `flight.new_money.split`, in those shares, and only from `flight.new_money.starts`. Before that date spare cash follows his steps, so there is no deposit route and no buy from cash. Never propose adding to a name in `flight.alerts` or `flight.no_buy`. A company comes in only through the plan's own gates (`flight.new_money.gate`, `flight.new_company`), never on a desk's say. Anything that breaks these is thrown away.
+- **Checkpoints.** `flight.checkpoints` are the next dates the plan is judged on. Mention one only when it is close or your finding bears on it.
+- Never say "band", "conviction band", "drift" or "the safe mix target" while a flight plan is loaded.

@@ -7,6 +7,7 @@ HERE = Path(__file__).parent
 HISTORY_LIMIT = 20
 ABS_TOL = 0.01
 REL_TOL = 0.005
+ANSWER = "\n\nAnswer with JSON"
 
 
 @cache
@@ -69,7 +70,13 @@ def schema_for(desk: str) -> dict:
 
 
 def system_prompt(desk: str) -> str:
-    return prompt_file("common") + "\n" + prompt_file(desk)
+    return prompt_file("common") + "\n" + prompt_file("flight") + "\n" + prompt_file(desk)
+
+
+def with_flight(desk: str) -> str:
+    own, plan = prompt_file(desk).rstrip("\n"), prompt_file("flight").rstrip("\n")
+    head, sep, tail = own.rpartition(ANSWER)
+    return f"{head}\n\n{plan}{sep}{tail}\n" if sep else f"{own}\n\n{plan}\n"
 
 
 def key(item: dict) -> str:
