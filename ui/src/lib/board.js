@@ -94,6 +94,7 @@ function ranked(rows) {
       five: bar(range(r.r5), s5, ' a year'),
       gain: num(r.g12) == null ? null : `${Math.round(r.g12)}%`,
       edge: edge == null || r.k === 'ref' ? null : `${signedPts(edge)} a year`,
+      note: text(r.model_note),
       gate: price != null && ceiling != null ? { text: `${usd(price, { cents: true })} against a ceiling of ${usd(ceiling, { cents: true })}`, chip: price <= ceiling ? { t: 'Under the ceiling', tone: 'ok' } : { t: 'Over the ceiling', tone: 'watch' } } : null,
     };
   });
@@ -128,6 +129,7 @@ function holdings(rows) {
       mark: year && r.gap_from !== null && r.k !== 'ref' ? 'this year only' : null,
       chip: word ? { t: word, tone: tone(r.tone) } : null,
       facts,
+      note: text(r.model_note),
     };
   });
 }
@@ -165,6 +167,6 @@ export function board(d) {
     holdings: holdings(d.holdings),
     paper: paper(d.paper),
     library: tested == null ? null : { tested, held: num(lib.held_up) ?? 0, text: `${tested} tested, ${num(lib.held_up) ?? 0} held up` },
-    notes: [rest, text(m.range) ? `Ranges: ${text(m.range)}.` : null, text(m.not_counted) ? `Not counted: ${text(m.not_counted)}.` : null, text(d.paper?.note), num(d.paper?.retired) ? `${plural(d.paper.retired, 'retired paper run')} left out.` : null, text(d.note)].filter(Boolean),
+    notes: [rest, text(m.range) ? `Ranges: ${text(m.range)}.` : null, text(m.not_counted) ? `Not counted: ${text(m.not_counted)}.` : null, d.model && d.model.status !== 'ok' ? text(d.model.note) : null, text(d.paper?.note), num(d.paper?.retired) ? `${plural(d.paper.retired, 'retired paper run')} left out.` : null, text(d.note)].filter(Boolean),
   };
 }

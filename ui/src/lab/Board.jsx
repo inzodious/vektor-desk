@@ -79,6 +79,11 @@ function Name({ r }) {
             </div>
           ) : null}
         </dl>
+        {r.note ? (
+          <p className="muted sb-note" data-testid="sb-model-note">
+            {r.note}
+          </p>
+        ) : null}
       </div>
     </details>
   );
@@ -158,6 +163,11 @@ export function StrategyBoard({ v }) {
                         </div>
                       ))}
                     </dl>
+                  ) : null}
+                  {h.note ? (
+                    <p className="muted sb-note sb-hold-facts" data-testid="sb-model-note">
+                      {h.note}
+                    </p>
                   ) : null}
                 </details>
               ))}

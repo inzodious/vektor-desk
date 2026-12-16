@@ -1,6 +1,7 @@
 {
  "status": "not_ready",
  "source": null,
+ "model": null,
  "as_of": null,
  "written": null,
  "prices_through": null,

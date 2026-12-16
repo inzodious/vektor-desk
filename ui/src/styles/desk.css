@@ -2029,6 +2029,8 @@ a.fp-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .sb-paper:first-child { border-top: 0; }
 .sb-paper b { font-size: 13.5px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .sb-hold-facts { margin: 2px 6px 10px; max-width: 520px; }
+.sb-note { margin: 0; font-size: 12px; }
+.sb-note.sb-hold-facts { margin: 0 6px 10px; }
 .sb-rel { position: relative; height: 10px; border-left: 0; background: linear-gradient(var(--ink-3), var(--ink-3)) 50% 0 / 1px 100% no-repeat; }
 .sb-rel i { position: absolute; top: 2px; height: 6px; border-radius: 4px; background: var(--teal); }
 .sb-hold[data-ahead='false'] .sb-rel i { background: var(--mustard); }
@@ -2054,7 +2056,8 @@ a.fp-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .sb-hold > summary .chip { grid-column: 1; grid-row: 2; justify-self: start; }
   .sb-hold > summary .sb-num { grid-column: 2; grid-row: 1; }
   .sb-rel { display: none; }
-  .sb-col { display: none; }
+  .sb .card-head { flex-wrap: wrap; row-gap: 2px; }
+  .sb .card-head .acts { margin-left: 0; flex-basis: 100%; }
   .sb-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sb-card { padding: 10px 12px; }
   .sb-big { font-size: 28px; }

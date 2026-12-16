@@ -153,14 +153,15 @@ for (const scenario of ['fresh', 'never', 'empty']) write(`engine.slot.${scenari
 
 // ---------- strategy board: invented names, odds and ranges ----------
 const FRIDAY = '2026-11-06';
-const name = (s, n, st, tone, b5, r12, r5, o = {}) => ({ s, n, k: 'name', st, r12, g12: o.g12 ?? 60, b12: o.b12 ?? 47, r5, b5, vol: o.vol ?? 28, e: o.e ?? 0.6, price: o.price ?? 100, off_high: o.off ?? -9.5, ytd: o.ytd ?? 4.2, ...(o.ceiling ? { ceiling: o.ceiling, pe: o.pe ?? 21.4, pe5: o.pe5 ?? 24 } : {}), chip: st, tone });
-const hold = (s, n, gap, rel, pl, b5, chip, tone, o = {}) => ({ s, n, k: 'hold', st: '', r12: [-14, 7, 31], g12: 63, b12: 46, r5: [-3, 7, 17], b5, vol: 19, e: 0, price: 100, off_high: -6, ytd: rel + 9, pe: null, rel, pl, held: true, live: ['rel', 'pl', 'gap'], gap_pts: gap, gap_from: 'lots', invested: 1500, first_buy: '2024-03-11', chip, tone, ...o });
+const name = (s, n, st, tone, b5, r12, r5, o = {}) => ({ s, n, k: 'name', st, r12, g12: o.g12 ?? 60, b12: o.b12 ?? 47, r5, b5, vol: o.vol ?? 28, e: o.e ?? 0.6, price: o.price ?? 100, off_high: o.off ?? -9.5, ytd: o.ytd ?? 4.2, ...(o.ceiling ? { ceiling: o.ceiling, pe: o.pe ?? 21.4, pe5: o.pe5 ?? 24 } : {}), chip: st, tone, model: o.note ? 'file' : 'desk', model_note: o.note ?? null });
+const hold = (s, n, gap, rel, pl, b5, chip, tone, o = {}) => ({ s, n, k: 'hold', st: '', r12: [-14, 7, 31], g12: 63, b12: 46, r5: [-3, 7, 17], b5, vol: 19, e: 0, price: 100, off_high: -6, ytd: rel + 9, pe: null, rel, pl, held: true, live: ['rel', 'pl', 'gap'], gap_pts: gap, gap_from: 'lots', invested: 1500, first_buy: '2024-03-11', chip, tone, model: 'desk', model_note: null, ...o });
 const run = (id, title, kind, ahead, days, trading, chip, tone) => ({ id, name: title, kind, benchmark: 'SPY', started: '2026-10-05', as_of: FRIDAY, ahead_pts: ahead, days, trading_days: trading, young: trading < 126, chip, tone });
 const boardPaper = { as_of: FRIDAY, young_days: 126, retired: 1, note: null, rows: [run('as-held', 'As held', 'mix', 2.4, 35, 25, 'Too young', 'plain'), run('tech-tilt', 'Tech tilt', 'mix', 1.1, 35, 25, 'Too young', 'plain'), run('sector-leaders', 'Sector leaders', 'strategy', -0.6, 28, 20, 'Too young', 'plain')] };
 const boardLibrary = { as_of: `${MONDAY}T08:12:00Z`, total: 26, tested: 24, held_up: 5, within_noise: 10, fell_short: 8, inconclusive: 1, waiting: 2, not_run: [], held_up_rows: [], closest: [], rows_at: '/api/lab/library' };
 const boardBase = {
   status: 'ok',
-  source: 'file',
+  source: 'desk',
+  model: { status: 'ok', note: null, computed: FRIDAY, prices_through: FRIDAY, benchmark: 'SPY', french_through: '2026-09', every_days: 7, desk_rows: 13, file_rows: 2 },
   as_of: FRIDAY,
   written: MONDAY,
   prices_through: FRIDAY,
@@ -182,7 +183,7 @@ const boardBase = {
     name('SPLT', 'Split Company (synthetic)', 'Passes', 'good', 43, [-24, 6, 47], [-6, 6.8, 21], { ceiling: 64, price: 58.2 }),
     name('NOVA', 'Nova Systems (synthetic)', 'Watch', 'watch', 40, [-31, 5, 58], [-8, 6.5, 23], { ceiling: 88, price: 96.4, pe: 31, vol: 36 }),
     name('QUAL', 'Quality Works (synthetic)', 'Passes', 'good', 38, [-33, 4, 61], [-9, 6.1, 24], { ceiling: 210, price: 187, vol: 38 }),
-    name('DEBT', 'Debt Company (synthetic)', 'Watch', 'watch', 31, [-44, 0, 77], [-13, 4.8, 26], { ceiling: 41, price: 44.9, vol: 52, e: -0.4 }),
+    name('DEBT', 'Debt Company (synthetic)', 'Watch', 'watch', 31, [-44, 0, 77], [-13, 4.8, 26], { ceiling: 41, price: 44.9, vol: 52, e: -0.4, note: 'Keeps the advisor’s numbers: the Desk has 120 days of its prices and needs 253.' }),
     name('ACME', 'ACME (synthetic)', 'Held', 'plain', 22, [-58, -6, 92], [-19, 2.1, 27], { vol: 80, e: -1.2, g12: 44, b12: 38 }),
   ],
   holdings: [
@@ -190,7 +191,7 @@ const boardBase = {
     hold('FXAIX', 'S&P 500 fund (FXAIX)', 0, 0, 655, 0, 'The bar', 'plain', { gap_from: null, invested: null, first_buy: null, live: ['rel', 'pl'] }),
     hold('STDY', 'Steady Holdings (synthetic)', 1.2, 1.2, null, 45, 'Core', 'plain', { gap_from: 'year', invested: null, first_buy: null, held: false, live: [] }),
     hold('VXUS', 'VXUS', -1.6, -2.1, 88, 47, 'Core', 'plain', { invested: 1800, first_buy: '2024-06-17' }),
-    hold('BND', 'BND', -6.2, -7.8, -36, 12, 'Not working', 'bad', { invested: 1500, first_buy: '2024-03-11' }),
+    hold('BND', 'BND', -6.2, -7.8, -36, 12, 'Not working', 'bad', { invested: 1500, first_buy: '2024-03-11', model: 'file', model_note: 'Keeps the advisor’s numbers: its newest price here is from 2026-10-30.' }),
     hold('ACME', 'ACME (synthetic)', -58.3, -41.5, -1240, 22, 'Not working', 'bad', { invested: 3900, first_buy: '2024-01-22' }),
   ],
   fields: { r12: '12-month return, 10th / 50th / 90th percentile, percent', g12: 'chance of a gain in 12 months, percent', b12: 'chance of beating the S&P 500 over 12 months', r5: '5-year return a year, 10th / 50th / 90th', b5: 'chance of beating the S&P 500 over 5 years', e: 'measured edge over the market, points a year', ceiling: 'price under which the valuation gate passes', rel: 'this year’s price return minus the S&P 500, points', pl: 'open gain or loss in dollars', vol: 'yearly swing used, percent', gap_pts: 'your lots against the same dollars in the S&P 500 from your buy dates, points' },
@@ -200,4 +201,4 @@ const boardBase = {
   note: null,
 };
 write('engine.strategy-board', boardBase);
-for (const scenario of ['fresh', 'never', 'empty']) write(`engine.strategy-board.${scenario}`, { ...boardBase, status: 'not_ready', source: null, as_of: null, written: null, prices_through: null, disclosure: null, verdicts: [], ranked: [], holdings: [], method: null, note: 'No strategy board is stored yet.' });
+for (const scenario of ['fresh', 'never', 'empty']) write(`engine.strategy-board.${scenario}`, { ...boardBase, status: 'not_ready', source: null, model: null, as_of: null, written: null, prices_through: null, disclosure: null, verdicts: [], ranked: [], holdings: [], method: null, note: 'No strategy board is stored yet.' });

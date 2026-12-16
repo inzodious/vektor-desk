@@ -56,6 +56,8 @@ describe('strategy board', () => {
     expect(good.gate).toEqual({ text: '$101.50 against a ceiling of $120.00', chip: { t: 'Under the ceiling', tone: 'ok' } });
     expect(v.names[5].gate.chip).toEqual({ t: 'Over the ceiling', tone: 'watch' });
     expect(v.names[3].gate).toBeNull();
+    expect(v.names[7].note).toBe('Keeps the advisor’s numbers: the Desk has 120 days of its prices and needs 253.');
+    expect(good.note).toBeNull();
     const acme = v.names[8];
     expect(acme.year.left).toBe(0);
     expect(Math.round(acme.year.left + acme.year.width)).toBe(100);
@@ -73,6 +75,8 @@ describe('strategy board', () => {
       ['ACME', '−58.3 pts', 'Not working', 'watch', null],
     ]);
     expect(v.holdings[5].share).toBe(50);
+    expect(v.holdings[4].note).toBe('Keeps the advisor’s numbers: its newest price here is from 2026-10-30.');
+    expect(board({ ...sample, model: { status: 'stale', note: 'The Desk last recomputed these on Oct 30.' } }).notes).toContain('The Desk last recomputed these on Oct 30.');
     expect(v.holdings[0].facts).toEqual([
       ['Put in', '$2,100'],
       ['First bought', 'Feb 3, 2025'],

@@ -1,6 +1,17 @@
 {
  "status": "ok",
- "source": "file",
+ "source": "desk",
+ "model": {
+  "status": "ok",
+  "note": null,
+  "computed": "2026-11-06",
+  "prices_through": "2026-11-06",
+  "benchmark": "SPY",
+  "french_through": "2026-09",
+  "every_days": 7,
+  "desk_rows": 13,
+  "file_rows": 2
+ },
  "as_of": "2026-11-06",
  "written": "2026-11-09",
  "prices_through": "2026-11-06",
@@ -134,7 +145,9 @@
    "pe": 21.4,
    "pe5": 24,
    "chip": "Passes",
-   "tone": "good"
+   "tone": "good",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "STDY",
@@ -160,7 +173,9 @@
    "off_high": -9.5,
    "ytd": 4.2,
    "chip": "Ballast",
-   "tone": "plain"
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "SPLT",
@@ -189,7 +204,9 @@
    "pe": 21.4,
    "pe5": 24,
    "chip": "Passes",
-   "tone": "good"
+   "tone": "good",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "NOVA",
@@ -218,7 +235,9 @@
    "pe": 31,
    "pe5": 24,
    "chip": "Watch",
-   "tone": "watch"
+   "tone": "watch",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "QUAL",
@@ -247,7 +266,9 @@
    "pe": 21.4,
    "pe5": 24,
    "chip": "Passes",
-   "tone": "good"
+   "tone": "good",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "DEBT",
@@ -276,7 +297,9 @@
    "pe": 21.4,
    "pe5": 24,
    "chip": "Watch",
-   "tone": "watch"
+   "tone": "watch",
+   "model": "file",
+   "model_note": "Keeps the advisor’s numbers: the Desk has 120 days of its prices and needs 253."
   },
   {
    "s": "ACME",
@@ -302,7 +325,9 @@
    "off_high": -9.5,
    "ytd": 4.2,
    "chip": "Held",
-   "tone": "plain"
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
   }
  ],
  "holdings": [
@@ -343,7 +368,9 @@
    "invested": 2100,
    "first_buy": "2025-02-03",
    "chip": "Working",
-   "tone": "good"
+   "tone": "good",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "FXAIX",
@@ -381,7 +408,9 @@
    "invested": null,
    "first_buy": null,
    "chip": "The bar",
-   "tone": "plain"
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "STDY",
@@ -416,7 +445,9 @@
    "invested": null,
    "first_buy": null,
    "chip": "Core",
-   "tone": "plain"
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "VXUS",
@@ -455,7 +486,9 @@
    "invested": 1800,
    "first_buy": "2024-06-17",
    "chip": "Core",
-   "tone": "plain"
+   "tone": "plain",
+   "model": "desk",
+   "model_note": null
   },
   {
    "s": "BND",
@@ -494,7 +527,9 @@
    "invested": 1500,
    "first_buy": "2024-03-11",
    "chip": "Not working",
-   "tone": "bad"
+   "tone": "bad",
+   "model": "file",
+   "model_note": "Keeps the advisor’s numbers: its newest price here is from 2026-10-30."
   },
   {
    "s": "ACME",
@@ -533,7 +568,9 @@
    "invested": 3900,
    "first_buy": "2024-01-22",
    "chip": "Not working",
-   "tone": "bad"
+   "tone": "bad",
+   "model": "desk",
+   "model_note": null
   }
  ],
  "fields": {

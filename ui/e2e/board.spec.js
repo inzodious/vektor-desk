@@ -59,6 +59,11 @@ test('ranked names read name, chip and odds at rest; ranges, edge and the gate c
   const nova = names.locator('[data-name="NOVA"]');
   await nova.locator('summary').click();
   await expect(nova.getByTestId('sb-gate')).toContainText('Over the ceiling');
+  const debt = names.locator('[data-name="DEBT"]');
+  await expect(debt.getByTestId('sb-model-note')).toBeHidden();
+  await debt.locator('summary').click();
+  await expect(debt.getByTestId('sb-model-note')).toHaveText('Keeps the advisor’s numbers: the Desk has 120 days of its prices and needs 253.');
+  await expect(good.getByTestId('sb-model-note')).toHaveCount(0);
   const steady = names.locator('[data-name="STDY"]');
   await steady.locator('summary').click();
   await expect(steady.getByTestId('sb-gate')).toHaveCount(0);
