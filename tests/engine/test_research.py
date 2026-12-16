@@ -58,6 +58,7 @@ FRED = {
     "CPIAUCSL": [{"date": "2025-10-01", "value": "300"}, {"date": "2026-10-01", "value": "309"}],
     "BAMLH0A0HYM2": [],
     "VIXCLS": [{"date": "2026-11-03", "value": "18.5"}],
+    "DEXUSEU": [{"date": "2026-11-03", "value": "1.10"}],
 }
 
 
@@ -215,9 +216,16 @@ def test_core_signals_earnings_trigger_brief_and_api(cfg, mirror, keys, monkeypa
     assert len(body["filings"]) == 2 and body["fundamentals"]["revenue"][0]["value"] == 300.0 and len(body["insiders"]) == 4
     assert {s["metric_id"] for s in body["signals"]} >= {"fund.revenue_growth", "sig.eps_surprise"}
     assert client.get("/api/engine/macro", params={"start": "2026-01-01"}).json()["series"]["CPIAUCSL"] == [{"date": "2026-10-01", "value": 309.0}]
+    listed = client.get("/api/engine/research/tags", params={"symbol": "acme"}).json()
+    assert listed["status"] == "ok" and listed["symbol"] == "ACME" and listed["figures"]["capex"] == []
+    assert [(r["tag"], r["reads_as"], r["years"], r["last"], r["value"]) for r in listed["figures"]["revenue"]] == [
+        ("us-gaap:Revenues", "revenue", 2, "2025-12-31", 1200.0)
+    ]
 
 
 def test_empty_research_endpoints(cfg, app_client):
     client = app_client(packages=["engine"])
     assert client.get("/api/engine/research", params={"symbol": "ACME"}).json()["filings"] == []
     assert client.get("/api/engine/macro").json()["series"] == {}
+    waiting = client.get("/api/engine/research/tags", params={"symbol": "acme"}).json()
+    assert waiting["status"] == "not_ready" and waiting["symbol"] == "ACME" and waiting["figures"] == {} and "next research run" in waiting["note"]

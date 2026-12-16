@@ -1,4 +1,6 @@
+import json
 import os
+import re
 import sqlite3
 import time
 from collections import defaultdict
@@ -27,6 +29,7 @@ FRED_SERIES = {
     "CPIAUCSL": "cpi",
     "BAMLH0A0HYM2": "hy_spread",
     "VIXCLS": "vix",
+    "DEXUSEU": "usd_per_eur",
 }
 CONCEPTS = {
     ("us-gaap", "Revenues"): "revenue",
@@ -38,6 +41,8 @@ CONCEPTS = {
     ("ifrs-full", "ProfitLossAttributableToOwnersOfParent"): "net_income",
     ("us-gaap", "ProfitLoss"): "net_income",
     ("ifrs-full", "ProfitLoss"): "net_income",
+    ("us-gaap", "NetIncomeLossAvailableToCommonStockholdersBasic"): "net_income",
+    ("us-gaap", "NetIncomeLossAvailableToCommonStockholdersDiluted"): "net_income",
     ("us-gaap", "GrossProfit"): "gross_profit",
     ("ifrs-full", "GrossProfit"): "gross_profit",
     ("us-gaap", "OperatingIncomeLoss"): "operating_income",
@@ -104,7 +109,25 @@ CONCEPTS = {
     ("us-gaap", "DebtInstrumentFaceAmount"): "debt_stand_in",
     ("dei", "EntityCommonStockSharesOutstanding"): "shares_outstanding",
 }
-FACTS_READ_SINCE = datetime(2026, 12, 16, 23, 0, tzinfo=UTC)
+READER = 3
+ANNUAL_FORMS = ("10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A")
+YEAR_DAYS = (340, 380)
+TAGS_VIEW = "filing_tags:"
+TAG_ROWS = 12
+TAG_LIKE = {
+    "revenue": r"revenue|^sales",
+    "net_income": r"^netincomeloss|^profitloss(?!from|before)",
+    "operating_income": r"^operatingincome|fromoperatingactivities$",
+    "pretax_income": r"before(income)?tax",
+    "interest_expense": r"^interestexpense|^interestanddebt|^financecosts",
+    "operating_cash_flow": r"^netcash.*operatingactivities|^cashflows.*operatingactivities",
+    "capex": r"^paymentstoacquire|^paymentsfor|^purchaseof|capitalexpenditure",
+    "debt": r"debt|borrowings|notespayable|seniornotes|commercialpaper|lineofcredit",
+    "equity": r"^stockholdersequity|^equity",
+    "cash": r"^cash",
+    "shares": r"sharesoutstanding",
+}
+NO_TAGS = "The Desk has not read this company's filings with the current reader yet. It does on its next research run."
 OPEN_MARKET = ("P", "S")
 
 
@@ -205,10 +228,65 @@ def parse_facts(symbol: str, body: dict) -> list[tuple]:
     return [row for _, row in out.values()]
 
 
+def _annual(row: dict) -> bool:
+    if row.get("val") is None or not row.get("end") or row.get("form") not in ANNUAL_FORMS:
+        return False
+    if not row.get("start"):
+        return True
+    return YEAR_DAYS[0] <= (date.fromisoformat(row["end"]) - date.fromisoformat(row["start"])).days <= YEAR_DAYS[1]
+
+
+def tag_census(symbol: str, body: dict, today: str) -> dict:
+    facts = (body or {}).get("facts") or {}
+    figures: dict[str, list[dict]] = {name: [] for name in TAG_LIKE}
+    for ns, tags in facts.items():
+        for tag, held in (tags or {}).items():
+            wanted = [name for name, like in TAG_LIKE.items() if re.search(like, tag.lower())]
+            if not wanted:
+                continue
+            best: dict[str, tuple[str, float, str]] = {}
+            for unit, rows in ((held or {}).get("units") or {}).items():
+                for r in rows:
+                    if _annual(r) and (r["end"] not in best or (r.get("filed") or "") > best[r["end"]][0]):
+                        best[r["end"]] = (r.get("filed") or "", float(r["val"]), unit)
+            if not best:
+                continue
+            last = max(best)
+            row = {
+                "tag": f"{ns}:{tag}",
+                "label": str((held or {}).get("label") or "")[:120],
+                "reads_as": CONCEPTS.get((ns, tag)),
+                "years": len(best),
+                "first": min(best),
+                "last": last,
+                "value": best[last][1],
+                "unit": best[last][2],
+            }
+            for name in wanted:
+                figures[name].append(row)
+    for name, rows in figures.items():
+        rows.sort(key=lambda r: (r["last"], r["years"], r["reads_as"] is not None), reverse=True)
+        figures[name] = rows[:TAG_ROWS]
+    return {"symbol": symbol, "as_of": today, "status": "ok", "reader": READER, "note": None, "figures": figures}
+
+
+def _views(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='engine_views'").fetchone() is not None
+
+
+def tags(conn: sqlite3.Connection, symbol: str) -> dict:
+    sym = symbol.upper()
+    row = conn.execute("SELECT body FROM engine_views WHERE name=?", (TAGS_VIEW + sym,)).fetchone() if _views(conn) else None
+    kept = json.loads(row[0]) if row else None
+    if kept and kept.get("reader") == READER:
+        return kept
+    return {"symbol": sym, "as_of": None, "status": "not_ready", "reader": READER, "note": NO_TAGS, "figures": {}}
+
+
 def _facts_fresh(conn: sqlite3.Connection, symbol: str, now: datetime) -> bool:
-    cut = now - timedelta(hours=REFRESH_HOURS)
-    since = _stamp(max(cut, FACTS_READ_SINCE) if now >= FACTS_READ_SINCE else cut)
-    return conn.execute("SELECT 1 FROM api_calls WHERE provider='sec' AND symbol=? AND ok=1 AND at >= ? LIMIT 1", (symbol, since)).fetchone() is not None
+    if not _fresh(conn, "sec", symbol, now):
+        return False
+    return not _views(conn) or tags(conn, symbol)["status"] == "ok"
 
 
 def run_edgar(conn: sqlite3.Connection, http, symbols: list[str], *, now: datetime, sleep=time.sleep) -> dict:
@@ -246,6 +324,9 @@ def run_edgar(conn: sqlite3.Connection, http, symbols: list[str], *, now: dateti
             if rows:
                 conn.execute("DELETE FROM fundamentals WHERE symbol=?", (sym,))
                 conn.executemany("INSERT OR REPLACE INTO fundamentals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+            if _views(conn):
+                census = tag_census(sym, facts or {}, now.date().isoformat())
+                conn.execute("INSERT OR REPLACE INTO engine_views VALUES (?, ?, ?)", (TAGS_VIEW + sym, census["as_of"], json.dumps(census)))
             _log(conn, "sec", sym, True, now)
         done.append(sym)
     return {"ok": not errors, "symbols": done, "missing": missing, "errors": errors}

@@ -5,17 +5,19 @@ from datetime import UTC, date, datetime, timedelta
 
 from desk.config import Config
 from desk.db import connect
-from desk.engine import backfill, estimates
+from desk.engine import backfill, estimates, research
 from desk.engine.market import et_day
 
 NAME = "gates"
 ROLE = "gates"
 OF = 7
 YEARS = 5
-ANNUAL_FORMS = ("10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A")
-YEAR_DAYS = (340, 380)
+ANNUAL_FORMS = research.ANNUAL_FORMS
+YEAR_DAYS = research.YEAR_DAYS
 COVER_DAYS = 150
 PRICE_DAYS = 10
+RATE_DAYS = 21
+RATES = {"EUR": "DEXUSEU"}
 FLAT_TAX = 0.21
 TAX_RANGE = (0.0, 0.5)
 SPLITS = (1.5, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 50)
@@ -42,6 +44,7 @@ PRETAX_NOTE = "The filing has no operating income line, so pre-tax income plus i
 NO_PLAN = "No flight plan is loaded yet, so there is no watchlist to score."
 NO_NAMES = "The flight plan lists no companies to score."
 NO_RUN = "The flight plan is loaded. Its companies are scored on the Desk's first engine run."
+RATE_NOTE = "The filings are in {money}. Each year's figures are turned into dollars at the rate on that fiscal year end (FRED)."
 SCORED_NOW = "Scored just now from the figures the Desk already holds. A gate with no figure yet fills in after the next research run."
 PASS, FAIL, NO_DATA, FLAGGED = "pass", "fail", "no_data", "flagged"
 
@@ -339,21 +342,64 @@ def gate_shares(fig: dict, lim: dict) -> dict:
     return _gate(4, PASS if change <= lim["share_room_pct"] else FAIL, line, change, "pct", first=first, last=last, notes=notes)
 
 
+def _rate(conn: sqlite3.Connection, money: str | None, day: str) -> float | None:
+    if money in (None, "USD"):
+        return 1.0
+    series = RATES.get(money)
+    if not series or not _has(conn, "macro_daily"):
+        return None
+    row = conn.execute("SELECT date, value FROM macro_daily WHERE series=? AND date<=? AND value > 0 ORDER BY date DESC LIMIT 1", (series, day)).fetchone()
+    return row[1] if row is not None and _days(row[0], day) <= RATE_DAYS else None
+
+
+def _of(n: int, span: list[str]) -> str:
+    return f"{n} of {len(span)} fiscal year ends"
+
+
+def _short(span: list[str], unpriced: list[str], uncounted: list[str], unrated: list[str], money: str | None) -> str | None:
+    said = []
+    if not span:
+        return "no fiscal years in the filings"
+    if uncounted:
+        said.append(f"no share count near {_of(len(uncounted), span)}")
+    if unpriced:
+        said.append(f"no share price at {_of(len(unpriced), span)}")
+    if unrated:
+        said.append(f"no {money} exchange rate at {_of(len(unrated), span)}")
+    return " and ".join(said) or None
+
+
+def _listed(missing: list[tuple[str, str | None]]) -> str:
+    groups: list[tuple[list[str], str | None]] = []
+    for what, cause in missing:
+        if groups and cause and groups[-1][1] == cause:
+            groups[-1][0].append(what)
+        else:
+            groups.append(([what], cause))
+    return ", ".join(" and ".join(whats) + (f" ({cause})" if cause else "") for whats, cause in groups)
+
+
 def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict | None, today: str) -> dict:
-    counts, _ = share_counts(fig)
-    years = [y for y in fig["years"][-YEARS:] if y in counts]
+    span = fig["years"][-YEARS:]
     net, cash_flow, capex = fig["flows"].get("net_income", {}), fig["flows"].get("operating_cash_flow", {}), fig["flows"].get("capex", {})
-    raw = {y: v for cover, v in fig["points"].get("shares_outstanding", {}).items() for y in years if y <= cover and _days(y, cover) <= COVER_DAYS}
+    raw = {y: v for cover, v in fig["points"].get("shares_outstanding", {}).items() for y in span if v > 0 and y <= cover and _days(y, cover) <= COVER_DAYS}
     multiples, yields, rows = [], [], []
     money = fig.get("currency")
-    in_dollars = money in (None, "USD")
-    for y in years:
+    uncounted, unpriced, unrated = [y for y in span if y not in raw], [], []
+    for y in span:
+        if y not in raw:
+            continue
         close, _ = _close(conn, symbol, y)
-        if close is None or y not in raw or not in_dollars:
+        rate = _rate(conn, money, y)
+        if close is None:
+            unpriced.append(y)
+        elif rate is None:
+            unrated.append(y)
+        if close is None or rate is None:
             continue
         cap = close * raw[y]
-        pe = cap / net[y] if net.get(y) and net[y] > 0 else None
-        free = cash_flow[y] - abs(capex[y]) if cash_flow.get(y) is not None and capex.get(y) is not None else None
+        pe = cap / (net[y] * rate) if net.get(y) and net[y] > 0 else None
+        free = (cash_flow[y] - abs(capex[y])) * rate if cash_flow.get(y) is not None and capex.get(y) is not None else None
         rows.append({"year": y, "trailing_pe": round(pe, 2) if pe else None, "fcf_yield_pct": round(free / cap * 100, 2) if free is not None else None})
         if pe:
             multiples.append(pe)
@@ -363,10 +409,14 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
     avg_yield = sum(yields) / len(yields) if len(yields) >= 3 else None
     now_pe = forward["forward_pe"] if forward and forward.get("forward_pe") and forward["age_days"] <= EST_MAX_AGE else None
     close, price_day = _close(conn, symbol, today)
-    latest = fig["years"][-1] if fig["years"] else None
+    latest = span[-1] if span else None
+    rate_now = _rate(conn, money, today)
     now_yield = None
-    if close and in_dollars and latest in raw and cash_flow.get(latest) is not None and capex.get(latest) is not None:
-        now_yield = (cash_flow[latest] - abs(capex[latest])) / (close * raw[latest]) * 100
+    if close and rate_now and latest in raw and cash_flow.get(latest) is not None and capex.get(latest) is not None:
+        now_yield = (cash_flow[latest] - abs(capex[latest])) * rate_now / (close * raw[latest]) * 100
+    notes = ["The five-year average is of trailing P/E at each fiscal year end; the desk has kept forward P/E only since it began asking."]
+    if money not in (None, "USD") and rows:
+        notes.append(RATE_NOTE.format(money=money))
     detail = {
         "forward_pe": now_pe,
         "forward_day": forward.get("day") if forward else None,
@@ -375,8 +425,17 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
         "fcf_yield_pct": round(now_yield, 2) if now_yield is not None else None,
         "average_fcf_yield_pct": round(avg_yield, 2) if avg_yield is not None else None,
         "price_day": price_day,
+        "currency": money,
         "years": rows,
-        "notes": ["The five-year average is of trailing P/E at each fiscal year end; the desk has kept forward P/E only since it began asking."],
+        "short": {
+            "no_share_count": uncounted,
+            "no_price": unpriced,
+            "no_rate": unrated,
+            "no_net_income": [y for y in span if net.get(y) is None],
+            "no_operating_cash_flow": [y for y in span if cash_flow.get(y) is None],
+            "no_capex": [y for y in span if capex.get(y) is None],
+        },
+        "notes": notes,
     }
     dear = None if now_pe is None or avg_pe is None else now_pe > avg_pe
     thin = None if now_yield is None or avg_yield is None else now_yield < avg_yield
@@ -390,16 +449,21 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
     if dear and thin:
         line = f"Forward P/E {now_pe:.1f} is above its {avg_pe:.1f} average and the free-cash-flow yield {now_yield:.1f}% is below its {avg_yield:.1f}%."
         return _gate(5, FAIL, line, now_pe, "x", **detail)
-    missing = []
+    why = _short(span, unpriced, uncounted, unrated, money)
+    missing: list[tuple[str, str | None]] = []
     if now_pe is None:
-        missing.append("a forward P/E from the last week")
-    if not in_dollars:
-        missing.append(f"earnings in dollars (the filings are in {money}, so they cannot be set against a dollar price)")
-    elif avg_pe is None:
-        missing.append("three years of trailing P/E")
-    if in_dollars and (now_yield is None or avg_yield is None):
-        missing.append("free cash flow against price")
-    return _gate(5, NO_DATA, f"Missing: {', '.join(missing)}.", now_pe, "x", **detail)
+        missing.append(("a forward P/E from the last week", None))
+    if avg_pe is None:
+        unread = "no net income figure in those years" if not any(net.get(y) is not None for y in span) else "a profit in fewer than three of those years"
+        missing.append(("three years of trailing P/E", why or unread))
+    if now_yield is None or avg_yield is None:
+        lines = [word for word, flow in (("operating cash flow", cash_flow), ("capital spending", capex)) if sum(flow.get(y) is not None for y in span) < 3]
+        if lines and span:
+            cause = f"the Desk reads {' and '.join(lines)} for fewer than three of those years"
+        else:
+            cause = why or ("no share price in the last ten days" if not close else "the latest year has no cash flow figures")
+        missing.append(("free cash flow against price", cause))
+    return _gate(5, NO_DATA, f"Missing: {_listed(missing)}.", now_pe, "x", **detail)
 
 
 def gate_flags(conn: sqlite3.Connection, symbol: str, today: str) -> dict:
