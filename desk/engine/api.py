@@ -459,6 +459,11 @@ def lab_library(request: Request) -> JSONResponse:
     return _json(shelf.view(get_cfg(request)))
 
 
+@router.get("/api/lab/daily")
+def lab_daily(request: Request) -> JSONResponse:
+    return _json(lab.daily(get_cfg(request)))
+
+
 @router.get("/api/engine/watchlist")
 def watchlist_view(request: Request) -> JSONResponse:
     conn = _open(get_cfg(request)) or sqlite3.connect(":memory:")
