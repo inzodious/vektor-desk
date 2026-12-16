@@ -14,6 +14,7 @@ from desk.engine import (
     backfill,
     caps,
     discounts,
+    fiplan,
     flight,
     heal,
     lab,
@@ -296,6 +297,11 @@ def get_preflight(request: Request, ticket_id: str) -> JSONResponse:
 def plan_caps(request: Request) -> JSONResponse:
     cfg = get_cfg(request)
     return _json(caps.view(cfg, flight.plan(cfg)))
+
+
+@router.get("/api/engine/fi-plan")
+def fi_plan(request: Request) -> JSONResponse:
+    return _view(request, fiplan.NAME, {"as_of": None, "status": "not_ready", "note": fiplan.NO_HOLDINGS, "line": None})
 
 
 @router.get("/api/engine/wash")
