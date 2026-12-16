@@ -191,7 +191,7 @@ def run_debrief_desk(
         return report
     view = advisor.gather(cfg, advice)
     held = _plans(cfg, plans or RealPlans())
-    system = briefs.prompt_file(NAME)
+    system = briefs.with_flight(NAME)
     schema = briefs.schema_file(NAME)
     for i, row in enumerate(todo):
         name = label(row)

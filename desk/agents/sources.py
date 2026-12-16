@@ -38,6 +38,9 @@ class Decisions(Protocol):
     def attach_skeptic(self, cfg: Config, decision_id: object, verdict: str | None, counter_case: str | None) -> object: ...
 
 
+BAND_KINDS = ("conviction_hold", "single_stock_band", "drift_max_pts")
+
+
 def _module(name: str):
     try:
         return importlib.import_module(name)
@@ -217,6 +220,20 @@ class RealAdvisor:
             raise NotReady(str(e) or "stock plans not ready") from None
         keys = ("symbol", "kind", "due", "until", "status")
         return [{k: s.get(k) for k in keys} | {"purpose": s.get("text") or s.get("note")} for s in rows]
+
+    def flight_plan(self, cfg: Config) -> dict | None:
+        found = _guarded("desk.decisions.flightplan", "load", cfg)
+        return dict(found) if found else None
+
+    def flight_caps(self, cfg: Config, plan: dict) -> dict:
+        return dict(_guarded("desk.engine.caps", "view", cfg, plan))
+
+    def flight_steps(self, cfg: Config) -> list[dict]:
+        return [dict(s) for s in _guarded("desk.decisions.given", "open_steps", cfg)]
+
+    def band_rules(self, cfg: Config) -> list[str]:
+        _, rules = _guarded("desk.decisions.rules", "active_rules", cfg)
+        return [str(r.get("id")) for r in rules if r.get("kind") in BAND_KINDS]
 
 
 class Discounts(Protocol):

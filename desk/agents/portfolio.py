@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from desk.agents import advisor, briefs, store, switches, wording
+from desk.agents import advisor, briefs, flight, store, switches, wording
 from desk.agents.adapter import Adapter
 from desk.agents.desks import Desk, get
 from desk.agents.plans import brief_plan
@@ -246,7 +246,7 @@ def build_prompt(item: Item, plan: dict | None, view: dict, today: str) -> str:
     payload = {
         "today": today,
         "reasons": item.reasons,
-        "holding": {k: item.row.get(k) for k in HOLDING_FIELDS if k in item.row},
+        "holding": {k: item.row.get(k) for k in HOLDING_FIELDS if k in item.row and not (k == "band" and view.get("flight"))},
         "current_plan": brief_plan(plan),
         "previous_analysis": item.previous,
         "no_buy": (view.get("no_buy") or {}).get(item.symbol),
@@ -313,9 +313,12 @@ def clean(answer: dict, item: Item, view: dict, today: str) -> tuple[dict | None
     out["changes_since_last"] = (_text(wording.tidy(raw.get("changes_since_last")), 800) or None) if item.previous else None
     until = advisor.no_buy_until(view, item.symbol, today)
     band = item.row.get("band") if isinstance(item.row.get("band"), dict) else {}
+    planned = flight.no_add(view.get("flight"), item.symbol, today) if verdict == "add" else None
     if verdict == "add" and until:
         verdict, out["verdict_line"] = "hold", f"Hold. No adds before {until}, so a planned sale keeps its tax loss."
-    elif verdict == "add" and str(band.get("status") or "") == "over":
+    elif planned:
+        verdict, out["verdict_line"] = "hold", f"Hold. {planned}"
+    elif verdict == "add" and not view.get("flight") and str(band.get("status") or "") == "over":
         verdict, out["verdict_line"] = "hold", "Hold. It is already above its band, so adding is off the table for now."
     out["verdict"] = verdict
     return out, None
@@ -400,7 +403,7 @@ def run_pass(
     desk = desk_for(len(rows))
     book = _plans(cfg, plans or RealPlans())
     view = advisor.gather(cfg, advice)
-    system = briefs.prompt_file(PROMPT)
+    system = briefs.with_flight(PROMPT)
     shape = schema()
     streak = 0
     for i, item in enumerate(queue):

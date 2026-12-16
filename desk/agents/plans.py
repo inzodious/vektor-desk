@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from desk.agents import advisor, alerts, briefs, store, switches, wording
+from desk.agents import advisor, alerts, briefs, flight, store, switches, wording
 from desk.agents.adapter import Adapter
 from desk.agents.desks import Desk, get
 from desk.agents.runner import run_desk
@@ -540,7 +540,7 @@ def run_plan_desk(
         report.note = (f"{', '.join(asked)} isn't a holding in today's plan facts." if asked else "No plans to draft or refresh today.") + held
         return report
     view = advisor.gather(cfg, advice)
-    system = briefs.prompt_file(NAME)
+    system = briefs.with_flight(NAME)
     schema = briefs.schema_file(NAME)
     streak = 0
     for i, item in enumerate(queue):
@@ -583,7 +583,10 @@ def run_plan_desk(
             report.rejected.append(item.symbol)
             _line(cfg, report, out.run_id, label, f"draft thrown away ({problem})")
             continue
-        plan["steps"] = merge_steps(no_adds(plan["steps"], advisor.no_buy_until(view, item.symbol, stamp)), pins, item.plan)
+        kept = no_adds(plan["steps"], advisor.no_buy_until(view, item.symbol, stamp))
+        if flight.no_add(view.get("flight"), item.symbol, stamp):
+            kept = [s for s in kept if s.get("kind") != "add"]
+        plan["steps"] = merge_steps(kept, pins, item.plan)
         try:
             saved = plans.save_draft(cfg, item.symbol, plan, run_id=out.run_id, model=out.result.model or desk.model, summary=summary)
         except NotReady as e:

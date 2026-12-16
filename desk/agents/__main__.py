@@ -81,7 +81,7 @@ def _dry_run(cfg: Config, name: str, args) -> int:
             return 0
         if args.system:
             print("\n## System prompt\n")
-            print(briefs.prompt_file("portfolio"))
+            print(briefs.with_flight("portfolio"))
         print(f"\n## Prompt ({len(prompt):,} characters, about {len(prompt) // 4:,} tokens)\n")
         print(prompt)
         return 0
@@ -134,7 +134,7 @@ def _dry_run(cfg: Config, name: str, args) -> int:
         prompt, schema = prep.prompt, prep.schema
     if args.system:
         print("\n## System prompt\n")
-        print(briefs.prompt_file(name) if name in STANDALONE else briefs.system_prompt(name))
+        print(briefs.prompt_file(name) if name == "filings" else briefs.with_flight(name) if name in STANDALONE else briefs.system_prompt(name))
     print(f"\n## Prompt ({len(prompt):,} characters, about {len(prompt) // 4:,} tokens)\n")
     print(prompt)
     if args.schema:

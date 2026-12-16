@@ -186,6 +186,29 @@ There is no single target plan. Every proposal desk (Plan keeper, Tax, Risk, Res
 
 Each piece is optional: a missing one is listed in `advisor.missing` and the desk carries on. With no risk band yet, desks stay conservative and mention the questionnaire once. The v3 mix is one catalog entry, and v3 items he hasn't re-confirmed are suggestions only. A risk band change counts as a brief change, so the Plan keeper runs that day.
 
+## Measured against his flight plan
+
+When a flight plan is loaded (`desk.decisions.flightplan.load`), it is the only measure. Every desk that advises him reads it: Plan keeper, Tax, Risk, Research, Scout, the holdings pass, the Plan desk, Discount cases and the Debrief desk. With no plan loaded, everything above applies unchanged.
+
+| Piece | Source | In the prompt |
+|---|---|---|
+| The plan | `desk.decisions.flightplan.load(cfg)` | `advisor.flight`: plan name, buckets with their rule, `caps`, `new_money` (starts, split, gate), the new-company rule, holding rules, the next three checkpoints |
+| Where he stands | `desk.engine.caps.view(cfg, plan)` | each bucket's share against its target or cap, the live cap alerts, wash windows; numbers as `flight.bucket_share_pct:<bucket>:now`, `flight.alert_<field>:<alert>:now`, `flight.cap:<name>:now`, `flight.new_money_share:<symbol>:now` |
+| His steps | `desk.decisions.given.open_steps(cfg)` | `advisor.flight.steps`: the next 60 days, with `from`, `to` and `state` (now, ahead, late) |
+
+While it is loaded the desks no longer see the risk band, conviction bands, the catalog, the v3 drift section or rule checks of the band kinds (`conviction_hold`, `single_stock_band`, `drift_max_pts`). Each part is optional: a missing one is listed in `advisor.flight.missing`.
+
+| Proposal | What happens |
+|---|---|
+| A sale, trim, harvest or cap alert on a name a plan step already sells | Kept off the queue: "Your flight plan already has this step: Sell 3 TICKA (Dec 21 to 23)." |
+| A buy from sale proceeds that a plan step already makes | Kept off the queue, pointing at that step |
+| A buy or route into a name past its cap, or inside a wash window | Rejected |
+| A buy or route to a symbol outside `new_money.split` | Rejected: "Your flight plan sends new money only to …" |
+| A buy from cash or a deposit route before `new_money.starts` | Rejected, naming the live cash step: "… until then spare cash follows your steps, next: …" |
+| Holdings pass `add`, written case `buy`, Plan desk `add` step | Becomes `hold`, `wait`, or is dropped, with the same reason, unless a plan step buys that name today |
+
+No extra model runs: the plan rides along in the same calls. Figures come from the plan and the engine at run time; nothing in code names a scenario, a target or a symbol.
+
 ## Debrief desk
 
 Writes the words on the Results page (`docs/statistics.md` owns the period packs). Advisory only.
@@ -399,6 +422,7 @@ desk/agents/
   wording.py      rounds prose he reads; gives each proposal its subject and as-of day
   checks.py       queue_problem: a proposal against his plan steps and the open queue
   advisor.py      risk band, catalog, convictions and planned actions for every brief
+  flight.py       his flight plan in every brief, and what it rules out
   switches.py     Settings over desk.yaml over defaults
   prompts/        one system prompt per desk (Phase 5 on)
   schemas/        proposal.json, strategy.json, skeptic.json, filings.json, discounts.json, debrief.json, plans.json

@@ -184,7 +184,7 @@ def test_new_holding_gets_a_draft_with_checked_levels_and_no_margin(cfg, sent):
     desk = get("plans")
     assert (desk.model, desk.effort, desk.tools) == ("opus", "high", ())
     call = fake.calls[0]
-    assert call["system"] == briefs.prompt_file("plans") and call["schema"] == briefs.schema_file("plans")
+    assert call["system"] == briefs.with_flight("plans") and call["schema"] == briefs.schema_file("plans")
     sentp = payload(fake)
     assert sentp["reasons"] == ["new"] and sentp["today"] == "2026-11-11" and sentp["current_plan"] is None
     assert sentp["holding"]["zones"]["add"] == {"low": 36.5, "high": 39.0} and sentp["advisor"]["risk_band"]["band"] == 4

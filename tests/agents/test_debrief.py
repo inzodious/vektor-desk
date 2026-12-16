@@ -143,7 +143,7 @@ def test_day_debrief_is_recorded_with_digest_model_and_clean_numbers(cfg, sent):
     desk = get("debrief")
     assert (desk.model, desk.effort, desk.tools) == ("opus", "high", ())
     call = fake.calls[0]
-    assert call["system"] == briefs.prompt_file("debrief") and call["schema"] == briefs.schema_file("debrief")
+    assert call["system"] == briefs.with_flight("debrief") and call["schema"] == briefs.schema_file("debrief")
     payload = json.loads(call["prompt"].split("\n\n", 1)[1])
     assert payload["review"] == {"kind": "day", "start": "2026-11-10", "end": "2026-11-10", "closed": True}
     assert payload["pack"]["numbers"]["change_pct"] == -1.2 and payload["advisor"]["risk_band"]["band"] == 4

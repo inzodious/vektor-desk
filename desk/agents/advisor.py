@@ -1,5 +1,6 @@
 import sqlite3
 
+from desk.agents import flight
 from desk.agents.sources import Advisor, NotReady, RealAdvisor
 from desk.config import Config
 
@@ -11,7 +12,7 @@ STEPS_AHEAD_DAYS = 60
 STEP_FIELDS = ("symbol", "kind", "due", "until", "status", "purpose")
 
 
-def gather(cfg: Config, source: Advisor | None = None) -> dict:
+def gather(cfg: Config, source: Advisor | None = None, today: str | None = None) -> dict:
     source = source or RealAdvisor()
     view: dict = {"risk_profile": None, "catalog": [], "convictions": [], "planned_actions": [], "missing": []}
     for name, fn in (("risk_profile", source.risk), ("catalog", source.catalog), ("convictions", source.convictions), ("planned_actions", source.actions)):
@@ -30,6 +31,7 @@ def gather(cfg: Config, source: Advisor | None = None) -> dict:
         view["plan_steps"] = [{k: s.get(k) for k in STEP_FIELDS} for s in rows or () if isinstance(s, dict)]
     except FAILS:
         view["plan_steps"] = []
+    view["flight"] = flight.gather(cfg, source, today)
     return view
 
 
@@ -56,6 +58,8 @@ def _unit(field: str) -> str:
 
 
 def items(view: dict) -> list[dict]:
+    if view.get("flight"):
+        return flight.items(view["flight"])
     out = []
     risk = view.get("risk_profile") or {}
     for f in RISK_FIELDS:
@@ -72,7 +76,8 @@ def items(view: dict) -> list[dict]:
 
 def summary(view: dict) -> dict:
     risk = view.get("risk_profile")
-    return {
+    out = {
+        "flight": None,
         "risk_band": {k: risk.get(k) for k in ("band", "label", "limited_by", "tolerance_band", "capacity_band", "version", "answered_at") if k in risk}
         if risk
         else None,
@@ -83,9 +88,14 @@ def summary(view: dict) -> dict:
         "no_buy": view.get("no_buy") or {},
         "missing": view.get("missing") or [],
     }
+    if view.get("flight"):
+        out |= {"flight": flight.brief(view["flight"]), "risk_band": None, "catalog": [], "convictions": []}
+    return out
 
 
 def attach(slice_: dict, view: dict) -> dict:
     sections = dict(slice_.get("sections") or {})
+    if view.get("flight"):
+        sections = flight.trim(sections, view["flight"])
     sections["advisor"] = items(view)
     return slice_ | {"sections": sections}

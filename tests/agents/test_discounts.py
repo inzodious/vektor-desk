@@ -88,7 +88,7 @@ def test_writes_a_case_per_hit_with_band_and_served_model(cfg):
     desk = get("discounts")
     assert (desk.model, desk.effort) == ("opus", "xhigh") and "WebSearch" in desk.tools
     call = fake.calls[0]
-    assert call["system"] == briefs.prompt_file("discounts") and call["schema"] == briefs.schema_file("discounts")
+    assert call["system"] == briefs.with_flight("discounts") and call["schema"] == briefs.schema_file("discounts")
     payload = json.loads(call["prompt"].split("\n\n", 1)[1])
     assert payload["hit"]["symbol"] == "MSFT" and payload["advisor"]["risk_band"]["band"] == 4
     assert any(i["metric_id"] == "risk.single_stock_max_pct" for i in payload["risk_numbers"])
