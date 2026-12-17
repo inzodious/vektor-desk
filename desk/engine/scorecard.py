@@ -2,6 +2,7 @@ import json
 import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
+from statistics import median
 
 from desk.config import Config
 from desk.db import connect
@@ -27,6 +28,7 @@ DEBT_FREE_INTEREST = 0.02
 PRICE_TABLES = ("prices_daily", "price_bars")
 FLAG_DAYS = 120
 FLAG_ITEMS = {"4.01": "a change of auditor", "4.02": "earlier statements withdrawn", "5.02": "an officer or director change"}
+FAIL_ITEMS = ("4.01", "4.02")
 LIMITS = {
     "roic_avg_pct": 15.0,
     "roic_min_pct": 10.0,
@@ -44,7 +46,12 @@ PRETAX_NOTE = "The filing has no operating income line, so pre-tax income plus i
 NO_PLAN = "No flight plan is loaded yet, so there is no watchlist to score."
 NO_NAMES = "The flight plan lists no companies to score."
 NO_RUN = "The flight plan is loaded. Its companies are scored on the Desk's first engine run."
-RATE_NOTE = "The filings are in {money}. Each year's figures are turned into dollars at the rate on that fiscal year end (FRED)."
+RATE_NOTE = "The filings are in {money}. Each year's figures are turned into dollars at the rate on the day that year is priced (FRED)."
+PRICED_NOTE = (
+    "The five-year average is of trailing P/E, each year priced on the day of the share count on its annual report, a few weeks after the fiscal year end, "
+    "so a split between the two cannot distort it. Today's trailing P/E is the test; forward P/E is shown for information until the desk holds its history."
+)
+INTANGIBLES_NOTE = "Capital spending includes purchases of intangible assets, such as capitalised software."
 SCORED_NOW = "Scored just now from the figures the Desk already holds. A gate with no figure yet fills in after the next research run."
 PASS, FAIL, NO_DATA, FLAGGED = "pass", "fail", "no_data", "flagged"
 
@@ -120,10 +127,13 @@ def figures(conn: sqlite3.Connection, symbol: str) -> dict:
     flows: dict[str, dict[str, tuple[str, float]]] = {}
     points: dict[str, dict[str, tuple[str, float]]] = {}
     newest = None
+    counted: tuple[str, float] | None = None
     units: dict[str, int] = {}
     if not _has(conn, "fundamentals"):
-        return {"years": [], "flows": {}, "points": {}, "filed": None, "currency": None, "operating_from_pretax": []}
+        return {"years": [], "flows": {}, "points": {}, "filed": None, "currency": None, "operating_from_pretax": [], "shares_now": None}
     for r in conn.execute("SELECT concept, start, period_end, form, filed, value, unit FROM fundamentals WHERE symbol=?", (symbol,)):
+        if r["concept"] == "shares_outstanding" and r["value"] > 0 and (counted is None or r["period_end"] > counted[0]):
+            counted = (r["period_end"], r["value"])
         if r["form"] not in ANNUAL_FORMS:
             continue
         filed = r["filed"] or ""
@@ -152,6 +162,7 @@ def figures(conn: sqlite3.Connection, symbol: str) -> dict:
         "filed": newest,
         "currency": max(units, key=units.get) if units else None,
         "operating_from_pretax": sorted(stood_in),
+        "shares_now": {"day": counted[0], "count": counted[1]} if counted else None,
     }
 
 
@@ -353,7 +364,7 @@ def _rate(conn: sqlite3.Connection, money: str | None, day: str) -> float | None
 
 
 def _of(n: int, span: list[str]) -> str:
-    return f"{n} of {len(span)} fiscal year ends"
+    return f"{n} of {len(span)} fiscal years"
 
 
 def _short(span: list[str], unpriced: list[str], uncounted: list[str], unrated: list[str], money: str | None) -> str | None:
@@ -361,12 +372,21 @@ def _short(span: list[str], unpriced: list[str], uncounted: list[str], unrated: 
     if not span:
         return "no fiscal years in the filings"
     if uncounted:
-        said.append(f"no share count near {_of(len(uncounted), span)}")
+        said.append(f"no share count for {_of(len(uncounted), span)}")
     if unpriced:
-        said.append(f"no share price at {_of(len(unpriced), span)}")
+        said.append(f"no share price for {_of(len(unpriced), span)}")
     if unrated:
-        said.append(f"no {money} exchange rate at {_of(len(unrated), span)}")
+        said.append(f"no {money} exchange rate for {_of(len(unrated), span)}")
     return " and ".join(said) or None
+
+
+def covers(fig: dict, span: list[str]) -> dict[str, tuple[str, float]]:
+    out: dict[str, tuple[str, float]] = {}
+    for cover, value in sorted(fig["points"].get("shares_outstanding", {}).items()):
+        year = max((y for y in span if y <= cover and _days(y, cover) <= COVER_DAYS), default=None)
+        if year and value > 0 and year not in out:
+            out[year] = (cover, value)
+    return out
 
 
 def _listed(missing: list[tuple[str, str | None]]) -> str:
@@ -382,46 +402,66 @@ def _listed(missing: list[tuple[str, str | None]]) -> str:
 def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict | None, today: str) -> dict:
     span = fig["years"][-YEARS:]
     net, cash_flow, capex = fig["flows"].get("net_income", {}), fig["flows"].get("operating_cash_flow", {}), fig["flows"].get("capex", {})
-    raw = {y: v for cover, v in fig["points"].get("shares_outstanding", {}).items() for y in span if v > 0 and y <= cover and _days(y, cover) <= COVER_DAYS}
+    intangibles = fig["flows"].get("capex_intangibles", {})
+    raw = covers(fig, span)
     multiples, yields, rows = [], [], []
     money = fig.get("currency")
     uncounted, unpriced, unrated = [y for y in span if y not in raw], [], []
+
+    def free_cash(y: str | None) -> float | None:
+        if y is None or cash_flow.get(y) is None or capex.get(y) is None:
+            return None
+        return cash_flow[y] - abs(capex[y]) - abs(intangibles.get(y) or 0.0)
+
     for y in span:
         if y not in raw:
             continue
-        close, _ = _close(conn, symbol, y)
-        rate = _rate(conn, money, y)
+        day, count = raw[y]
+        close, _ = _close(conn, symbol, day)
+        rate = _rate(conn, money, day)
         if close is None:
             unpriced.append(y)
         elif rate is None:
             unrated.append(y)
         if close is None or rate is None:
             continue
-        cap = close * raw[y]
+        cap = close * count
         pe = cap / (net[y] * rate) if net.get(y) and net[y] > 0 else None
-        free = (cash_flow[y] - abs(capex[y])) * rate if cash_flow.get(y) is not None and capex.get(y) is not None else None
-        rows.append({"year": y, "trailing_pe": round(pe, 2) if pe else None, "fcf_yield_pct": round(free / cap * 100, 2) if free is not None else None})
+        free = free_cash(y)
+        yielded = free * rate / cap * 100 if free is not None else None
+        row = {"year": y, "priced": day, "trailing_pe": round(pe, 2) if pe else None}
+        rows.append(row | {"fcf_yield_pct": round(yielded, 2) if yielded is not None else None})
         if pe:
             multiples.append(pe)
-        if free is not None:
-            yields.append(free / cap * 100)
+        if yielded is not None:
+            yields.append(yielded)
     avg_pe = sum(multiples) / len(multiples) if len(multiples) >= 3 else None
     avg_yield = sum(yields) / len(yields) if len(yields) >= 3 else None
     now_pe = forward["forward_pe"] if forward and forward.get("forward_pe") and forward["age_days"] <= EST_MAX_AGE else None
     close, price_day = _close(conn, symbol, today)
     latest = span[-1] if span else None
     rate_now = _rate(conn, money, today)
-    now_yield = None
-    if close and rate_now and latest in raw and cash_flow.get(latest) is not None and capex.get(latest) is not None:
-        now_yield = (cash_flow[latest] - abs(capex[latest])) * rate_now / (close * raw[latest]) * 100
-    notes = ["The five-year average is of trailing P/E at each fiscal year end; the desk has kept forward P/E only since it began asking."]
+    held = fig.get("shares_now")
+    count_now, count_day = raw[latest][1] if latest in raw else None, raw[latest][0] if latest in raw else None
+    if held and latest and held["day"] >= (count_day or latest):
+        count_now, count_day = held["count"], held["day"]
+    cap_now = close * count_now if close and count_now else None
+    free_now = free_cash(latest)
+    now_yield = free_now * rate_now / cap_now * 100 if cap_now and rate_now and free_now is not None else None
+    trailing_now = cap_now / (net[latest] * rate_now) if cap_now and rate_now and net.get(latest) and net[latest] > 0 else None
+    notes = [PRICED_NOTE]
     if money not in (None, "USD") and rows:
         notes.append(RATE_NOTE.format(money=money))
+    if any(intangibles.get(y) for y in span):
+        notes.append(INTANGIBLES_NOTE)
     detail = {
         "forward_pe": now_pe,
         "forward_day": forward.get("day") if forward else None,
         "average_pe": round(avg_pe, 2) if avg_pe else None,
         "average_pe_kind": "trailing",
+        "median_pe": round(median(multiples), 2) if len(multiples) >= 3 else None,
+        "trailing_pe_now": round(trailing_now, 2) if trailing_now else None,
+        "shares_day": count_day,
         "fcf_yield_pct": round(now_yield, 2) if now_yield is not None else None,
         "average_fcf_yield_pct": round(avg_yield, 2) if avg_yield is not None else None,
         "price_day": price_day,
@@ -437,33 +477,46 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
         },
         "notes": notes,
     }
-    dear = None if now_pe is None or avg_pe is None else now_pe > avg_pe
-    thin = None if now_yield is None or avg_yield is None else now_yield < avg_yield
+    dear = None if trailing_now is None or avg_pe is None else round(trailing_now, 2) > round(avg_pe, 2)
+    thin = None if now_yield is None or avg_yield is None else round(now_yield, 2) < round(avg_yield, 2)
+    multiple = f"Trailing P/E {trailing_now:.1f} against a {avg_pe:.1f} five-year average." if dear is not None else ""
+    cash = f"Free-cash-flow yield {now_yield:.1f}% against a {avg_yield:.1f}% average." if thin is not None else ""
     if dear is False or thin is False:
-        said = (
-            f"Forward P/E {now_pe:.1f} against a {avg_pe:.1f} average."
-            if dear is False
-            else f"Free-cash-flow yield {now_yield:.1f}% against a {avg_yield:.1f}% average."
-        )
-        return _gate(5, PASS, said, now_pe, "x", **detail)
+        if dear is False:
+            said = multiple if thin is not None else f"{multiple} Free cash flow cannot be set against price, so this rests on P/E alone."
+        else:
+            said = cash if dear is not None else f"{cash} There is no trailing P/E to compare, so this rests on the yield alone."
+        return _gate(5, PASS, said, trailing_now, "x", **detail)
     if dear and thin:
-        line = f"Forward P/E {now_pe:.1f} is above its {avg_pe:.1f} average and the free-cash-flow yield {now_yield:.1f}% is below its {avg_yield:.1f}%."
-        return _gate(5, FAIL, line, now_pe, "x", **detail)
+        line = f"Trailing P/E {trailing_now:.1f} is above its {avg_pe:.1f} average and the free-cash-flow yield {now_yield:.1f}% is below its {avg_yield:.1f}%."
+        return _gate(5, FAIL, line, trailing_now, "x", **detail)
     why = _short(span, unpriced, uncounted, unrated, money)
+    today_why = (
+        "no share price in the last ten days"
+        if not close
+        else "no share count in the filings"
+        if not count_now
+        else f"no {money} exchange rate this month"
+        if not rate_now
+        else None
+    )
     missing: list[tuple[str, str | None]] = []
-    if now_pe is None:
-        missing.append(("a forward P/E from the last week", None))
     if avg_pe is None:
         unread = "no net income figure in those years" if not any(net.get(y) is not None for y in span) else "a profit in fewer than three of those years"
         missing.append(("three years of trailing P/E", why or unread))
+    elif trailing_now is None:
+        missing.append(("today's trailing P/E", today_why or "no profit in the latest fiscal year"))
     if now_yield is None or avg_yield is None:
         lines = [word for word, flow in (("operating cash flow", cash_flow), ("capital spending", capex)) if sum(flow.get(y) is not None for y in span) < 3]
         if lines and span:
             cause = f"the Desk reads {' and '.join(lines)} for fewer than three of those years"
         else:
-            cause = why or ("no share price in the last ten days" if not close else "the latest year has no cash flow figures")
+            cause = why or today_why or "the latest year has no cash flow figures"
         missing.append(("free cash flow against price", cause))
-    return _gate(5, NO_DATA, f"Missing: {_listed(missing)}.", now_pe, "x", **detail)
+    if not missing:
+        dearer = "Trailing P/E is above its average" if dear else "The free-cash-flow yield is below its average"
+        return _gate(5, NO_DATA, f"{dearer} and the other measure cannot be read, so this is neither a pass nor a fail.", trailing_now, "x", **detail)
+    return _gate(5, NO_DATA, f"Missing: {_listed(missing)}.", trailing_now, "x", **detail)
 
 
 def gate_flags(conn: sqlite3.Connection, symbol: str, today: str) -> dict:
@@ -491,9 +544,15 @@ def gate_flags(conn: sqlite3.Connection, symbol: str, today: str) -> dict:
                     "what": [FLAG_ITEMS[i.strip()] for i in hit],
                     "url": r["url"],
                     "cleared": r["accession"] in cleared,
+                    "fails": any(i.strip() in FAIL_ITEMS for i in hit),
                 }
             )
     waiting = [f for f in flags if not f["cleared"]]
+    failing = [f for f in waiting if f["fails"]]
+    if failing:
+        said = " and ".join(sorted({FLAG_ITEMS[i] for f in failing for i in f["items"] if i in FAIL_ITEMS}))
+        line = f"{said[0].upper()}{said[1:]} filed on {failing[0]['filed']}."
+        return _gate(6, FAIL, line, len(waiting), "flags", flags=flags, days=FLAG_DAYS)
     if waiting:
         said = " and ".join(sorted({w for f in waiting for w in f["what"]}))
         return _gate(6, FLAGGED, f"Flagged, your call: {said} filed on {waiting[0]['filed']}.", len(waiting), "flags", flags=flags, days=FLAG_DAYS)

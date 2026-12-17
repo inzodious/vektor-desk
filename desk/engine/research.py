@@ -79,7 +79,10 @@ CONCEPTS = {
     ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"): "capex",
     ("us-gaap", "PaymentsToAcquireProductiveAssets"): "capex",
     ("us-gaap", "PaymentsForCapitalImprovements"): "capex",
+    ("us-gaap", "PaymentsToAcquireOtherPropertyPlantAndEquipment"): "capex",
     ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"): "capex",
+    ("us-gaap", "PaymentsToAcquireIntangibleAssets"): "capex_intangibles",
+    ("ifrs-full", "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"): "capex_intangibles",
     ("us-gaap", "DebtCurrent"): "debt_current",
     ("ifrs-full", "CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"): "debt_current",
     ("us-gaap", "LongTermDebtCurrent"): "long_term_debt_current",
@@ -109,7 +112,7 @@ CONCEPTS = {
     ("us-gaap", "DebtInstrumentFaceAmount"): "debt_stand_in",
     ("dei", "EntityCommonStockSharesOutstanding"): "shares_outstanding",
 }
-READER = 3
+READER = 4
 ANNUAL_FORMS = ("10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A")
 YEAR_DAYS = (340, 380)
 TAGS_VIEW = "filing_tags:"

@@ -52,10 +52,9 @@ def company(conn, symbol, *, years=YEARS, debt=None, shares=None, price_to_earni
             flows["depreciation_amortization"] = revenue * 0.05
         rows += [(symbol, c, start, end, int(end[:4]), "FY", "10-K", filed, v, "USD") for c, v in flows.items()]
         rows += [(symbol, c, None, end, int(end[:4]), "FY", "10-K", filed, v, "USD") for c, v in ({"equity": 1200.0, "cash": 200.0} | debt).items()]
-        rows.append(
-            (symbol, "shares_outstanding", None, (date.fromisoformat(end) + timedelta(days=40)).isoformat(), int(end[:4]), "FY", "10-K", filed, count, "shares")
-        )
-        prices.append((symbol, end, price_to_earnings * net / count, None, "test"))
+        cover = (date.fromisoformat(end) + timedelta(days=40)).isoformat()
+        rows.append((symbol, "shares_outstanding", None, cover, int(end[:4]), "FY", "10-K", filed, count, "shares"))
+        prices += [(symbol, day, price_to_earnings * net / count, None, "test") for day in (end, cover)]
     prices.append((symbol, TODAY, prices[-1][2], None, "test"))
     filings = [
         (f"{symbol}-{n}", symbol, 1, "8-K", day, None, "Current report", f"https://example.test/{symbol}/{n}", found) for n, (day, found) in enumerate(items)
@@ -106,7 +105,10 @@ def test_a_company_that_clears_every_gate_passes_today_and_ranks_first(desk):
     assert two["value"] == 0.18 and two["line"] == "Net debt is 0.2 times EBITDA."
     assert three["line"] == "Revenue +10.0% and net income +10.0% a year over 4 years."
     assert four["line"] == "Share count down 4.9% over 5 years." and four["detail"]["notes"] == []
-    assert five["status"] == "pass" and five["line"] == "Forward P/E 20.0 against a 25.0 average." and five["detail"]["average_pe_kind"] == "trailing"
+    assert five["status"] == "pass" and five["line"] == "Trailing P/E 25.0 against a 25.0 five-year average." and five["value"] == 25.0
+    detail = five["detail"]
+    assert (detail["average_pe_kind"], detail["forward_pe"], detail["trailing_pe_now"], detail["median_pe"]) == ("trailing", 20.0, 25.0, 25.0)
+    assert detail["years"][-1]["priced"] == "2026-02-09" and detail["shares_day"] == "2026-02-09"
     assert six["line"] == "No auditor, restatement or leadership filing in the last 120 days."
     assert seven["value"] == 1.2 and seven["detail"]["as_of"] == TODAY
     assert view["counts"] == {"names": 5, "scored": 3, "passing": 1, "flagged": 1, "no_data": 2}
@@ -143,25 +145,64 @@ def test_missing_data_reads_no_data_and_never_pass(desk):
     )
     assert lamps(foreign) == {1: "no_data", 2: "no_data", 3: "no_data", 4: "no_data", 5: "no_data", 6: "no_data", 7: "fail"}
     assert foreign["verdict"] == "Fails gate 7" and foreign["gates"][6]["line"] == "4.0% of what you hold is already this company through the funds."
-    with desk:
-        desk.execute("UPDATE prices_daily SET close = close * 2 WHERE symbol='GOODCO' AND date=?", (TODAY,))
-    five = rows_by(scorecard.build(desk, PLAN, {}, TODAY))["GOODCO"]["gates"][4]
-    assert five["status"] == "no_data" and five["line"] == "Missing: a forward P/E from the last week."
     stale = {"GOODCO": {"day": "2026-10-20", "forward_pe": 20.0, "age_days": 15}}
-    assert rows_by(scorecard.build(desk, PLAN, stale, TODAY))["GOODCO"]["verdict"] == "No data on gate 5"
+    kept = rows_by(scorecard.build(desk, PLAN, stale, TODAY))["GOODCO"]
+    assert kept["verdict"] == "Passes today" and kept["gates"][4]["detail"]["forward_pe"] is None
+    with desk:
+        desk.execute("DELETE FROM prices_daily WHERE symbol='GOODCO' AND date=?", (TODAY,))
+    five = rows_by(scorecard.build(desk, PLAN, FORWARD, TODAY))["GOODCO"]["gates"][4]
+    assert five["status"] == "no_data"
+    assert five["line"] == "Missing: today's trailing P/E and free cash flow against price (no share price in the last ten days)."
 
 
 def test_the_price_gate_fails_only_when_both_measures_are_worse_than_their_own_average(desk):
     world(desk)
-    dear = {"GOODCO": {"day": "2026-11-03", "forward_pe": 40.0, "age_days": 1}}
+
+    def five():
+        return rows_by(scorecard.build(desk, PLAN, FORWARD, TODAY))["GOODCO"]["gates"][4]
+
     with desk:
         desk.execute("UPDATE prices_daily SET close = close * 0.9 WHERE symbol='GOODCO' AND date=?", (TODAY,))
-    five = rows_by(scorecard.build(desk, PLAN, dear, TODAY))["GOODCO"]["gates"][4]
-    assert five["status"] == "pass" and five["line"] == "Free-cash-flow yield 4.6% against a 4.2% average."
+    cheap = five()
+    assert cheap["status"] == "pass" and cheap["line"] == "Trailing P/E 22.5 against a 25.0 five-year average."
     with desk:
         desk.execute("UPDATE prices_daily SET close = close * 2 WHERE symbol='GOODCO' AND date=?", (TODAY,))
-    five = rows_by(scorecard.build(desk, PLAN, dear, TODAY))["GOODCO"]["gates"][4]
-    assert five["status"] == "fail" and five["line"] == "Forward P/E 40.0 is above its 25.0 average and the free-cash-flow yield 2.3% is below its 4.2%."
+    dear = five()
+    assert dear["status"] == "fail" and dear["value"] == 45.0
+    assert dear["line"] == "Trailing P/E 45.0 is above its 25.0 average and the free-cash-flow yield 2.3% is below its 4.2%."
+    assert dear["detail"]["forward_pe"] == 20.0
+    with desk:
+        desk.execute("UPDATE fundamentals SET value = value * 3 WHERE symbol='GOODCO' AND concept='operating_cash_flow' AND period_end=?", (YEARS[-1],))
+    rich = five()
+    assert rich["status"] == "pass" and rich["line"] == "Free-cash-flow yield 7.8% against a 6.1% average."
+
+
+def test_a_split_between_the_year_end_and_the_share_count_does_not_double_the_multiple(desk):
+    company(desk, "TWOFORCO", shares=[100.0, 99.0, 98.0, 194.0, 192.0, 190.0])
+    with desk:
+        desk.execute("UPDATE prices_daily SET close = close * 2 WHERE symbol='TWOFORCO' AND date=?", (YEARS[3],))
+    five = scorecard.score(desk, {"symbol": "TWOFORCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]
+    assert [r["trailing_pe"] for r in five["detail"]["years"]] == [25.0] * 5 and five["detail"]["years"][2]["priced"] == "2024-02-09"
+    assert five["status"] == "pass" and five["detail"]["average_pe"] == 25.0
+    with desk:
+        newer = ("TWOFORCO", "shares_outstanding", None, "2026-10-20", 2026, "Q3", "10-Q", "2026-10-25", 380.0, "shares")
+        desk.execute("INSERT INTO fundamentals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", newer)
+        desk.execute("UPDATE prices_daily SET close = close / 2 WHERE symbol='TWOFORCO' AND date=?", (TODAY,))
+    again = scorecard.score(desk, {"symbol": "TWOFORCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]
+    assert again["detail"]["trailing_pe_now"] == 25.0 and again["detail"]["shares_day"] == "2026-10-20" and again["status"] == "pass"
+
+
+def test_purchases_of_intangible_assets_count_as_capital_spending_and_the_note_says_so(desk):
+    company(desk, "SOFTCO")
+    plain = scorecard.score(desk, {"symbol": "SOFTCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]["detail"]
+    with desk:
+        desk.execute(
+            "INSERT INTO fundamentals SELECT symbol, 'capex_intangibles', start, period_end, fy, fp, form, filed, value, unit FROM fundamentals "
+            "WHERE symbol='SOFTCO' AND concept='capex'"
+        )
+    counted = scorecard.score(desk, {"symbol": "SOFTCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]["detail"]
+    assert counted["average_fcf_yield_pct"] < plain["average_fcf_yield_pct"] and scorecard.INTANGIBLES_NOTE not in plain["notes"]
+    assert counted["notes"][-1] == "Capital spending includes purchases of intangible assets, such as capitalised software."
 
 
 def test_no_tax_or_depreciation_figure_is_said_and_never_flatters(desk):
@@ -225,6 +266,22 @@ def test_a_flagged_filing_blocks_passes_today_until_he_clears_it(cfg, desk, app_
 # ---- Filings that say less than the gates ask ----
 
 
+def test_an_auditor_change_or_withdrawn_statements_fail_gate_six_and_a_leadership_change_only_flags(desk):
+    company(desk, "AUDITCO", items=[("2026-10-01", "4.01,9.01"), ("2026-09-15", "5.02")])
+    company(desk, "LEADCO", items=[("2026-09-15", "5.02")])
+    company(desk, "WITHCO", items=[("2026-10-10", "4.02"), ("2026-10-01", "4.01")])
+    audit, lead, both = (scorecard.score(desk, {"symbol": s}, scorecard.LIMITS, None, TODAY, set()) for s in ("AUDITCO", "LEADCO", "WITHCO"))
+    six = audit["gates"][5]
+    assert six["status"] == "fail" and six["line"] == "A change of auditor filed on 2026-10-01." and audit["verdict"] == "Fails gate 6"
+    assert [(f["items"], f["fails"]) for f in six["detail"]["flags"]] == [(["4.01"], True), (["5.02"], False)]
+    assert lead["gates"][5]["status"] == "flagged" and lead["gates"][5]["line"] == "Flagged, your call: an officer or director change filed on 2026-09-15."
+    assert both["gates"][5]["line"] == "A change of auditor and earlier statements withdrawn filed on 2026-10-10."
+    with desk:
+        desk.execute("INSERT INTO gate_flags (accession, symbol, cleared_at) VALUES ('AUDITCO-0', 'AUDITCO', 'x')")
+    after = scorecard.score(desk, {"symbol": "AUDITCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][5]
+    assert after["status"] == "flagged" and after["detail"]["flags"][0]["cleared"] is True
+
+
 def test_a_year_with_no_debt_line_reads_as_no_debt_unless_real_interest_was_paid(desk):
     company(desk, "FREECO", debt={"cash": 200.0})
     row = scorecard.score(desk, {"symbol": "FREECO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())
@@ -265,12 +322,12 @@ def test_year_end_prices_come_from_the_full_history_and_foreign_currency_filings
         desk.execute("INSERT INTO price_bars (symbol, date, close) SELECT symbol, date, close FROM prices_daily WHERE symbol='BARCO'")
         desk.execute("DELETE FROM prices_daily WHERE symbol='BARCO'")
     five = scorecard.score(desk, {"symbol": "BARCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())["gates"][4]
-    assert five["status"] == "pass" and five["line"] == "Forward P/E 20.0 against a 25.0 average." and len(five["detail"]["years"]) == 5
+    assert five["status"] == "pass" and five["line"] == "Trailing P/E 25.0 against a 25.0 five-year average." and len(five["detail"]["years"]) == 5
     with desk:
         desk.execute("UPDATE fundamentals SET unit='EUR' WHERE symbol='BARCO' AND unit='USD'")
     row = scorecard.score(desk, {"symbol": "BARCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())
     assert row["gates"][0]["status"] == "pass" and row["gates"][4]["status"] == "no_data"
-    assert row["gates"][4]["line"] == "Missing: three years of trailing P/E and free cash flow against price (no EUR exchange rate at 5 of 5 fiscal year ends)."
+    assert row["gates"][4]["line"] == "Missing: three years of trailing P/E and free cash flow against price (no EUR exchange rate for 5 of 5 fiscal years)."
     assert row["gates"][4]["detail"]["short"]["no_rate"] == YEARS[-5:]
 
 
@@ -278,18 +335,19 @@ def test_euro_filings_are_turned_into_dollars_at_each_fiscal_year_end(desk):
     company(desk, "EUROCO")
     with desk:
         desk.execute("UPDATE fundamentals SET unit='EUR' WHERE symbol='EUROCO' AND unit='USD'")
-        desk.executemany("INSERT INTO macro_daily VALUES ('DEXUSEU', ?, 1.25)", [((date.fromisoformat(y) - timedelta(days=2)).isoformat(),) for y in YEARS])
+        desk.executemany("INSERT INTO macro_daily VALUES ('DEXUSEU', ?, 1.25)", [((date.fromisoformat(y) + timedelta(days=38)).isoformat(),) for y in YEARS])
         desk.execute("INSERT INTO macro_daily VALUES ('DEXUSEU', ?, 1.25)", (TODAY,))
-    near = {"day": "2026-11-03", "forward_pe": 18.0, "age_days": 1}
-    five = scorecard.score(desk, {"symbol": "EUROCO"}, scorecard.LIMITS, near, TODAY, set())["gates"][4]
-    assert five["status"] == "pass" and five["line"] == "Forward P/E 18.0 against a 20.0 average."
+    five = scorecard.score(desk, {"symbol": "EUROCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]
+    assert five["status"] == "pass" and five["line"] == "Trailing P/E 20.0 against a 20.0 five-year average."
     assert five["detail"]["currency"] == "EUR" and [r["trailing_pe"] for r in five["detail"]["years"]] == [20.0] * 5
-    assert five["detail"]["notes"][-1] == "The filings are in EUR. Each year's figures are turned into dollars at the rate on that fiscal year end (FRED)."
+    assert five["detail"]["notes"][-1] == scorecard.RATE_NOTE.format(money="EUR")
+    assert scorecard.RATE_NOTE.startswith("The filings are in {money}. Each year's figures are turned into dollars at the rate on the day")
     with desk:
         desk.execute("DELETE FROM macro_daily WHERE date=?", (TODAY,))
         desk.execute("INSERT INTO macro_daily VALUES ('DEXUSEU', ?, 1.25)", ((date.fromisoformat(TODAY) - timedelta(days=30)).isoformat(),))
     late = scorecard.score(desk, {"symbol": "EUROCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())["gates"][4]
     assert late["detail"]["fcf_yield_pct"] is None and late["detail"]["average_fcf_yield_pct"] is not None
+    assert late["line"] == "Missing: today's trailing P/E and free cash flow against price (no EUR exchange rate this month)."
 
 
 def test_the_price_gate_says_which_input_is_missing(desk):
@@ -297,23 +355,25 @@ def test_the_price_gate_says_which_input_is_missing(desk):
     with desk:
         desk.execute("DELETE FROM prices_daily WHERE symbol='THINCO' AND date < ?", (YEARS[-1],))
     five = scorecard.score(desk, {"symbol": "THINCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]
-    assert five["line"] == (
-        "Missing: a forward P/E from the last week, three years of trailing P/E and free cash flow against price (no share price at 4 of 5 fiscal year ends)."
-    )
+    assert five["line"] == "Missing: three years of trailing P/E and free cash flow against price (no share price for 4 of 5 fiscal years)."
     assert five["detail"]["short"]["no_price"] == YEARS[-5:-1]
     company(desk, "NOCAPCO")
     with desk:
         desk.execute("DELETE FROM fundamentals WHERE symbol='NOCAPCO' AND concept='capex'")
     five = scorecard.score(desk, {"symbol": "NOCAPCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]
-    assert five["line"] == (
-        "Missing: a forward P/E from the last week, free cash flow against price (the Desk reads capital spending for fewer than three of those years)."
-    )
+    assert five["status"] == "pass"
+    assert five["line"] == "Trailing P/E 25.0 against a 25.0 five-year average. Free cash flow cannot be set against price, so this rests on P/E alone."
     assert five["detail"]["short"]["no_capex"] == YEARS[-5:] and five["detail"]["short"]["no_operating_cash_flow"] == []
+    with desk:
+        desk.execute("UPDATE prices_daily SET close = close * 2 WHERE symbol='NOCAPCO' AND date=?", (TODAY,))
+    five = scorecard.score(desk, {"symbol": "NOCAPCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]
+    assert five["status"] == "no_data"
+    assert five["line"] == "Missing: free cash flow against price (the Desk reads capital spending for fewer than three of those years)."
     company(desk, "NOSHRCO")
     with desk:
         desk.execute("DELETE FROM fundamentals WHERE symbol='NOSHRCO' AND concept='shares_outstanding' AND period_end < '2025-06-01'")
     five = scorecard.score(desk, {"symbol": "NOSHRCO"}, scorecard.LIMITS, FORWARD["GOODCO"], TODAY, set())["gates"][4]
-    assert five["line"] == "Missing: three years of trailing P/E and free cash flow against price (no share count near 4 of 5 fiscal year ends)."
+    assert five["line"] == "Missing: three years of trailing P/E and free cash flow against price (no share count for 4 of 5 fiscal years)."
 
 
 def test_the_facts_reader_keeps_the_full_year_beside_a_quarter_and_prefers_the_main_tag():
@@ -337,7 +397,8 @@ def test_the_facts_reader_keeps_the_full_year_beside_a_quarter_and_prefers_the_m
         ("cash", None): (5.0, "USD"),
         ("operating_income", "2025-01-01"): (7.0, "EUR"),
     }
-    assert {"pretax_income", "interest_expense"} <= set(research.CONCEPTS.values())
+    assert {"pretax_income", "interest_expense", "capex_intangibles"} <= set(research.CONCEPTS.values())
+    assert research.CONCEPTS[("us-gaap", "PaymentsToAcquireOtherPropertyPlantAndEquipment")] == "capex"
 
 
 def test_facts_read_by_an_older_reader_are_fetched_again(desk):
