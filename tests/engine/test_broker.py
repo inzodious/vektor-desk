@@ -478,3 +478,33 @@ def test_daily_imports_the_history_first(cfg, mirror, monkeypatch):
     monkeypatch.setattr(engine_main, "run_core", lambda c: {"ok": True})
     result = engine_main.run_daily(cfg)
     assert result["history"]["imported"][0]["added"] == 4 and result["holdings"]["ok"]
+
+
+# ---- One name, two spellings ----
+
+
+def test_a_share_class_bought_without_its_dot_is_the_name_the_holdings_use(cfg, mirror):
+    seed(mirror)
+    mirror.put("positions", 90, position(90, 1, IND, "ZZT.B", 2, 200.0, 190.0))
+    buy = {"id": 77, "date": WED, "accountKey": IND, "kind": "buy", "symbol": "ZZTB", "quantity": 2, "price": 95.0, "amount": -190.0}
+    mirror.put("activity", 77, buy)
+    mirror.put("activity", 78, buy | {"id": 78, "symbol": "ROKT"})
+    mirror.pull(f"{WED}T22:30:00+00:00")
+    drop(cfg, "history.json", export([txn(IND_NUM, "2026-10-05", "Buy", symbol="ZZTB", qty=1, net=90, price=90)], start="2026-09-01", end="2026-10-31"))
+    engine_main.run_history(cfg)
+    source, desk = open_mirror(cfg), desk_conn(cfg)
+    try:
+        rows, h = broker.history(source, desk)
+        seen = {str(a["symbol"]) for _, a in broker.decision_rows(desk)}
+    finally:
+        source.close()
+        desk.close()
+    assert {r["symbol"] for r in rows if str(r.get("symbol")).startswith("ZZT")} == {"ZZT.B"} == {r["symbol"] for r in h.rows}
+    assert "ROKT" in {r["symbol"] for r in rows} and "ZZT.B" in seen and "ZZTB" not in seen
+
+
+def test_a_plain_symbol_that_is_held_itself_keeps_its_own_name():
+    held = [{"symbol": "ZZT.B"}, {"symbol": "ZZTB"}, {"symbol": "ACME"}]
+    assert broker.held_spellings(held) == {} and broker.held_spellings(held[:1]) == {"ZZTB": "ZZT.B"}
+    rows = broker.respell([{"symbol": "ACME"}, {"symbol": "ZZT/B"}, {"symbol": None}], {"ZZTB": "ZZT.B"})
+    assert [r["symbol"] for r in rows] == ["ACME", "ZZT.B", None]

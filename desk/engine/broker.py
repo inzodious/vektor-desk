@@ -498,9 +498,26 @@ def _match(r: dict, d: str, candidates: list[dict], used: set[str]) -> dict | No
     return best
 
 
+def held_spellings(positions) -> dict[str, str]:
+    held = {str(p.get("symbol") or "").upper().strip() for p in positions if isinstance(p, dict)}
+    marked = {bare: s for s in sorted(held) if (bare := re.sub(r"[^A-Z0-9]", "", s)) != s and s[:1].isalpha()}
+    return {bare: s for bare, s in marked.items() if bare not in held}
+
+
+def respell(rows: list[dict], spelled: dict[str, str]) -> list[dict]:
+    for r in rows if spelled else []:
+        s = str(r.get("symbol") or "").upper().strip()
+        if s not in spelled.values() and (held := spelled.get(re.sub(r"[^A-Z0-9]", "", s))):
+            r["symbol"] = held
+    return rows
+
+
 def history(mirror: sqlite3.Connection | None, desk: sqlite3.Connection) -> tuple[list[dict], History]:
     mirror_rows = list(current_rows(mirror, "activity")) if mirror is not None else []
     h = load(desk, keys_from_mirror(mirror))
+    spelled = held_spellings(current_rows(mirror, "positions")) if mirror is not None else {}
+    respell(mirror_rows, spelled)
+    respell(h.rows, spelled)
     if not h.rows:
         return mirror_rows, h
     return merge(mirror_rows, h), h
@@ -516,6 +533,7 @@ def activity(mirror: sqlite3.Connection | None, desk: sqlite3.Connection) -> lis
 def decision_rows(conn: sqlite3.Connection, since: str | None = None) -> list[tuple[str, dict]]:
     attached = conn.execute("SELECT 1 FROM pragma_database_list WHERE name='mirror'").fetchone() is not None
     mirror_rows: list[tuple[str, dict]] = []
+    positions: list[dict] = []
     seen_keys: set[str] = set()
     if attached:
         for r in conn.execute("SELECT id, tbl, json FROM mirror.rows WHERE tbl IN ('activity', 'snapshots', 'positions')"):
@@ -532,7 +550,12 @@ def decision_rows(conn: sqlite3.Connection, since: str | None = None) -> list[tu
             seen_keys.add(str(a.get("accountKey") or ""))
             if r["tbl"] == "activity":
                 mirror_rows.append((r["id"], a))
+            else:
+                positions.append(a)
     h = load(conn, mirror_keys(seen_keys))
+    spelled = held_spellings(positions)
+    respell([a for _, a in mirror_rows], spelled)
+    respell(h.rows, spelled)
     ids = {id(a): rid for rid, a in mirror_rows}
     merged = merge([a for _, a in mirror_rows], h) if h.rows else [a for _, a in mirror_rows]
     out = [(ids.get(id(a)) or a["key"], a) for a in merged]
