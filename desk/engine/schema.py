@@ -587,6 +587,13 @@ CREATE TABLE IF NOT EXISTS macro_daily (
   value REAL NOT NULL,
   PRIMARY KEY (series, date)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS economy_prints (
+  series TEXT NOT NULL,
+  period TEXT NOT NULL,
+  value REAL NOT NULL,
+  seen_on TEXT NOT NULL,
+  PRIMARY KEY (series, period)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS av_quarters (
   symbol TEXT NOT NULL,
   period_end TEXT NOT NULL,

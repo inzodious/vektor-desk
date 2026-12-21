@@ -249,8 +249,8 @@ export const MACRO = [
   { id: 'macro.rf_3m', t: '3-month T-bill', f: (v) => `${v.toFixed(2)}%` },
   { id: 'macro.y10', t: '10-year Treasury', f: (v) => `${v.toFixed(2)}%` },
   { id: 'macro.curve_10y2y', t: '10Y minus 2Y', f: (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)} pts`, hint: (v) => (v < 0 ? 'Inverted' : 'Normal') },
-  { id: 'macro.hy_spread', t: 'High-yield spread', f: (v) => `${v.toFixed(2)} pts` },
-  { id: 'macro.vix', t: 'VIX', f: (v) => v.toFixed(1), hint: (v) => (v >= 30 ? 'Stormy' : v >= 20 ? 'Choppy' : 'Calm') },
+  { id: 'macro.credit_spread', t: 'Corporate bond spread', f: (v) => `${v.toFixed(2)} pts` },
+  { id: 'macro.recession_odds', t: 'Recession odds, 1 year', f: (v) => `${v.toFixed(0)}%`, hint: (v) => (v >= 50 ? 'High' : v >= 30 ? 'Raised' : 'Low') },
   { id: 'macro.cpi_yoy', t: 'Inflation, 1 year', f: (v) => `${v.toFixed(1)}%` },
 ];
 

@@ -23,7 +23,7 @@ Siblings: [architecture.md](architecture.md) (mirror, compose app), [agents.md](
 | **Finnhub** (existing key) | Live quotes in market hours, earnings calendar, basic financials, insider transactions where the free tier allows | 60 calls a minute; some endpoints are premium, checked at build time | Every 5 min in market hours |
 | **Alpaca market data** (paper keys, free plan) | Daily bars for the small-cap universe, raw and split/dividend adjusted, plus the asset list (exchange, tradable) | `data.alpaca.markets` is a fixed constant, read only; the asset list comes from the paper trading host via `desk.paper_check.paper_base()`. SIP feed by default (`DESK_ALPACA_FEED`), 20 minutes behind, so bars end there | Weekdays 19:30 ET |
 | **SEC EDGAR** | Filings index, XBRL company facts (revenue, margins, share count), Form 4 insider trades, N-PORT fund holdings | Free; a `User-Agent` with contact details is required (`DESK_SEC_USER_AGENT`), at most 10 requests a second | Nightly for holdings and watchlist |
-| **FRED** (free key, `FRED_API_KEY`) | Risk-free rate (3-month T-bill), 10y and 2y yields, CPI, high-yield spread, VIX close, dollar-euro rate | Free key, generous rate limit | Nightly |
+| **Economy** (Treasury, Bureau of Labor Statistics, New York Fed, Federal Reserve Board) | Treasury yields, consumer prices, jobs and pay, the Fed's rate, the corporate bond spread, recession odds, the dollar-euro rate (see [Economy](#economy)) | Free, no key. Labor Statistics allows 25 asks a day without one; the Desk uses 1 to 3 | Nightly, and weekdays 08:50 and 18:50 ET |
 | **Ken French data library** | Daily and monthly Fama-French 5 factors plus momentum, US market back to 1926, daily decile and industry portfolios, four monthly portfolio sets and the momentum breakpoints (see [French files](#french-files)) | Free CSV ([library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.French/data_library.html)); monthly files run 1 to 2 months behind | Weekly |
 
 Escape Vektor's `priceCloses` only refresh when Joshua opens it, so they can lag. Price sources, in order:
@@ -121,7 +121,7 @@ Before metrics are published for a day, the engine checks:
 | Freshness | Mirror pull under 14 hours old (`fail` otherwise), and the newest broker snapshot in it no more than 3 sessions before the book day. Escape Vektor saves a snapshot only when it is opened, so a fresh pull can still carry an old read: that is a `warn`, `needs_you`, with the one step (open Escape Vektor so it syncs) |
 | Closes | Every held symbol has a close for the last trading day, or is a code nothing prices. A name one session behind warns with when the desk asks again (`backfill.ASK_WORDS`) and nothing to do; more than one session behind points to Backfill in Settings, Box. A held name whose last ask failed or found no prices says so, with when it is asked again |
 | Flows | Lists any snapshot-day change that prices and recorded activity don't explain. The engine counts it as money in or out, not return (unlogged deposits, payroll contributions, a margin buy without a debit row). Always `ok`; it's there to explain the number. For an account the Fidelity history covers on that day it says a history lists a day's deposits and dividends a day or two later; it never asks for an upload, because none would clear it that day, and the long form lists accounts with no Fidelity history apart |
-| Market keys | Tiingo, Finnhub, FRED, the SEC contact and the Alpaca paper keys are all set; any missing one warns in plain words ("the Tiingo key") and its fix points to Settings, Data, Keys. No health line names a setting variable, a shell command or a file path: fixes point to Settings (Keys and Inbox under Data, job buttons under Box). The words live in `desk.engine.KEY_WORDS` and `key_fix` |
+| Market keys | Tiingo, Finnhub, the SEC contact and the Alpaca paper keys are all set; any missing one warns in plain words ("the Tiingo key") and its fix points to Settings, Data, Keys. No health line names a setting variable, a shell command or a file path: fixes point to Settings (Keys and Inbox under Data, job buttons under Box). The words live in `desk.engine.KEY_WORDS` and `key_fix` |
 | Symbol kinds | Every holding is known as a fund or a stock: Escape Vektor's profiles, then SEC's fund list, the benchmark ETFs, ticker shape (5 letters ending in X, plan codes with digits) and SEC titles |
 
 Every non-ok detail ends with `Fix:` and the one step that clears it. That detail is the long form, kept for diagnosis; it is not what he reads.
@@ -282,7 +282,7 @@ Portfolio rows use your actual daily returns once there are enough of them. Befo
 | `risk.var95`, `risk.cvar95` | Historical 1-day and 1-month VaR and expected shortfall | 250 days | Loss in percent (positive), windows `1D` and `1M` (overlapping 21-day returns), up to five years of returns |
 | `risk.beta` | Beta to the S&P 500 | 252 days | Portfolio, and per holding (scope `holding`) on its own prices |
 | `risk.corr` | Correlations | 252 days | Scope `holding`: each holding against the S&P 500, windows `63D` and `252D`. Scope `pair`, `scope_id` `A\|B`: the matrix for the ten largest holdings |
-| `risk.sharpe`, `risk.sortino` | Risk-adjusted return | 1 year | Actual returns only, windows `1Y` and `ITD`. Risk-free is the average FRED 3-month bill over the window, else `DESK_RISK_FREE_PCT`, else 0 (`modelled`) |
+| `risk.sharpe`, `risk.sortino` | Risk-adjusted return | 1 year | Actual returns only, windows `1Y` and `ITD`. Risk-free is the average 3-month Treasury yield over the window, else `DESK_RISK_FREE_PCT`, else 0 (`modelled`) |
 | `risk.top1`, `risk.top5` | Largest one and five weights | none | |
 | `risk.eff_n` | Effective number of holdings | none | 1 / sum of squared weights (inverse HHI) |
 | `risk.lookthrough` | Look-through exposure | none | Fund weights × N-PORT holdings plus direct stocks, so an index fund and a sector fund that both hold the same megacaps show the true overlap. Portfolio row (window `top10`) is the ten largest underlyings combined; scope `underlying` lists the top 25. `risk.lookthrough_coverage` is the share of invested value seen through |
@@ -354,9 +354,48 @@ Single stocks only (held, `market_symbols` role `watch`, or `DESK_WATCHLIST`); f
 | `sig.insider_net`, `sig.insider_buyers` | Open-market insider dollars (buys minus sells) and distinct buyers, window `90D` | Finnhub insider transactions (codes P and S only) |
 | `sig.dilution` | Share count change, window `1Y` | XBRL `dei:EntityCommonStockSharesOutstanding` |
 | `fund.revenue_growth`, `fund.gross_margin`, `fund.operating_margin`, `fund.net_margin` | Latest fiscal year, window `FY` | XBRL company facts, full-year periods only |
-| `macro.rf_3m`, `macro.y2`, `macro.y10`, `macro.curve_10y2y`, `macro.hy_spread`, `macro.vix`, `macro.cpi_yoy` | Latest values, scope `macro` | FRED |
+| `macro.rf_3m`, `macro.y2`, `macro.y10`, `macro.curve_10y2y`, `macro.curve_10y3m`, `macro.policy_rate`, `macro.cpi_yoy`, `macro.core_cpi_yoy`, `macro.unemployment`, `macro.sahm_gap`, `macro.payrolls_3m`, `macro.credit_spread`, `macro.credit_rank`, `macro.recession_odds` | Latest values, scope `macro` | See [Economy](#economy). The risk, strategy and research desks read them all |
 
-Tables: `sec_tickers`, `filings` (last two years, with archive links), `fundamentals` (one row per concept and period), `macro_daily`, `earnings`, `insider_trades`. The `research` job runs at 00:40, refreshes each symbol at most every 20 hours, keeps SEC at about 8 requests a second, and skips any source whose key is missing. `GET /api/engine/research?symbol=` serves filings, facts, earnings, insiders, signals and `filing_signals` (the last 3 scored filings, newest first; `in_lane` when a filings lane bought on that score, `lane_open` while it still holds it); `GET /api/engine/macro?start=` serves the FRED series.
+Tables: `sec_tickers`, `filings` (last two years, with archive links), `fundamentals` (one row per concept and period), `macro_daily`, `earnings`, `insider_trades`. The `research` job runs at 00:40, refreshes each symbol at most every 20 hours, keeps SEC at about 8 requests a second, and skips any source whose key is missing. `GET /api/engine/research?symbol=` serves filings, facts, earnings, insiders, signals and `filing_signals` (the last 3 scored filings, newest first; `in_lane` when a filings lane bought on that score, `lane_open` while it still holds it); `GET /api/engine/macro?start=&series=` serves the stored economy series, all of them or a comma list.
+
+### Economy
+
+`desk/engine/economy.py`, jobs `research` (nightly) and `economy` (weekdays 08:50 ET, after the 08:30 reports, and 18:50, after Treasury posts the day's yields). No model calls.
+
+**Why not FRED.** FRED's API terms ([legal](https://fred.stlouisfed.org/legal/), read 2026-12-21) bar storing its data in any database and using it to develop or train AI. The Desk stores its series and the lab reads them, so each one comes from the agency that publishes it. The series keep the names FRED gave them. Checked on 2026-12-21: every shared date and value matched for yields, prices, unemployment and the euro rate. The high-yield spread and VIX belong to ICE and Cboe, which also bar storage, so the Desk uses the Fed Board's corporate bond spread and the S&P 500 fund's own volatility instead. The first load drops the old rows.
+
+| Source | Series in `macro_daily` | History |
+|---|---|---|
+| Treasury, daily par yields | `DGS3MO`, `DGS2`, `DGS5`, `DGS10`, `DGS30` | 1990 |
+| Bureau of Labor Statistics API v1 | `CPIAUCSL`, `CPILFESL`, `UNRATE`, `PAYEMS`, `CES0500000003` (hourly pay), `JTSJOL` (openings) | 1987 |
+| New York Fed | `EFFR`, `DFEDTARL`, `DFEDTARU` | 2000 |
+| Federal Reserve Board | `DEXUSEU`; `GZ_SPREAD` and `RECESSION_ODDS` from the [excess bond premium file](https://www.federalreserve.gov/econresdata/notes/feds-notes/2016/updating-the-recession-risk-and-the-excess-bond-premium-20161006.html) | 2000; 1973 |
+
+A top-up asks for the current year of yields, 10 years of labor data (they revise it) and the last weeks of the rest. The bond spread file is replaced whole, since the Fed revises all of it. One source failing leaves its old rows and the other sources alone.
+
+**`GET /api/engine/economy`.** `{status (ok, not_ready), note, as_of, badge, tone (good, watch, plain), recession_odds_pct, line, rows [{key, name, value, unit (pct, pts, count), as_of, line, state (ok, watch, stress)}], changed [{name, for, value, before, unit, seen_on}], next [{date, name, url}], record, sources}`. `changed` is what was first published in the last 14 days. `next` is the next three jobs reports, inflation reports and Fed decisions, from a fixed list of 2027 dates in the module; add 2028's when they are published.
+
+| Gauge | Watch | Stress | Basis |
+|---|---|---|---|
+| Unemployment, 3-month average over its 12-month low | 0.3 points | 0.5 points | The Sahm rule |
+| Recession odds, next 12 months | 30% | 50% | Fed Board staff model |
+| Corporate bond spread, rank in 10 years | 75% | 90% | The Desk's own cut |
+| Inflation, 1 year | Above 4% | | The Desk's own cut |
+| Jobs, 3-month average change | Below 0 | | |
+| 10-year minus 3-month yield | Below 0 | | |
+
+Stress when unemployment or recession odds reach stress, or any two gauges do. Watch when any gauge is past a line. Steady otherwise.
+
+**What the badge has been worth** (`record`, recomputed at each load; US market from the French files, February 1990 to October 2025, each month judged on the figures for the month before):
+
+| Badge | Months | Spells | Market higher a year later |
+|---|---|---|---|
+| Steady | 198 | 17 | 91% |
+| Watch | 123 | 23 | 80% |
+| Stress | 108 | 7 | 70% |
+| All | 429 | | 83% |
+
+It describes conditions and is not a timing signal: the market rose after most Stress months too, the months overlap, and 7 spells is a small sample. The figures are today's revised ones, so the past looks a little clearer than it was. The cuts were set before this table was run. Two ways of combining the gauges were tried; both ranked the badges the same way, and the simpler one was kept.
 
 ### Costs
 
@@ -562,7 +601,7 @@ Scoring and patterns run inside every core run (`desk.engine.scoring`, `desk.eng
 | Pattern | Bucket | Followed by |
 |---|---|---|
 | `pat.mkt_drawdown` | 0–5, 5–10, 10–20, 20–30, 30%+ below the high | S&P 500 higher 12 months later |
-| `pat.vix_pctl`, `pat.hy_pctl` | Quintile of the trailing 10 years | Same |
+| `pat.mkt_vol_pctl` (21-day volatility of the S&P 500 fund), `pat.credit_pctl` (corporate bond spread, counted from the 15th of the month after) | Quintile of the trailing 10 years | Same |
 | `pat.curve_10y3m` | Inverted or not | Same |
 | `pat.range_52w`, `pat.vol_pctl` (own 5 years) | Quintile | Holding higher 3 months later |
 | `pat.ma200_gap` | Below −10, −10–0, 0–10, above 10% | Same |
@@ -918,7 +957,7 @@ Code: `desk.engine.scorecard`. Run at the end of the nightly `research` job, sto
 | 2. Debt | Debt less cash over operating income plus depreciation, latest year. Pass at 2.0 or less, or with more cash than debt. With no depreciation figure it passes only if it passes on operating income alone |
 | 3. Growth | Revenue and net income, compound yearly rate over 4 years. Pass: 5% and 7%. Net income, not per-share earnings, so a split cannot distort it |
 | 4. Share count | Cover-page shares, latest against 5 years before. Pass: up no more than 1%. A year-on-year jump within 4% of a split ratio is read as a split and said |
-| 5. Price | Fails only when today's trailing P/E is above its 5-year average and the free-cash-flow yield is below its average (advisor's rule, 12-16: like with like until the Desk holds a forward history). Either measure not worse is a pass, and the line says when the verdict rests on one measure alone; otherwise no data. Each year is priced on the day of the share count on its annual report's cover, so a split between the fiscal year end and that day cannot distort the multiple; today uses the newest share count from any filing. Free cash flow is operating cash flow less capital spending, which includes purchases of intangible assets (noted when present). `detail` carries `forward_pe` (information only), `trailing_pe_now`, `average_pe`, `median_pe`, `shares_day` and `years[].priced`. A company that files in euros is turned into dollars at the FRED dollar-euro rate (`DEXUSEU`, at most 21 days old) on each pricing day; any other currency has no trailing P/E or yield. A no-data line names the missing input, and `detail.short` lists the years |
+| 5. Price | Fails only when today's trailing P/E is above its 5-year average and the free-cash-flow yield is below its average (advisor's rule, 12-16: like with like until the Desk holds a forward history). Either measure not worse is a pass, and the line says when the verdict rests on one measure alone; otherwise no data. Each year is priced on the day of the share count on its annual report's cover, so a split between the fiscal year end and that day cannot distort the multiple; today uses the newest share count from any filing. Free cash flow is operating cash flow less capital spending, which includes purchases of intangible assets (noted when present). `detail` carries `forward_pe` (information only), `trailing_pe_now`, `average_pe`, `median_pe`, `shares_day` and `years[].priced`. A company that files in euros is turned into dollars at the Federal Reserve dollar-euro rate (`DEXUSEU`, at most 21 days old) on each pricing day; any other currency has no trailing P/E or yield. A no-data line names the missing input, and `detail.short` lists the years |
 | 6. Flags | 8-K filings in the last 120 days. Item 4.01 (change of auditor) or 4.02 (earlier statements withdrawn) fails; item 5.02 (officer or director change) reads `flagged`, his call, never a fail, because a planned exit cannot be told from an unplanned one by the item. `POST /api/engine/gates/flag {accession, cleared}` clears or restores any of them once he has read the filing, and re-scores at once. Each flag carries `fails` |
 | 7. Look-through | His weight in the company through the funds (look-through weight less what he holds directly). Pass under 3% |
 | No data | Any gate missing an input reads `no_data` and never passes |
@@ -1055,7 +1094,7 @@ Data the lab needs for 10-year windows, sized for the box (Ryzen 5 5600GT, 6 cor
 | Fundamentals with filing dates, 2009 on | SEC Financial Statement Data Sets (quarterly bulk files) | Raw zips deleted after import; about 1 to 2 GB extracted | One weekend, then one file a quarter |
 | Insider trades, 2006 on | SEC Insider Transactions Data Sets (quarterly) | About 0.5 GB | One weekend |
 | Factor and industry portfolios, 1926 on | Ken French library | Under 100 MB | Minutes |
-| Macro with vintages | FRED and ALFRED | Under 100 MB | Minutes |
+| Macro | Treasury, Labor Statistics, the Fed | Under 100 MB | Minutes |
 
 **The bottleneck is Tiingo's free tier, not the hardware**: 50 requests an hour, 1,000 a day, and 500 unique symbols a month, shared with Escape Vektor. One request returns a symbol's full history, so the desk takes about 400 new symbols a month overnight and leaves the rest for Escape Vektor. Bars are cached forever and only topped up after that. Caps are set by `DESK_TIINGO_HOURLY` (40), `DESK_TIINGO_DAILY` (800) and `DESK_TIINGO_MONTHLY_SYMBOLS` (400); held and benchmark symbols top up daily, universe symbols rotate every 90 days, so a 1,000-stock universe stays inside the monthly cap. **Backfill starts in roadmap phase 3**, so the large-cap universe is ready when the lab lands in phase 9. ETF and French-portfolio strategies can run from day one of the lab.
 
@@ -1112,7 +1151,7 @@ Storage is Parquet files under `/data/lab/data`, read with DuckDB (free, embedde
 | Long, survivorship-free test bed | Ken French portfolios (industry, size, value, momentum, profitability sorts) back to 1926 | Portfolio returns, not single stocks. The honest place to test factor-style ideas over many decades |
 | Fundamentals as known that day | SEC Financial Statement Data Sets, each figure dated by its filing | From 2009; earlier years are out of scope |
 | Insider trades | SEC Insider Transactions Data Sets (Form 4), by filing date | From 2006 |
-| Macro | FRED, using first-release values where ALFRED vintages exist | |
+| Macro | Treasury, Labor Statistics and the Fed, as revised today | First-release values are kept from 2026-12 on in `economy_prints` |
 | Index membership history | No clean free source | Rebuilt from published change lists and flagged `reconstructed` |
 | Analyst estimates, options, intraday | None free | Strategies that need them are out of scope |
 
@@ -1386,7 +1425,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 |---|---|
 | Every 5 min, 9:30 to 16:00 ET weekdays | Quotes, live value, day change, intraday drawdown, margin call distance. A fund nothing prices is not asked for, and a symbol Finnhub will not quote keeps its last close (`not_quoted`); neither fails the run. It fails on a rate limit, a server error, or when every symbol asked for is refused |
 | After each mirror (8:00, 17:00 ET) | Reconciliation, holdings, flows, returns, drift, rules, margin, tax (if lots are fresh), risk, correlations, scenarios, look-through exposure, signals, brief for the agents. Comparisons are computed on request |
-| Nightly | Tiingo, EDGAR, FRED pulls (the scorecard and patterns refresh with each core run) |
+| Nightly | Tiingo, EDGAR and economy pulls (the scorecard and patterns refresh with each core run) |
 | Nightly, 00:55 | `lab-export`: fresh `lab/data/lab.db`, then paper portfolios replay to the newest bar. Queued lab experiments run 01:00 to 06:00 ET under `job_lock("lab")`, and once that night's queue is done the lab carries every tested library row forward to the newest bar (the daily forward track) |
 | Weekly, Sunday 02:10 | N-PORT look-through and sector profiles |
 | Weekdays 19:30 ET | `universe`: Alpaca assets, SEC share counts, daily bars, then that day's universe |
@@ -1408,7 +1447,6 @@ A statistics run that cannot do its work returns `ok: true`, a plain sentence in
 |---|---|---|
 | `no_sec_contact` | The SEC contact is not set. Add it in Settings, Data, Keys. | `universe`, `earnings`, `filings`, `insider`, `public`, SEC research, fund look-through |
 | `no_alpaca_keys` | The Alpaca paper keys are not set. Add them in Settings, Data, Keys. | `universe`, `paper`, insider price history |
-| `no_fred_key` | The FRED key is not set. Add it in Settings, Data, Keys. | Macro series |
 | `no_finnhub_key` | The Finnhub key is not set. Add it in Settings, Data, Keys. | Earnings dates, insider trades, sector profiles |
 | `no_small_companies` | The list of small companies is not built yet. It builds itself on weekday evenings. | `filings` |
 
@@ -1723,7 +1761,7 @@ Mapped to the [roadmap](../ROADMAP.md) phases; the lead thread owns the final or
 | 3. Engine core and Plan | Flow classifier, reconciliation and `data_health`, value and flow, returns, both shadows, plan and drift, margin, costs, `risk.top1`, `risk.top5`, `risk.eff_n`, `risk.mdd`, output contract v1 |
 | 4. Decisions and Preflight | Preflight, tax lots, wash-sale calendar, realized gain or loss, decision records captured with the inputs scoring will need |
 | 5. Plan keeper and tax desk | Per-desk brief slices, triggers, `tax.marginal_rate`, `tax.harvest_value` |
-| 6. Research | EDGAR, FRED and Finnhub fetchers; holding signals (earnings, insiders, dilution) |
+| 6. Research | EDGAR, economy and Finnhub fetchers; holding signals (earnings, insiders, dilution) |
 | 7. Lab: Compare and risk | Comparison engine, full risk table, look-through and sectors, scenarios, correlation shifts |
 | 9. Strategy lab | Feature library, spec validation, experiment queue and `desk.lab` runner, walk-forward, trial ledger, deflated Sharpe and overfitting tests, finalize step, forward paper portfolios, rule backtests. ETF and French universes first |
 | 10. Flight record and Patterns | Decision scoring and calibration, pattern tables |

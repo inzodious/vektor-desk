@@ -15,6 +15,7 @@ from desk.engine import (
     board,
     caps,
     discounts,
+    economy,
     fiplan,
     flight,
     heal,
@@ -439,15 +440,22 @@ def research_tags(request: Request, symbol: str) -> JSONResponse:
         conn.close()
 
 
+@router.get("/api/engine/economy")
+def economy_view(request: Request) -> JSONResponse:
+    return _view(request, economy.NAME, economy.EMPTY)
+
+
 @router.get("/api/engine/macro")
-def macro_series(request: Request, start: str | None = None) -> JSONResponse:
+def macro_series(request: Request, start: str | None = None, series: str | None = None) -> JSONResponse:
+    wanted = {s.strip().upper() for s in (series or "").split(",") if s.strip()}
     conn = _open(get_cfg(request))
     if conn is None or not _has(conn, "macro_daily"):
         return _json({"series": {}})
     try:
         out: dict[str, list[dict]] = {}
         for r in conn.execute("SELECT series, date, value FROM macro_daily WHERE date >= ? ORDER BY series, date", (start or "0000",)):
-            out.setdefault(r["series"], []).append({"date": r["date"], "value": r["value"]})
+            if not wanted or r["series"] in wanted:
+                out.setdefault(r["series"], []).append({"date": r["date"], "value": r["value"]})
     finally:
         conn.close()
     return _json({"series": out})

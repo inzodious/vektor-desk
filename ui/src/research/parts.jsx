@@ -81,7 +81,7 @@ export function MarketCard({ span = '' }) {
     <div className={`card ${span}`} data-testid="market">
       <div className="card-head">
         <span className="tag sky">Market backdrop</span>
-        <span className="chip">{m.asOf ? `FRED · ${dayLabel(m.asOf)}` : 'FRED'}</span>
+        <span className="chip">{m.asOf ? `Official data · ${dayLabel(m.asOf)}` : 'Official data'}</span>
       </div>
       {rows.length ? (
         <div className="mini-kpis macro">
@@ -94,7 +94,7 @@ export function MarketCard({ span = '' }) {
           ))}
         </div>
       ) : (
-        <p className="empty-hint">{m.loading ? 'Reading rates…' : 'No rates yet. They fill in once the FRED key is set and the engine runs.'}</p>
+        <p className="empty-hint">{m.loading ? 'Reading rates…' : 'No rates yet. They load on the next nightly run.'}</p>
       )}
     </div>
   );

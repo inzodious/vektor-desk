@@ -171,13 +171,12 @@ if ! keep "$ROOT/desk.env"; then
   claude=$(ask "Claude token (claude setup-token on your PC)" secret)
   tiingo=$(ask "Tiingo key" secret)
   finnhub=$(ask "Finnhub key" secret)
-  fred=$(ask "FRED key (free, fred.stlouisfed.org)" secret)
   sec=$(ask "SEC contact for its User-Agent, e.g. 'Vektor Desk you@example.com'")
   alpaca_id=$(ask "Alpaca PAPER key ID (Paper Trading dashboard; never live keys)" secret)
   alpaca_secret=$(ask "Alpaca PAPER secret key" secret)
-  write_env "$ROOT/desk.env" "CLAUDE_CODE_OAUTH_TOKEN=$claude" "TIINGO_API_KEY=$tiingo" "FINNHUB_API_KEY=$finnhub" "FRED_API_KEY=$fred" "$(env_line DESK_SEC_USER_AGENT "$sec")" \
+  write_env "$ROOT/desk.env" "CLAUDE_CODE_OAUTH_TOKEN=$claude" "TIINGO_API_KEY=$tiingo" "FINNHUB_API_KEY=$finnhub" "$(env_line DESK_SEC_USER_AGENT "$sec")" \
     "ALPACA_API_KEY_ID=$alpaca_id" "ALPACA_API_SECRET_KEY=$alpaca_secret"
-  unset claude tiingo finnhub fred alpaca_id alpaca_secret
+  unset claude tiingo finnhub alpaca_id alpaca_secret
 fi
 if ! keep "$ROOT/caddy.env"; then
   key=$(ask "Porkbun API key (pk1_…)" secret)

@@ -18,6 +18,7 @@ from desk.engine import (
     bands,
     broker,
     catalog,
+    economy,
     fi,
     fiplan,
     heal,
@@ -37,7 +38,7 @@ from desk.engine.flows import store as store_flows
 from desk.engine.holdings import BACKCAST, Prices, matching_close, price_series
 from desk.engine.lots import current_lots, realized_rows
 from desk.engine.market import BENCHMARKS, last_trading_day, trading_day
-from desk.engine.research import macro, research_symbols, signals
+from desk.engine.research import research_symbols, signals
 from desk.engine.returns import WINDOWS, annualize, base_index, daily_returns, drawdowns, period_mwr, twr_index, volatility, window_start
 from desk.engine.shadows import TotalReturn, deposit_split, shadow
 from desk.engine.source import current_rows
@@ -54,7 +55,6 @@ LISTED_FUNDS = set(BENCHMARKS) | {"DIA", "MDY", "IVV", "VOO", "VUG", "VTV", "VEA
 MARKET_KEYS = (
     ("TIINGO_API_KEY", "held prices only refresh when you open Escape Vektor"),
     ("FINNHUB_API_KEY", "no live quotes"),
-    ("FRED_API_KEY", "no macro series"),
     ("DESK_SEC_USER_AGENT", "no SEC research or fund look-through"),
     ("ALPACA_API_KEY_ID", "no small-cap universe or filings lane"),
     ("ALPACA_API_SECRET_KEY", "no small-cap universe or filings lane"),
@@ -940,7 +940,7 @@ def _research_metrics(out: Out, desk, kinds):
     prev = desk.execute("SELECT max(as_of) FROM metric_values WHERE as_of < ?", (out.as_of,)).fetchone()[0]
     for metric_id, sym, value, unit, window, n in signals(desk, symbols, out.as_of, prev):
         out.m(metric_id, value, unit, scope="holding", scope_id=sym, window=window, n_obs=n)
-    for metric_id, name, value, unit in macro(desk, out.as_of):
+    for metric_id, name, value, unit in economy.metrics(desk, out.as_of):
         out.m(metric_id, value, unit, scope="macro", scope_id=name)
     covered = {r[0] for r in desk.execute("SELECT DISTINCT symbol FROM fundamentals")}
     bare = [s for s in symbols if s not in covered]
@@ -1224,7 +1224,7 @@ def _flows_check(implied: dict[tuple[str, str], float], holdings, cover: dict[st
 def _market_keys() -> Check:
     need = [(k, why) for k, why in MARKET_KEYS if not os.environ.get(k)]
     if not need:
-        return Check("market_keys", "ok", "Tiingo, Finnhub, FRED, SEC and Alpaca paper are all set.", "Every data source is set up.")
+        return Check("market_keys", "ok", "Tiingo, Finnhub, SEC and Alpaca paper are all set.", "Every data source is set up.")
     gaps = "; ".join(f"{KEY_WORDS[k]} ({why})" for k, why in need)
     several = len(need) > 1
     return Check(
