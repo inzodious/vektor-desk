@@ -113,7 +113,7 @@ ENTRIES = (
         "name": "Sector leaders",
         "hypothesis": (
             "Hold the 3 of 11 sector funds with the best past-year return, skipping the latest month, picked at each month end. "
-            "Beat the US market in all ten decades of 100-year research data."
+            "Led in 100 years of research portfolios, but not on the real sector funds since 2005. Running on paper only."
         ),
     },
 )
