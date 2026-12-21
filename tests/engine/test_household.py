@@ -1,0 +1,52 @@
+import importlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+np = pytest.importorskip("numpy")
+pytest.importorskip("numba")
+sys.path.insert(0, str(Path(__file__).parents[2] / "research" / "household"))
+h = importlib.import_module("household")
+
+INPUTS = {
+    "values": {"gross": {"value": 90000.0}},
+    "opening": [10000.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "split": [1.0, 0, 0, 0, 0, 0, 0, 0],
+    "first_rent": [0, 0, 0],
+    "first_util": [0, 0, 0],
+    "weekly_now": [500.0],
+    "weekly_before": [400.0],
+    "cases": {},
+}
+
+
+@pytest.fixture
+def lab(tmp_path):
+    rows = ["month,total"] + [f"{1950 + i // 12}-{i % 12 + 1:02d},{0.006 + 0.03 * ((i * 7) % 5 - 2):.4f}" for i in range(600)]
+    (tmp_path / "us_market_monthly.csv").write_text("\n".join(rows))
+    (tmp_path / "inputs.json").write_text(json.dumps(INPUTS))
+    h.load(tmp_path)
+
+
+def test_draws_are_a_hash_so_two_scenarios_share_their_luck(lab):
+    draws = [h.hash01(11, p, 0, 3) for p in range(4000)]
+    assert abs(sum(draws) / 4000 - 0.5) < 0.02 and draws == [h.hash01(11, p, 0, 3) for p in range(4000)]
+    a, _ = h.run(500)
+    b, _ = h.run(500)
+    assert (a == b).all()
+
+
+def test_only_what_is_left_is_sent_so_the_card_is_never_carried(lab):
+    calm = dict(layoff=0.0, spend_logsd=0.0, cash_start=3000.0, spend_level=2000.0, transfer=9000.0)
+    fixed, guarded = (h.summary(h.run(500, policy=p, **calm)[0]) for p in (0, 1))
+    assert fixed["carry_months"][1] > 60 and guarded["carry_months"] == [0.0, 0.0, 0.0] and guarded["sent_month"] < 9000
+
+
+def test_more_spending_and_job_loss_both_push_the_date_back(lab):
+    def age(**over):
+        return h.summary(h.run(2000, policy=1, **over)[0])["med_age"]
+
+    assert age(spend_level=1500.0) < age(spend_level=2500.0)
+    assert age(layoff=0.0) <= age(layoff=0.0, force_layoff_month=8, force_layoff_len=12)
