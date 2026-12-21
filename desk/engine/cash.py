@@ -4,7 +4,13 @@ from collections import defaultdict
 
 from desk.config import Config
 
+SHELTERED = ("hsa", "roth", "ira", "401k", "401(k)", "403b", "457")
 RATE_ERRORS = (sqlite3.Error, TypeError, KeyError, ValueError, OSError, AttributeError)
+
+
+def account_sheltered(account: str) -> bool:
+    low = account.lower()
+    return any(low.startswith(k) or f"-{k}" in low or f" {k}" in low for k in SHELTERED)
 
 
 def picture(rows: list[dict]) -> dict:

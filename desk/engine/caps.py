@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 
 from desk.config import Config
 from desk.db import connect
-from desk.engine.core import SHELTERED, latest_plan, plan_targets, symbol_kinds
+from desk.engine.cash import SHELTERED
+from desk.engine.core import latest_plan, plan_targets, symbol_kinds
 from desk.engine.lots import realized_rows
 from desk.engine.market import et_day
 from desk.engine.source import open_mirror

@@ -106,6 +106,8 @@ Same-amount opposite moves between two of your accounts within 3 days are intern
 | Room | The debit already carried, plus buys in the window whose shares show up in the later snapshot. New buys count only when the Fidelity history covers the whole window, since only then is a missing deposit ruled out. A carried debit ends when the broker shows cash and nothing was bought, because the broker pays a debit from cash first |
 | Adjustment | The smaller of gap and room, when over $1. The account's cash row is lowered by it and marked `modelled`; `reported_value` keeps what the snapshot said |
 | Ends | A deposit or sale in the activity pays it down. A snapshot that carries its own negative cash line is trusted as it stands |
+| Accounts that cannot borrow | An HSA, IRA or 401(k) never gets a debit: its cash is lowered to zero at most |
+| Days after the last snapshot | A buy the cash does not cover (a payroll contribution lists its buys, not its deposit) counts as money in on that day, not as debt. Cash never goes below what the broker last showed, or zero. A deposit listed later is netted out, so it counts once |
 
 `margin.debit` is `modelled` while it rests on such a row. A gap with no matching buys is still counted as money in or out, as before.
 

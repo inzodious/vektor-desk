@@ -31,11 +31,11 @@ from desk.engine import (
 )
 from desk.engine.asof import CLOSES_LAND, ET, day_words, provisional_symbols
 from desk.engine.backfill import ASK_WORDS, NO_PRICES, parked_until
-from desk.engine.cash import margin_rate
+from desk.engine.cash import account_sheltered, margin_rate
 from desk.engine.cash import picture as cash_picture
 from desk.engine.flows import classify, income
 from desk.engine.flows import store as store_flows
-from desk.engine.holdings import BACKCAST, Prices, matching_close, price_series
+from desk.engine.holdings import BACKCAST, ROLLED, Prices, matching_close, price_series, unlisted_money
 from desk.engine.lots import current_lots, realized_rows
 from desk.engine.market import BENCHMARKS, last_trading_day, trading_day
 from desk.engine.research import research_symbols, signals
@@ -47,7 +47,6 @@ from desk.notify.email import health as email_health
 
 UNITS = {"usd": 2, "pct": 4, "pts": 2, "ratio": 4, "days": 0, "count": 0, "flag": 0}
 SP500 = risk.SP500
-SHELTERED = ("hsa", "roth", "ira", "401k", "401(k)", "403b", "457")
 ADHERENCE_WINDOWS = ("MTD", "QTD", "YTD", "1Y", "ITD")
 AFTER_TAX_WINDOWS = ("YTD", "1Y", "ITD")
 FUND_KINDS = {"fund", "etf", "mutual_fund", "index", "money_market"}
@@ -242,11 +241,6 @@ def profile_facts(mirror: sqlite3.Connection) -> dict[str, dict]:
     return out
 
 
-def account_sheltered(account: str) -> bool:
-    low = account.lower()
-    return any(low.startswith(k) or f"-{k}" in low or f" {k}" in low for k in SHELTERED)
-
-
 def rules_in_force(cfg: Config, plan: dict) -> tuple[list[dict], str]:
     try:
         _, rules = active_rules(cfg)
@@ -361,7 +355,7 @@ def compute(cfg: Config, mirror: sqlite3.Connection, desk: sqlite3.Connection, *
         if f["external_portfolio"]:
             pflow[f["date"]] += f["amount"]
         aflow[f["account"]][f["date"]] += f["amount"]
-    out.implied = implied_flows(days, holdings, aflow, income(activity))
+    out.implied = implied_flows(days, holdings, aflow, income(activity), activity)
     for (acct, d), amount in out.implied.items():
         pflow[d] += amount
         aflow[acct][d] += amount
@@ -454,11 +448,14 @@ def _day_quality(rows: list[dict]) -> str:
     return "pro_forma" if any(h["quality"] != "ok" for h in rows) else "ok"
 
 
-def implied_flows(days: list[str], holdings: dict[str, list[dict]], aflow, income_rows) -> dict[tuple[str, str], float]:
+def implied_flows(days: list[str], holdings: dict[str, list[dict]], aflow, income_rows, activity: list[dict] | None = None) -> dict[tuple[str, str], float]:
     found: dict[tuple[str, str], float] = {}
     for i in range(1, len(days)):
         lo, hi = days[i - 1], days[i]
         today = holdings[hi]
+        rolled = {h["account"] for h in today if h["source"] == ROLLED}
+        listed = [r for r in activity or [] if lo < str(r.get("date") or "")[:10] <= hi] if rolled else []
+        found |= {(a, hi): usd for a in sorted(rolled) if listed and (usd := unlisted_money(listed, a, holdings[lo], today))}
         snapped = {h["account"] for h in today if h["source"] == "snapshot"}
         before = {h["account"] for h in holdings[lo]}
         opened = {h["account"] for h in today if h["source"] == BACKCAST} - before
