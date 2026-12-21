@@ -53,9 +53,11 @@ OLD_NOTE = (
 )
 RATE_NOTE = "The filings are in {money}. Each year's figures are turned into dollars at the rate on the day that year is priced (Federal Reserve)."
 PRICED_NOTE = (
-    "The five-year average is of trailing P/E, each year priced on the day of the share count on its annual report, a few weeks after the fiscal year end, "
-    "so a split between the two cannot distort it. Today's trailing P/E is the test; forward P/E is shown for information until the desk holds its history."
+    "The five-year average is of trailing P/E, each year priced on the day of the share count on its annual report, {when}, "
+    "so a later split cannot distort it. Today's trailing P/E is the test; forward P/E is shown for information until the desk holds its history."
 )
+AT_YEAR_END, AFTER_YEAR_END = "the last day of the fiscal year", "a few weeks after the fiscal year end"
+YEAR_END_DAYS = 7
 INTANGIBLES_NOTE = "Capital spending includes purchases of intangible assets, such as capitalised software."
 SCORED_NOW = "Scored just now from the figures the Desk already holds. A gate with no figure yet fills in after the next research run."
 PASS, FAIL, NO_DATA, FLAGGED = "pass", "fail", "no_data", "flagged"
@@ -454,7 +456,9 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
     free_now = free_cash(latest)
     now_yield = free_now * rate_now / cap_now * 100 if cap_now and rate_now and free_now is not None else None
     trailing_now = cap_now / (net[latest] * rate_now) if cap_now and rate_now and net.get(latest) and net[latest] > 0 else None
-    notes = [PRICED_NOTE]
+    gaps = {_days(r["year"], r["priced"]) > YEAR_END_DAYS for r in rows}
+    when = AFTER_YEAR_END if gaps in ({True}, set()) else AT_YEAR_END if gaps == {False} else f"{AT_YEAR_END} or {AFTER_YEAR_END}"
+    notes = [PRICED_NOTE.format(when=when)]
     if latest and _days(latest, today) > OLD_YEAR:
         notes.append(OLD_NOTE.format(day=f"{date.fromisoformat(latest):%b} {date.fromisoformat(latest).day}, {latest[:4]}"))
     if money not in (None, "USD") and rows:

@@ -7,7 +7,7 @@ import pytest
 
 from desk.db import connect
 from desk.engine import __main__ as engine_main
-from desk.engine import core, schema
+from desk.engine import broker, core, schema
 from desk.engine.__main__ import run_holdings, run_market_backfill
 from desk.engine.backfill import sync_roles
 from desk.engine.core import guess_kind, symbol_kinds
@@ -465,12 +465,8 @@ def test_a_flow_gap_never_asks_for_a_fidelity_upload_to_fix_an_account_that_is_n
 
 
 def test_a_lot_export_for_an_account_clears_the_notes_its_rebuilt_lots_left(cfg):
-    class Book:
-        notes = {(IND, "OLDY"): "sold 4 more shares than the history holds, so they were bought before 2025-01-01"}
-
-    class Out:
-        book = Book()
-
+    out = core.Out(as_of=FRI)
+    out.book = broker.Book(notes={(IND, "ROKT"): "10 shares arrived as a distribution on 2025-01-01 with no basis in the history; they carry $0 cost"})
     rows = [
         {"account": IND, "symbol": "ROKT", "shares": 10.0, "is_cash": 0},
         {"account": HSA, "symbol": "FXAIX", "shares": 3.0, "is_cash": 0},
@@ -479,11 +475,31 @@ def test_a_lot_export_for_an_account_clears_the_notes_its_rebuilt_lots_left(cfg)
         {"account": IND, "symbol": "ROKT", "shares": 10.0, "quality": "modelled"},
         {"account": HSA, "symbol": "FXAIX", "shares": 3.0, "quality": "modelled"},
     ]
-    before = core._modelled_check(Out(), rebuilt, rows)
-    assert before[1] == "warn" and before.kind == "needs_you" and "OLDY" in before[2] and "upload a lot export" in before.say
+    before = core._modelled_check(out, rebuilt, rows)
+    assert before[1] == "warn" and before.kind == "needs_you" and "ROKT" in before[2] and "upload a lot export" in before.say
     exported = [{"account": IND, "symbol": "ROKT", "shares": 10.0, "quality": "ok"}, rebuilt[1]]
-    after = core._modelled_check(Out(), exported, rows)
-    assert after[1] == "ok" and "OLDY" not in after[2]
+    after = core._modelled_check(out, exported, rows)
+    assert after[1] == "ok" and "$0 cost" not in after[2]
+
+
+def test_a_sale_from_before_the_history_asks_for_nothing_when_todays_lots_are_right(cfg):
+    out = core.Out(as_of=FRI)
+    sold = [
+        broker._realized(IND, "OLDY", None, "2022-03-01", 4.0, 80.0, None, "fifo"),
+        broker._realized(IND, "ROKT", None, "2023-05-01", 2.0, 40.0, None, "fifo"),
+    ]
+    gone = {(IND, "GIFT"): "3 shares arrived as a distribution on 2022-01-01 with no basis in the history; they carry $0 cost"}
+    out.book = broker.Book(realized=sold, notes=gone, oversold={(IND, "OLDY"): (4.0, "2022-03-01"), (IND, "ROKT"): (2.0, "2023-05-01")})
+    held = [{"account": IND, "symbol": "ROKT", "shares": 10.0, "is_cash": 0}]
+    lots = [{"account": IND, "symbol": "ROKT", "shares": 10.0, "quality": "modelled"}]
+    check = core._modelled_check(out, lots, held)
+    assert check[1] == "ok" and check.kind is None and check.say == "Tax lots rebuilt from your Fidelity history match what you hold."
+    assert "changes no lot held today" in check[2] and f"{IND} OLDY 4 shares, last on 2022-03-01" in check[2] and "GIFT" not in check[2]
+    short = core._modelled_check(out, [lots[0] | {"shares": 8.0}], held)
+    assert short[1] == "warn" and short.kind == "needs_you" and "lots 8 vs held 10" in short[2]
+    sold.append(broker._realized(IND, "NEWY", None, "2026-02-03", 1.0, 20.0, None, "fifo"))
+    this_year = core._modelled_check(out, lots, held)
+    assert this_year[1] == "ok" and "This year's gain on NEWY is unknown" in this_year.say and "pload" not in this_year.say
 
 
 def test_unmatched_mirror_rows_are_info_and_unmapped_accounts_warn():
