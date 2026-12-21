@@ -3,10 +3,11 @@ from datetime import UTC, datetime
 import pytest
 
 from desk.db import connect
-from desk.engine import brief, core, triggers
+from desk.engine import brief, core, economy, triggers
 from desk.engine.__main__ import run_holdings, run_research
-from desk.engine.research import macro, signals
+from desk.engine.research import signals
 from desk.engine.source import open_mirror
+from tests.engine.test_economy import Public
 from tests.engine.test_preflight import seed
 
 NOW = datetime(2026, 11, 4, 23, 0, tzinfo=UTC)
@@ -50,15 +51,6 @@ FACTS = {
             }
         },
     }
-}
-FRED = {
-    "DGS10": [{"date": "2026-11-03", "value": "4.20"}, {"date": "2026-11-04", "value": "."}],
-    "DGS2": [{"date": "2026-11-03", "value": "4.00"}],
-    "DGS3MO": [{"date": "2026-11-03", "value": "4.10"}],
-    "CPIAUCSL": [{"date": "2025-10-01", "value": "300"}, {"date": "2026-10-01", "value": "309"}],
-    "BAMLH0A0HYM2": [],
-    "VIXCLS": [{"date": "2026-11-03", "value": "18.5"}],
-    "DEXUSEU": [{"date": "2026-11-03", "value": "1.10"}],
 }
 
 
@@ -109,10 +101,16 @@ class Res:
 
 class Http:
     def __init__(self):
-        self.calls = []
+        self.calls, self.public = [], Public()
+
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(url)
+        return self.public.post(url, json=json)
 
     def get(self, url, params=None, headers=None, timeout=None):
         self.calls.append(url)
+        if any(host in url for host in ("treasury.gov", "newyorkfed.org", "federalreserve.gov")):
+            return self.public.get(url, params=params)
         if "sec.gov" in url and not (headers or {}).get("User-Agent"):
             return Res(403, {})
         if url.endswith("company_tickers.json"):
@@ -121,8 +119,6 @@ class Http:
             return Res(200, SUBMISSIONS)
         if "companyfacts/CIK0000001234" in url:
             return Res(200, FACTS)
-        if "stlouisfed" in url:
-            return Res(200, {"observations": FRED[params["series_id"]]})
         if "calendar/earnings" in url:
             return Res(200, EARNINGS)
         if "insider-transactions" in url:
@@ -133,9 +129,9 @@ class Http:
 @pytest.fixture
 def keys(monkeypatch):
     monkeypatch.setenv("DESK_SEC_USER_AGENT", "vektor-desk test")
-    monkeypatch.setenv("FRED_API_KEY", "f")
     monkeypatch.setenv("FINNHUB_API_KEY", "k")
     monkeypatch.setattr("desk.engine.research.SEC_GAP", 0)
+    monkeypatch.setattr("desk.engine.economy.GAP", 0)
 
 
 def fetched(cfg, mirror):
@@ -149,16 +145,16 @@ def fetched(cfg, mirror):
 
 
 def test_fetchers_skip_without_keys(cfg, mirror, monkeypatch):
-    for name in ("DESK_SEC_USER_AGENT", "FRED_API_KEY", "FINNHUB_API_KEY"):
+    for name in ("DESK_SEC_USER_AGENT", "FINNHUB_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     result, http = fetched(cfg, mirror)
-    assert result["symbols"] == ["ACME"] and http.calls == []
-    assert all("not set" in result[k]["skipped"] for k in ("edgar", "fred", "finnhub"))
+    assert result["symbols"] == ["ACME"] and not [u for u in http.calls if "sec.gov" in u or "finnhub" in u]
+    assert all("not set" in result[k]["skipped"] for k in ("edgar", "finnhub")) and result["economy"]["ok"]
 
 
 def test_fetchers_store_filings_facts_macro_earnings_and_insiders(cfg, mirror, keys):
     result, http = fetched(cfg, mirror)
-    assert result["edgar"]["symbols"] == ["ACME"] and result["fred"]["series"]["DGS10"] == 1 and result["finnhub"]["symbols"] == ["ACME"]
+    assert result["edgar"]["symbols"] == ["ACME"] and result["economy"]["ok"] and result["finnhub"]["symbols"] == ["ACME"]
     conn = connect(cfg.desk_db, readonly=True)
     try:
         filings = [(r["form"], r["url"]) for r in conn.execute("SELECT * FROM filings ORDER BY filed DESC")]
@@ -181,7 +177,7 @@ def test_signals_and_macro(cfg, mirror, keys):
     conn = connect(cfg.desk_db, readonly=True)
     try:
         sig = {(m, w): v for m, _, v, _, w, _ in signals(conn, ["ACME"], "2026-11-04", "2026-11-03")}
-        mac = {m: v for m, _, v, _ in macro(conn, "2026-11-04")}
+        mac = {m: v for m, _, v, _ in economy.metrics(conn, "2026-11-04")}
     finally:
         conn.close()
     assert sig[("sig.earnings_days", "now")] == 89 and sig[("sig.eps_surprise", "now")] == pytest.approx(10.0)
@@ -189,8 +185,8 @@ def test_signals_and_macro(cfg, mirror, keys):
     assert sig[("sig.insider_net", "90D")] == -10500.0 and sig[("sig.insider_buyers", "90D")] == 1
     assert sig[("sig.dilution", "1Y")] == pytest.approx(10.0)
     assert sig[("fund.revenue_growth", "FY")] == pytest.approx(20.0) and sig[("fund.net_margin", "FY")] == pytest.approx(10.0)
-    assert mac["macro.y10"] == 4.2 and mac["macro.curve_10y2y"] == pytest.approx(0.2) and mac["macro.cpi_yoy"] == pytest.approx(3.0)
-    assert mac["macro.vix"] == 18.5 and "macro.hy_spread" not in mac
+    assert mac["macro.y10"] == 4.4 and mac["macro.curve_10y2y"] == pytest.approx(0.4) and mac["macro.cpi_yoy"] == pytest.approx(3.04, abs=0.01)
+    assert mac["macro.recession_odds"] == pytest.approx(12) and mac["macro.unemployment"] == 4.0 and "macro.vix" not in mac
 
 
 def test_core_signals_earnings_trigger_brief_and_api(cfg, mirror, keys, monkeypatch, app_client):
@@ -210,12 +206,13 @@ def test_core_signals_earnings_trigger_brief_and_api(cfg, mirror, keys, monkeypa
     research = brief.desk_slice(cfg, "research")
     assert {i["metric_id"] for i in research["sections"]["signals"]} >= {"sig.dilution", "sig.insider_net", "sig.earnings_days"}
     assert [f["form"] for f in research["sections"]["filings"]] == ["4", "10-Q"]
+    assert {i["metric_id"] for i in research["sections"]["macro"]} >= {"macro.recession_odds", "macro.cpi_yoy"}
     assert {i["metric_id"] for i in brief.desk_slice(cfg, "risk")["sections"]["macro"]} >= {"macro.y10", "macro.curve_10y2y"}
     client = app_client(packages=["engine"])
     body = client.get("/api/engine/research", params={"symbol": "acme"}).json()
     assert len(body["filings"]) == 2 and body["fundamentals"]["revenue"][0]["value"] == 300.0 and len(body["insiders"]) == 4
     assert {s["metric_id"] for s in body["signals"]} >= {"fund.revenue_growth", "sig.eps_surprise"}
-    assert client.get("/api/engine/macro", params={"start": "2026-01-01"}).json()["series"]["CPIAUCSL"] == [{"date": "2026-10-01", "value": 309.0}]
+    assert client.get("/api/engine/macro", params={"start": "2026-01-01"}).json()["series"]["UNRATE"][-1] == {"date": "2026-10-01", "value": 4.0}
     listed = client.get("/api/engine/research/tags", params={"symbol": "acme"}).json()
     assert listed["status"] == "ok" and listed["symbol"] == "ACME" and listed["figures"]["capex"] == []
     assert [(r["tag"], r["reads_as"], r["years"], r["last"], r["value"]) for r in listed["figures"]["revenue"]] == [

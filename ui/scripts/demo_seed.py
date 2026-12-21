@@ -290,18 +290,20 @@ with sqlite3.connect(cfg.desk_db) as conn:
         ("DGS3MO", 4.6, -0.0012, 0.01),
         ("DGS2", 4.1, -0.0008, 0.03),
         ("DGS10", 4.3, -0.0002, 0.03),
-        ("BAMLH0A0HYM2", 3.4, -0.0005, 0.04),
-        ("VIXCLS", 17.0, 0, 0.6),
     ):
         day, v = date(2025, 11, 3), start
         while day <= date(2026, 11, 6):
             if day.weekday() < 5:
-                v = max(0.1, v + drift + rng.gauss(0, vol) - (0.02 * (v - start) if series == "VIXCLS" else 0))
+                v = max(0.1, v + drift + rng.gauss(0, vol))
                 macro.append((series, day.isoformat(), round(v, 2)))
             day += timedelta(days=1)
     for k in range(13):
         m = date(2025 + (10 + k) // 12, (10 + k) % 12 + 1, 1)
-        macro.append(("CPIAUCSL", m.isoformat(), round(318.0 * (1.0025**k), 3)))
+        macro += [
+            ("CPIAUCSL", m.isoformat(), round(318.0 * (1.0025**k), 3)),
+            ("GZ_SPREAD", m.isoformat(), round(1.1 + 0.01 * k, 3)),
+            ("RECESSION_ODDS", m.isoformat(), round(16.0 + 0.3 * k, 1)),
+        ]
     conn.executemany("INSERT OR REPLACE INTO macro_daily VALUES (?,?,?)", macro)
 print("research rows", len(FILINGS), len(FACTS), len(EARNINGS), len(INSIDERS), len(macro))
 

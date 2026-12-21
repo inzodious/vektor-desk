@@ -33,7 +33,6 @@ Joshua's checklist for putting Vektor Desk on the TrueNAS box. All of it is free
    |---|---|---|
    | Tiingo | tiingo.com → Account → API | Reuse Escape Vektor's key; they share the free cap |
    | Finnhub | finnhub.io → Get free API key | Free tier |
-   | FRED | fred.stlouisfed.org → My Account → API Keys | Free |
    | SEC contact | Nothing to sign up for | Typed as `Vektor Desk <your email>`; the SEC asks for a contact in the User-Agent |
 
 5. **Checkout and setup.** Clone the repo with the token the other apps use, then run the setup script. It does the following:
