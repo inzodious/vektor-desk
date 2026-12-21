@@ -180,12 +180,17 @@ def research_symbols(conn: sqlite3.Connection, kinds: dict[str, str]) -> list[st
 # ---- SEC EDGAR ----
 
 
+def _desk_form(ticker: str) -> str:
+    ticker = ticker.strip().upper()
+    return re.sub(r"^([A-Z]{1,4})-([A-Z])$", r"\1.\2", ticker)
+
+
 def sec_ciks(conn: sqlite3.Connection, http, agent: str, now: datetime, sleep=time.sleep) -> dict[str, int]:
     newest = conn.execute("SELECT max(fetched_at) FROM sec_tickers").fetchone()[0]
     if not newest or newest < _stamp(now - timedelta(days=TICKERS_DAYS)):
         body = _get(http, SEC_TICKERS, "SEC", headers={"User-Agent": agent}) or {}
         sleep(SEC_GAP)
-        rows = [(str(v["ticker"]).upper(), int(v["cik_str"]), str(v.get("title") or ""), _stamp(now)) for v in body.values() if v.get("ticker")]
+        rows = [(_desk_form(str(v["ticker"])), int(v["cik_str"]), str(v.get("title") or ""), _stamp(now)) for v in body.values() if v.get("ticker")]
         if rows:
             with conn:
                 conn.execute("DELETE FROM sec_tickers")
