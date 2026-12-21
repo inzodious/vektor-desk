@@ -302,3 +302,32 @@ def test_a_buy_counted_as_owed_is_not_reported_as_a_price_difference():
     assert (
         unexplained[1] == "warn" and "a2 desk 105.00 vs broker 125.00" in unexplained[2] and "owed" not in unexplained[2] and "price gaps" not in unexplained[2]
     )
+
+
+# ---- One row per metric ----
+
+
+def test_a_loss_in_the_same_name_in_two_accounts_is_one_harvest_row_and_the_day_runs_again(cfg, mirror):
+    from tests.engine.test_preflight import HSA, IND, add_lots
+    from tests.engine.test_preflight import seed as seed_book
+
+    seed_book(mirror)
+    add_lots(cfg, [(IND, "ACME", "2025-01-10", 10, 600.0), ("joint-3333", "ACME", "2025-02-10", 5, 200.0), (HSA, "ACME", "2025-03-10", 10, 900.0)])
+    for _ in range(2):
+        result, m = computed(cfg)
+        assert "repeats" not in result
+        assert m[("tax.harvestable", "holding", "ACME", "now")]["value"] == pytest.approx(500.0)
+        assert m[("tax.harvestable", "portfolio", "all", "now")]["value"] == pytest.approx(500.0)
+
+
+def test_a_metric_written_twice_never_stops_the_run_and_is_named(cfg, mirror):
+    seed(mirror)
+    computed(cfg)
+    desk = connect(cfg.desk_db)
+    out = core.Out("2026-11-04")
+    out.m("value.market", 1.0, "usd")
+    out.m("value.market", 2.0, "usd")
+    result = core.store(desk, out)
+    assert result["repeats"] == ["value.market portfolio all now"]
+    assert [r[0] for r in desk.execute("SELECT value FROM metric_values WHERE as_of='2026-11-04'")] == [2.0]
+    desk.close()
