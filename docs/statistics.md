@@ -311,7 +311,7 @@ Portfolio rows use your actual daily returns once there are enough of them. Befo
 | `plan.in_mix` | Share of value in plan funds | |
 | `plan.drift_max` | Largest drift, in points, and which fund | The Bridge headline |
 | `plan.single_stock` | Single-stock share vs its band | |
-| `plan.next_deposit` | Where the next deposit goes | The split that closes the most drift without selling. Only when a deposit is expected from your activity (auto-detected series or a schedule); the plan's contributions never predict one |
+| `plan.next_deposit` | Where the next deposit goes | The split that closes the most drift without selling. With a flight plan loaded, its `new_money`: the amount, on its start day and then each month's last payday. Without one, only a deposit expected from your activity (auto-detected series or a schedule); the Escape Vektor plan's contributions never predict one |
 | `plan.adherence` | Plan adherence | Share of buy dollars (activity, core sweeps excluded) that went to plan funds; windows `MTD`, `QTD`, `YTD`, `1Y`, `ITD` |
 | `plan.rules` | Rule checks | Single-stock band, no new single stocks, no margin-funded buys, drift over 5 points, conviction holds (pass while the symbol's weight sits inside `band_min_pct`–`band_max_pct`). A conviction symbol is exempt from the single-stock band and from no new single stocks. Unit `flag`: 1 holds, 0 broken. It is not a count |
 | `plan.rule_breaks` | What breaks a rule | Per rule, how many things break it (margin-funded buys in 30 days, stocks outside a band, funds past the drift limit). 0 whenever `plan.rules` is 1. The plain sentences sit in the `rules` view and in the `rule_breach` trigger's `detail {breaks, what}` |

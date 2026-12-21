@@ -310,6 +310,11 @@ def convictions(rules: list[dict]) -> dict[str, tuple[float, float]]:
 
 
 def next_deposit(cfg: Config, plan: dict, as_of: str, now: datetime | None = None) -> tuple[float | None, str | None]:
+    from desk.engine import flight
+
+    planned = flight.next_transfer(flight.plan(cfg), as_of)
+    if planned is not None:
+        return planned
     try:
         ahead = [d for d in upcoming_deposits(cfg, 45, now=now) if d["status"] == "expected" and d["date"] >= as_of and d.get("amount_usd")]
     except PROFILE_ERRORS:
