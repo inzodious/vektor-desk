@@ -46,9 +46,9 @@ export function yearlyNet(gross, idx, k401, hsa, nc) {
   const base = Math.max(0, gross - k401 - hsa - 16100 * idx)
   let tax = 0
   let lo = 0
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 7 && base > lo; i++) {
     const hi = TOPS[i] * idx
-    if (base > lo) tax += (Math.min(base, hi) - lo) * RATES[i]
+    tax += (Math.min(base, hi) - lo) * RATES[i]
     lo = hi
   }
   const wage = gross - hsa
@@ -56,45 +56,146 @@ export function yearlyNet(gross, idx, k401, hsa, nc) {
   return gross - k401 - hsa - tax - fica - nc * Math.max(0, gross - k401 - hsa - 12750)
 }
 
-// ---- One life ----
+// ---- Luck: drawn once, shared by every setting ----
 
-export function one(path, p, seeds, d, horizon = MONTHS) {
+const SLEEVES = 11
+
+function draws(d, paths, months, seeds, from) {
   const [sm, si, ss, sx, sj, sw] = seeds
-  const { us, geo, checks, split, first, mark } = d
-  const n = us.length
-  const infl = p.infl + p.infl_sd * normInv(hash01(sw, path, 0, 1))
-  const real = p.real_ret + p.real_ret_sd * normInv(hash01(sw, path, 0, 2))
-  const inflM = (1 + infl) ** (1 / 12) - 1
-  const adj = ((1 + real) / (1 + geo)) ** (1 / 12)
-  let sum = 0
-  for (let i = 0; i < n; i++) sum += us[i]
-  const meanM = (1 + sum / n) * adj * (1 + inflM) - 1
-  const spendMult = Math.exp(p.spend_logsd * normInv(hash01(ss, path, 0, 3)))
-  const b = Float64Array.from(d.opening)
+  const years = Math.ceil(months / 12)
+  const start = new Uint16Array(paths * years)
+  const chance = new Float32Array(paths * months * 3)
+  const inflation = new Float64Array(paths)
+  const market = new Float64Array(paths)
+  const habit = new Float64Array(paths)
+  for (let i = 0; i < paths; i++) {
+    const path = from + i
+    inflation[i] = normInv(hash01(sw, path, 0, 1))
+    market[i] = normInv(hash01(sw, path, 0, 2))
+    habit[i] = normInv(hash01(ss, path, 0, 3))
+    for (let y = 0; y < years; y++) start[i * years + y] = Math.floor(hash01(sm, path, y * 12, 10) * (d.us.length - 12))
+    for (let m = 0, at = i * months * 3; m < months; m++, at += 3) {
+      chance[at] = hash01(sj, path, m, 40)
+      chance[at + 1] = hash01(si, path, m, 32)
+      chance[at + 2] = hash01(si, path, m, 34)
+    }
+  }
+  const kept = { weeks: new Map(), wobble: new Map() }
+
+  const weeks = (name, pool, block) =>
+    keep(kept.weeks, `${name}|${block}`, 2, () => {
+      const out = new Float32Array(paths * months)
+      const unit = new Float64Array(5)
+      for (let i = 0, at = 0; i < paths; i++)
+        for (let m = 0; m < months; m++, at++) {
+          let sum = 0
+          for (let w = 0; w < 5; w++) {
+            const n = m * 5 + w
+            if (w === 0 || n % block === 0) unit[w] = hash01(ss, from + i, Math.floor(n / block), 50)
+            else unit[w] = unit[w - 1]
+            sum += pool[(Math.trunc(unit[w] * pool.length) + (n % block)) % pool.length] * (w < 4 ? 1 : 52.1786 / 12 - 4)
+          }
+          out[at] = sum
+        }
+      return out
+    })
+
+  const wobble = (spread) =>
+    keep(kept.wobble, spread.join(), 1, () => {
+      const loud = [...spread.keys()].filter((k) => spread[k] > 0)
+      const out = new Float32Array(paths * months * loud.length)
+      for (let i = 0, at = 0; i < paths; i++)
+        for (let m = 0; m < months; m++) {
+          const tech = normInv(hash01(sx, from + i, m, 20))
+          for (const k of loud) {
+            const z = k === 2 || k === 9 ? tech : normInv(hash01(sx, from + i, m, 21 + k))
+            out[at++] = Math.exp(spread[k] * z - 0.5 * spread[k] * spread[k])
+          }
+        }
+      return { loud, out }
+    })
+
+  return { from, months, years, seeds, start, chance, inflation, market, habit, weeks, wobble }
+}
+
+function keep(map, key, most, make) {
+  if (!map.has(key)) {
+    if (map.size >= most) map.delete(map.keys().next().value)
+    map.set(key, make())
+  }
+  return map.get(key)
+}
+
+// ---- What stays the same for every life under one setting ----
+
+function prepared(p, d, luck) {
+  const beta = Float64Array.from(d.beta)
+  const spread = new Float64Array(SLEEVES)
+  const own = { 5: [p.beta_co, p.vol_co], 6: [p.beta_big, p.vol_big], 7: [p.beta_theme, p.vol_theme] }
+  for (let k = 0; k < SLEEVES; k++) {
+    let v = d.vol[k]
+    if (own[k]) [beta[k], v] = own[k]
+    const alone = Math.max(0, v * v - beta[k] * beta[k] * p.mkt_vol * p.mkt_vol)
+    spread[k] = k > 7 || d.opening[k] > 0 || d.split[k] > 0 ? Math.sqrt(Math.log(1 + alone / 12)) : 0
+  }
+  const opening = Float64Array.from(d.opening)
   const basis = Float64Array.from(d.opening.slice(0, 8))
   basis[6] = d.opening[6] * p.big_basis_x
   basis[7] = d.opening[7] * 1.15
   const share = p.big_sell / p.big_plan
-  let lossCf = p.loss_cf * share
   const sold = d.opening[6] * p.big_sell
   if (sold > 0) {
-    b[6] -= sold
+    opening[6] -= sold
     basis[6] = Math.max(0, basis[6] - p.big_sold_cost * share)
-    b[0] += sold
+    opening[0] += sold
     basis[0] += sold
   }
-  if (p.big_dead > 0) b[6] = 0
-  const bt = Float64Array.from(d.beta)
-  const rs = new Float64Array(11)
-  const own = { 5: [p.beta_co, p.vol_co], 6: [p.beta_big, p.vol_big], 7: [p.beta_theme, p.vol_theme] }
-  for (let k = 0; k < 11; k++) {
-    let v = d.vol[k]
-    if (own[k]) [bt[k], v] = own[k]
-    const rv2 = Math.max(0, v * v - bt[k] * bt[k] * p.mkt_vol * p.mkt_vol)
-    rs[k] = Math.sqrt(Math.log(1 + rv2 / 12))
+  if (p.big_dead > 0) opening[6] = 0
+  const steady = p.infl_sd === 0 ? new Float64Array(luck.months) : null
+  if (steady) {
+    const step = 1 + ((1 + p.infl) ** (1 / 12) - 1)
+    for (let m = 0, idx = 1; m < luck.months; m++) {
+      idx *= step
+      steady[m] = atFirstPay(p, idx)
+    }
   }
-  const pool = p.spend_now > 0 ? d.now : d.old
-  const bl = Math.trunc(p.spend_block)
+  return {
+    beta,
+    opening,
+    basis,
+    steady,
+    lossCf: p.loss_cf * share,
+    mean: d.us.reduce((a, r) => a + r, 0) / d.us.length,
+    hazard: 1 - (1 - p.layoff) ** (1 / 12),
+    weeks: luck.weeks(p.spend_now > 0 ? 'now' : 'old', p.spend_now > 0 ? d.now : d.old, Math.trunc(p.spend_block)),
+    wobble: luck.wobble(spread),
+    b: new Float64Array(SLEEVES),
+    paid: new Float64Array(8),
+  }
+}
+
+const atFirstPay = (p, idx) => yearlyNet(p.gross * idx, idx, Math.min(p.k401_pct * p.gross * idx, p.k401_cap * idx), p.hsa_ee * 26 * idx, p.nc)
+
+// ---- One life ----
+
+function live(i, p, d, luck, set, r, watch) {
+  const { us, checks, split, first, mark } = d
+  const { b, paid: basis, beta, weeks } = set
+  const { loud, out: noise } = set.wobble
+  const { from, months, chance } = luck
+  const [, si, , , sj] = luck.seeds
+  const path = from + i
+  const infl = p.infl + p.infl_sd * luck.inflation[i]
+  const real = p.real_ret + p.real_ret_sd * luck.market[i]
+  const inflM = (1 + infl) ** (1 / 12) - 1
+  const adj = ((1 + real) / (1 + d.geo)) ** (1 / 12)
+  const meanM = (1 + set.mean) * adj * (1 + inflM) - 1
+  const spendMult = Math.exp(p.spend_logsd * luck.habit[i])
+  const drag = p.drag / 12
+  const last = watch ? watch.last : months
+  b.set(set.opening)
+  basis.set(set.basis)
+  let lossCf = set.lossCf
   let gross = p.gross
   let fund = p.fund_start
   let checking = p.cash_start
@@ -109,36 +210,37 @@ export function one(path, p, seeds, d, horizon = MONTHS) {
   let yhsa = 0
   let start = 0
   let peakV = 0
-  const r = { hit: MONTHS, atGoal: 0, netAtGoal: 0, openAtGoal: 0, lockedAtGoal: 0, carry: 0, interest: 0, sent: 0, sold: 0, laidOff: 0, worst: 0, peakCard: card, grossAtGoal: 0, yearly: [] }
-  for (let m = 0; m < horizon; m++) {
+  let noiseAt = i * months * loud.length
+  r.hit = MONTHS
+  r.atGoal = r.netAtGoal = r.openAtGoal = r.lockedAtGoal = r.grossAtGoal = 0
+  r.carry = r.interest = r.sent = r.sold = r.laidOff = r.worst = 0
+  r.peakCard = card
+  for (let m = 0; m < months && (r.hit === MONTHS || m <= last); m++) {
     const moy = m % 12
     if (moy === 0) y401 = yhsa = 0
     idx *= 1 + inflM
     if (m > 3 && moy === 3) rentIdx *= 1 + p.rent_growth + (infl - 0.03)
 
     // ---- Returns ----
-    if (moy === 0) start = Math.floor(hash01(sm, path, m, 10) * (n - 12))
+    if (moy === 0) start = luck.start[i * luck.years + m / 12]
     const rUs = (1 + us[start + moy]) * adj * (1 + inflM) - 1
     mkt *= 1 + rUs
-    peakMkt = Math.max(peakMkt, mkt)
-    const tech = normInv(hash01(sx, path, m, 20))
-    for (let k = 0; k < 11; k++) {
-      const z = k === 2 || k === 9 ? tech : rs[k] === 0 ? 0 : normInv(hash01(sx, path, m, 21 + k))
-      let g = meanM + bt[k] * (rUs - meanM)
-      g = (1 + Math.max(g, -0.95)) * Math.exp(rs[k] * z - 0.5 * rs[k] * rs[k]) - 1
-      if (k < 8) g -= p.drag / 12
-      b[k] *= 1 + g
+    if (mkt > peakMkt) peakMkt = mkt
+    for (let k = 0, next = 0; k < SLEEVES; k++) {
+      const g = Math.max(meanM + beta[k] * (rUs - meanM), -0.95)
+      const own = loud[next] === k ? noise[noiseAt + next++] : 1
+      b[k] *= (1 + g) * own - (k < 8 ? drag : 0)
     }
+    noiseAt += loud.length
 
     // ---- Job ----
+    const luckAt = (i * months + m) * 3
     if (outLeft === 0) {
-      const dd = 1 - mkt / peakMkt
-      const haz = ((1 - (1 - p.layoff) ** (1 / 12)) * (1 + p.crash_link * dd)) / (1 + p.crash_link * 0.09)
       let event = false
       if (m === Math.trunc(p.force_layoff_month)) {
         outLeft = Math.trunc(p.force_layoff_len)
         event = true
-      } else if (hash01(sj, path, m, 40) < haz) {
+      } else if (chance[luckAt] < (set.hazard * (1 + p.crash_link * (1 - mkt / peakMkt))) / (1 + p.crash_link * 0.09)) {
         outLeft = Math.max(1, Math.round(Math.exp(Math.log(p.out_median) + p.out_logsd * normInv(hash01(sj, path, m, 41)))))
         event = true
       }
@@ -154,21 +256,20 @@ export function one(path, p, seeds, d, horizon = MONTHS) {
       } else {
         if (moy === 3 && hash01(si, path, m, 30) >= p.merit_zero)
           gross *= 1 + Math.max(0, p.merit_mean / (1 - p.merit_zero) + p.merit_sd * normInv(hash01(si, path, m, 31)))
-        if (hash01(si, path, m, 32) < p.promo_rate / 12) gross *= 1 + Math.max(0, p.promo_raise + p.promo_sd * normInv(hash01(si, path, m, 33)))
-        if (hash01(si, path, m, 34) < p.move_rate / 12)
+        if (chance[luckAt + 1] < p.promo_rate / 12) gross *= 1 + Math.max(0, p.promo_raise + p.promo_sd * normInv(hash01(si, path, m, 33)))
+        if (chance[luckAt + 2] < p.move_rate / 12)
           gross *= 1 + Math.max(p.move_floor, p.move_raise + p.move_sd * normInv(hash01(si, path, m, 35)))
       }
       if (m === Math.trunc(p.jump_month)) gross *= 1 + p.jump_pct
     }
 
     // ---- Pay ----
-    const cap = p.k401_cap * idx
-    const hsaY = p.hsa_ee * 26 * idx
     const c = checks[m]
     let net
     let extra = 0
     if (working) {
-      const year = yearlyNet(gross, idx, Math.min(p.k401_pct * gross, cap), hsaY, p.nc)
+      const cap = p.k401_cap * idx
+      const year = yearlyNet(gross, idx, Math.min(p.k401_pct * gross, cap), p.hsa_ee * 26 * idx, p.nc)
       net = (year / 26 - p.other_check * idx) * c
       let k401 = Math.min(((p.k401_pct * gross) / 26) * c, Math.max(0, cap - y401))
       y401 += k401
@@ -178,12 +279,11 @@ export function one(path, p, seeds, d, horizon = MONTHS) {
       b[8] += 0.8 * k401
       b[9] += 0.2 * k401
       b[10] += hsa
-      const then = p.gross * idx
-      extra = year / 12 - yearlyNet(then, idx, Math.min(p.k401_pct * then, cap), hsaY, p.nc) / 12
+      extra = (year - (set.steady ? set.steady[m] : atFirstPay(p, idx))) / 12
     } else {
-      const weeks = Math.min(uiLeft, 52 / 12)
-      net = weeks * p.ui_week
-      uiLeft -= weeks
+      const paidWeeks = Math.min(uiLeft, 52 / 12)
+      net = paidWeeks * p.ui_week
+      uiLeft -= paidWeeks
     }
     if (moy === 3 && lossCf > 0) {
       const used = Math.min(3000, lossCf)
@@ -206,13 +306,7 @@ export function one(path, p, seeds, d, horizon = MONTHS) {
       rent = first[m]
       util = first[m + 3]
     }
-    let weeksSum = 0
-    for (let w = 0; w < 5; w++) {
-      const at = m * 5 + w
-      const u = hash01(ss, path, Math.floor(at / bl), 50)
-      weeksSum += pool[(Math.trunc(u * pool.length) + (at % bl)) % pool.length] * (w < 4 ? 1 : 52.1786 / 12 - 4)
-    }
-    let spend = ((p.spend_level * spendMult * weeksSum) / (52.1786 / 12)) * idx
+    let spend = ((p.spend_level * spendMult * weeks[i * months + m]) / (52.1786 / 12)) * idx
     if (extra > 0) spend += (1 - p.save_share) * extra
     if (!working) spend = spend * 0.8 + p.cobra * idx
 
@@ -224,9 +318,9 @@ export function one(path, p, seeds, d, horizon = MONTHS) {
       const fee = (card * p.apr) / 12
       if (m <= mark) r.interest += fee
       checking += net - toFund - rent - util - spend - fee
-      const spare = checking - p.buffer - card
       if (working) {
-        send = p.policy === 0 ? planned : p.policy === 1 ? Math.min(planned, Math.max(0, spare)) : Math.max(0, spare)
+        const spare = Math.max(0, checking - p.buffer - card)
+        send = p.policy === 0 ? planned : p.policy === 1 ? Math.min(planned, spare) : spare
         checking -= send
       }
       if (checking > p.buffer && card > 0) {
@@ -277,17 +371,15 @@ export function one(path, p, seeds, d, horizon = MONTHS) {
       }
       if (m <= mark) {
         if (card > 1) r.carry++
-        r.peakCard = Math.max(r.peakCard, card)
+        if (card > r.peakCard) r.peakCard = card
       }
     }
     if (m === Math.trunc(p.lump_month)) send += p.lump * idx
     if (m <= mark) r.sent += send
-    let total = 0
-    for (let k = 0; k < 11; k++) {
-      if (k < 8) {
-        b[k] += send * split[k]
-        basis[k] += send * split[k]
-      }
+    let total = b[8] + b[9] + b[10]
+    for (let k = 0; k < 8; k++) {
+      b[k] += send * split[k]
+      basis[k] += send * split[k]
       total += b[k]
     }
 
@@ -307,17 +399,19 @@ export function one(path, p, seeds, d, horizon = MONTHS) {
         checking -= (gain - use) * p.cg
       }
     }
-    peakV = Math.max(peakV, total)
-    if (peakV > 0 && m <= mark) r.worst = Math.max(r.worst, 1 - total / peakV)
     if (total >= p.goal && r.hit === MONTHS) r.hit = m
-    if (moy === 11) r.yearly.push(total)
-    if (m === mark) {
-      r.atGoal = total
-      r.grossAtGoal = gross
-      for (let k = 0; k < 8; k++) r.openAtGoal += b[k]
-      r.lockedAtGoal = b[8] + b[9]
-      r.netAtGoal = total + checking + fund - card
+    if (m <= mark) {
+      if (total > peakV) peakV = total
+      if (peakV > 0 && 1 - total / peakV > r.worst) r.worst = 1 - total / peakV
+      if (m === mark) {
+        r.atGoal = total
+        r.grossAtGoal = gross
+        for (let k = 0; k < 8; k++) r.openAtGoal += b[k]
+        r.lockedAtGoal = b[8] + b[9]
+        r.netAtGoal = total + checking + fund - card
+      }
     }
+    if (watch && watch.slot[m] >= 0) watch.seen[watch.slot[m] * watch.paths + i] = total
     if (!working && outLeft > 0) {
       outLeft--
       if (outLeft === 0) gross *= 1 + Math.max(-0.5, p.reemp_mean + p.reemp_sd * normInv(hash01(sj, path, m, 42)))
@@ -326,35 +420,66 @@ export function one(path, p, seeds, d, horizon = MONTHS) {
   return r
 }
 
-// ---- Runs ----
+// ---- The engine: draw the luck once, then ask as often as a slider moves ----
 
-export function run(d, over = {}, { paths = 2000, seed = 11, from = 0, horizon = MONTHS } = {}) {
-  const p = { ...d.params, ...over }
-  const seeds = Array.isArray(seed) ? seed : Array(6).fill(seed)
-  return Array.from({ length: paths }, (_, i) => one(from + i, p, seeds, d, horizon))
-}
+const at = (sorted, q) => sorted[Math.round(q * (sorted.length - 1))]
 
-const middle = (rows, key, at = 0.5) => {
-  const v = rows.map((r) => r[key]).sort((a, b) => a - b)
-  const x = at * (v.length - 1)
-  const i = Math.floor(x)
-  return v[i] + (v[Math.min(i + 1, v.length - 1)] - v[i]) * (x - i)
-}
-
-export function summary(rows, d) {
-  const by = (month) => rows.filter((r) => r.hit <= month).length / rows.length
-  const hit = rows.map((r) => r.hit).sort((a, b) => a - b)[Math.ceil(0.5 * (rows.length - 1))]
-  const years = rows.map((r) => r.yearly)
-  return {
-    chance: by(d.mark),
-    later: [12, 24, 36].map((months) => by(d.mark + months)),
-    med_month: hit >= MONTHS ? null : hit,
-    med_age: hit >= MONTHS ? null : Math.round(((d.age_months + 0.5 + hit) / 12) * 100) / 100,
-    at_goal: [0.1, 0.5, 0.9].map((q) => middle(rows, 'atGoal', q)),
-    net_at_goal: middle(rows, 'netAtGoal'),
-    carry_months: middle(rows, 'carry'),
-    interest: middle(rows, 'interest'),
-    sent_month: rows.reduce((a, r) => a + r.sent, 0) / rows.length / (d.mark + 1),
-    fan: years[0].map((_, y) => [0.1, 0.5, 0.9].map((q) => middle(years, y, q))),
+export function engineFor(d, { paths = 4000, months = 240, step = 6, past = 36, seed = 11, from = 0 } = {}) {
+  const luck = draws(d, paths, months, Array.isArray(seed) ? seed : Array(6).fill(seed), from)
+  const marks = []
+  for (let m = step - 1; m <= Math.min(months - 1, d.mark + past); m += step) marks.push(m)
+  const slot = new Int16Array(months).fill(-1)
+  marks.forEach((m, k) => (slot[m] = k))
+  const ready = (over) => {
+    const odd = Object.keys(over).filter((k) => !(k in d.params))
+    if (odd.length) throw new RangeError(`The model has no ${odd.join(', ')}.`)
+    const p = { ...d.params, ...over }
+    return [p, prepared(p, d, luck)]
   }
+
+  const rows = (over = {}, count = paths) => {
+    const [p, set] = ready(over)
+    return Array.from({ length: count }, (_, i) => live(i, p, d, luck, set, {}, null))
+  }
+
+  const answer = (over = {}, count = paths) => {
+    const [p, set] = ready(over)
+    const seen = new Float32Array(marks.length * count)
+    const watch = { slot, seen, paths: count, last: Math.max(d.mark, marks[marks.length - 1]) }
+    const hits = new Int16Array(count)
+    const ends = new Float32Array(count)
+    const sum = { carry: 0, interest: 0, sent: 0 }
+    const r = {}
+    for (let i = 0; i < count; i++) {
+      live(i, p, d, luck, set, r, watch)
+      hits[i] = r.hit
+      ends[i] = r.netAtGoal
+      for (const k in sum) sum[k] += r[k]
+    }
+    hits.sort()
+    const by = (month) => hits.reduce((n, h) => n + (h <= month ? 1 : 0), 0) / count
+    const when = (q) => {
+      const month = at(hits, q)
+      return month >= MONTHS ? null : { month, age: Math.round(((d.age_months + 0.5 + month) / 12) * 100) / 100 }
+    }
+    const share = by(d.mark)
+    return {
+      paths: count,
+      share,
+      near: by(d.mark + 24) - share,
+      early: when(0.25),
+      mid: when(0.5),
+      late: when(0.75),
+      lines: marks.map((month, k) => {
+        const s = seen.subarray(k * count, (k + 1) * count).sort()
+        return { month, p10: at(s, 0.1), p50: at(s, 0.5), p90: at(s, 0.9) }
+      }),
+      net: at(ends.sort(), 0.5),
+      sent: sum.sent / count / (d.mark + 1),
+      carried: sum.carry / count,
+      interest: sum.interest / count,
+    }
+  }
+
+  return { rows, answer, paths, months }
 }

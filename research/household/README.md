@@ -9,7 +9,7 @@ Runs on a desktop, not in the Desk's image. Needs Python 3.12+, numpy and numba 
 | `household.py` | The model. One path is one plain loop, so it can be ported line for line to the browser. Random draws are a hash of (seed, path, month, stream), so two scenarios share the same luck |
 | `study.py` | Named studies: `grid`, `held` (the big single stock kept or sold), `mixes`, `deferral`, `income_check`, `largest_transfer`, `job_loss`, `levers`, `attribution` |
 | `sweep.py` | A wide sweep over 17 inputs at once; saves every 1,000 and resumes |
-| `household.mjs` | The same loop for the browser: `run(data, over, {paths})` and `summary(rows, data)`. The Desk serves `data` at `GET /api/engine/household` |
+| `household.mjs` | The same loop for the browser: `engineFor(data)` draws the luck once, `.answer(over)` reads one setting. The Desk serves `data` at `GET /api/engine/household` |
 | `parity.py`, `parity.mjs`, `parity.json` | Seven invented scenes, 25 lives each. `parity.mjs` fails when a life differs between the two versions |
 
 | Step | Command |

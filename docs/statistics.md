@@ -925,7 +925,7 @@ Code: `desk.engine.household`, served by `GET /api/engine/household`. The desk k
 |---|---|
 | Load | `PUT /api/engine/household` with the simulator's `inputs.json`. Every number the model reads must be there (`KEYS`), or it is refused with the reason. The last 10 files are kept; `sources` and other notes are dropped |
 | Read | `GET /api/engine/household`: `{status, note, as_of, version, starts, market, cases {spending, income: [{key, name, over}]}, data}` |
-| Run | `import { run, summary } from 'research/household/household.mjs'`, then `summary(run(data, {...spending.over, ...income.over, policy, transfer, real_ret}, { paths: 2000 }), data)` |
+| Run | `const engine = engineFor(data)` once (from `research/household/household.mjs`), then `engine.answer({...spending.over, ...income.over, policy, transfer, real_ret})` on every move. A name the model does not know is refused |
 | From the plan | Target, birth date and goal age. `data.mark` is the goal's month counted from `starts`, `data.age_months` his age in months at `starts` |
 | From the desk | US market months since 1950, less the file's inflation |
 | Not ready | No file, no goal in the plan, or no market history. `note` says which. A file older than 45 days still runs and says so |
@@ -939,15 +939,28 @@ Code: `desk.engine.household`, served by `GET /api/engine/household`. The desk k
 | `jump_month`, `jump_pct` | One large raise and its month |
 | `real_ret` | Market return a year after inflation, as a share |
 
-| `summary` | Meaning |
+| Event | Setting |
 |---|---|
-| `chance`, `later` | Share of lives at the target by the goal age, then one, two and three years after |
-| `med_age`, `med_month` | The middle life's age and month at the target; null past the horizon |
-| `at_goal`, `net_at_goal` | Accounts at the goal age (10th, 50th, 90th percentile); the middle after cash and card |
-| `carry_months`, `interest`, `sent_month` | Months the card is carried, its interest, and the average sent a month, all up to the goal age |
-| `fan` | One `[p10, p50, p90]` for each December from the first year |
+| Income jumps | `jump_month`, `jump_pct` |
+| Out of work | `force_layoff_month`, `force_layoff_len` (months), beside the everyday chance `layoff` |
+| Bonus or windfall | `lump_month`, `lump` (today's dollars) |
 
-2,000 lives take about half a second in a browser. Two settings share the same luck, so a slider shows the setting and not the draw. `tests/engine/test_household_inputs.py` holds the browser version to the Python one life by life.
+| `answer` | Meaning |
+|---|---|
+| `share`, `near` | Share of lives at the target by the goal age, and within two years after it |
+| `early`, `mid`, `late` | `{month, age}` where a quarter, half and three quarters have arrived. Null past the end (`months`, 240) |
+| `lines[]` | `{month, p10, p50, p90}` every six months to three years past the goal, in dollars of that day |
+| `net` | The middle life at the goal age after cash and card |
+| `sent`, `carried`, `interest` | Up to the goal age: the average sent a month, months with a card balance, and what the card charged |
+
+Months count from `starts` (month 0 is that January). `engineFor` draws the luck once and keeps it, so settings share it and a slider shows the setting, not the draw.
+
+| Lives | Memory | First answer | Each move | Give or take, on a 50% share |
+|---|---|---|---|---|
+| 4,000 (default) | 45 MB | 0.6 s | 0.1 s | 1.6 points |
+| 10,000 | 115 MB | 1.3 s | 0.25 s | 1 point |
+
+`engine.answer(over, 1000)` asks only the first 1,000 lives, for while a slider is held. `tests/engine/test_household_inputs.py` holds the browser version to the Python one life by life.
 
 ### FI view against the plan
 

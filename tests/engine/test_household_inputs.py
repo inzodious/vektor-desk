@@ -137,12 +137,18 @@ def test_the_browser_version_runs_on_what_the_route_answers(tmp_path):
     sent = tmp_path / "answer.json"
     sent.write_text(json.dumps(household.build(KEPT | household.check(body()), plan(), market(), TODAY)))
     code = (
-        f"import {{ run, summary }} from {json.dumps((LAB / 'household.mjs').as_uri())};import {{ readFileSync }} from 'node:fs';"
-        f"const {{ data, cases }} = JSON.parse(readFileSync({json.dumps(str(sent))}));"
-        "console.log(JSON.stringify(cases.spending.map((c) => summary(run(data, { ...c.over, policy: 1 }, { paths: 300 }), data))))"
+        f"import {{ engineFor }} from {json.dumps((LAB / 'household.mjs').as_uri())};import {{ readFileSync }} from 'node:fs';"
+        f"const {{ data, cases }} = JSON.parse(readFileSync({json.dumps(str(sent))}));const engine = engineFor(data, {{ paths: 400 }});"
+        "const said = cases.spending.map((c) => engine.answer({ ...c.over, policy: 1 }));let odd = '';"
+        "try { engine.answer({ wage: 1 }) } catch (e) { odd = e.message }"
+        "console.log(JSON.stringify({ said, odd, few: engine.answer({ ...cases.spending[0].over, policy: 1 }, 100).paths }))"
     )
     ran = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, timeout=120, check=False)
     assert ran.returncode == 0, ran.stderr
-    now, less = json.loads(ran.stdout)
-    assert less["chance"] >= now["chance"] and less["at_goal"][1] > now["at_goal"][1] and len(now["fan"]) == 30
-    assert all(None not in row and row == sorted(row) for row in now["fan"]) and 37 < now["med_age"] < 68
+    out = json.loads(ran.stdout)
+    now, less = out["said"]
+    assert (now["paths"], out["few"], out["odd"]) == (400, 100, "The model has no wage.")
+    assert less["share"] >= now["share"] and less["mid"]["age"] < now["mid"]["age"] and less["net"] > now["net"]
+    assert now["early"]["month"] <= now["mid"]["month"] and 37 < now["mid"]["age"] < 57
+    assert [line["month"] for line in now["lines"][:2]] == [5, 11] and now["lines"][-1]["month"] >= 96 + 30
+    assert all(line["p10"] <= line["p50"] <= line["p90"] for line in now["lines"])
