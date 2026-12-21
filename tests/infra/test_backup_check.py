@@ -110,3 +110,4 @@ def test_the_nightly_copy_steps_aside_when_the_box_took_tonights(cfg):
     (box / "nightly.json").write_text(json.dumps({"night": "2026-12-10", "complete": True, "backup": {"ok": True}}))
     out = backup.nightly(cfg, datetime(2026, 12, 11, 4, 35, tzinfo=UTC))
     assert out["ok"] and out["skipped"].startswith("The box took") and not backup.nightly_dir(cfg).exists()
+    assert json.loads(backup.nightly_file(cfg).read_text()) == out

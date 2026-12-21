@@ -229,3 +229,18 @@ def test_empty_research_endpoints(cfg, app_client):
     assert client.get("/api/engine/macro").json()["series"] == {}
     waiting = client.get("/api/engine/research/tags", params={"symbol": "acme"}).json()
     assert waiting["status"] == "not_ready" and waiting["symbol"] == "ACME" and waiting["figures"] == {} and "next research run" in waiting["note"]
+
+
+def test_sec_class_shares_are_kept_in_the_desk_form(desk_db):
+    from datetime import UTC, datetime
+
+    from desk.engine import research
+
+    body = {"0": {"cik_str": 1067983, "ticker": "BRK-B", "title": "BERKSHIRE HATHAWAY INC"}, "1": {"cik_str": 1234, "ticker": "acme", "title": "Acme"}}
+
+    class One:
+        def get(self, url, params=None, headers=None, timeout=None):
+            return Res(200, body)
+
+    ciks = research.sec_ciks(desk_db, One(), "vektor-desk test", datetime(2026, 12, 21, tzinfo=UTC), sleep=lambda s: None)
+    assert ciks == {"BRK.B": 1067983, "ACME": 1234}

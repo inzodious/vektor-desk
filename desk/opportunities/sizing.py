@@ -13,7 +13,9 @@ FUND_SLICE_PCT = 2.5
 MIN_TICKET = 25.0
 CASH_NOTE = "Each size stands alone: together they can't be more than your free cash. Never from margin."
 CAP_LAMPS = ("concentration", "plan_rules")
-SHORT = "It needs more settled cash than the buying account holds today."
+SHORT = "The buying account cannot pay for this from its own ready cash today."
+LIMIT_PLAN = "flight plan"
+LIMIT_ACCOUNT = "buying account"
 FAILS = (pf.PreflightError, sqlite3.Error, ValueError, KeyError, TypeError, OSError, *PROFILE_ERRORS)
 
 
@@ -77,6 +79,8 @@ class Book:
     sleeve_cap: float | None = None
     no_buy: dict = field(default_factory=dict)
     today: str = ""
+    here: float = 0.0
+    flight: dict | None = None
 
 
 def _least(*values) -> float | None:
@@ -91,6 +95,16 @@ def _no_buy(cfg: Config, now: datetime | None) -> dict:
         return {str(k).upper(): dict(v) for k, v in plans.no_buy(cfg, now=now).items()}
     except Exception:  # noqa: BLE001
         return {}
+
+
+def _flight(cfg: Config, today: str) -> dict | None:
+    try:
+        from desk.agents import flight
+        from desk.agents.sources import RealAdvisor
+
+        return flight.gather(cfg, RealAdvisor(), today)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _figure(numbers: dict | None, key: str) -> float | None:
@@ -113,7 +127,9 @@ def load(
     cash = sum(r["value"] for r in ctx.rows if r["is_cash"] and r["account"] == account)
     ready, owed = _figure(numbers, "cash_ready"), _figure(numbers, "margin_debit")
     debit = max(0.0, owed) if owed is not None else max(before["debit"], -cash, 0.0)
-    free = max(0.0, ready) if ready is not None else max(0.0, cash)
+    here = max(0.0, cash)
+    free = max(0.0, ready) if ready is not None else here
+    today = now.astimezone(ZoneInfo(cfg.timezone)).date().isoformat() if now.tzinfo else now.date().isoformat()
     amount, when = ctx.next_deposit
     mine = profile(cfg)
     rule_caps = [
@@ -125,7 +141,7 @@ def load(
         total=before["total"],
         account=account,
         free=free,
-        spendable=0.0 if debit > 0 else free,
+        spendable=0.0 if debit > 0 else min(free, here),
         debit=debit,
         deposit_usd=float(amount) if amount else None,
         deposit_on=when,
@@ -135,21 +151,43 @@ def load(
         stock_cap=_least(_least(*rule_caps) if _least(*rule_caps) is not None else ctx.satellite_cap, mine.get("single_stock_max_pct")),
         sleeve_cap=_least(ctx.satellite_cap, mine.get("speculative_max_pct")),
         no_buy=_no_buy(cfg, now),
-        today=now.astimezone(ZoneInfo(cfg.timezone)).date().isoformat() if now.tzinfo else now.date().isoformat(),
+        today=today,
+        here=here,
+        flight=_flight(cfg, today),
     )
 
 
+def new_money_starts(book: Book) -> str | None:
+    if not book.flight:
+        return None
+    try:
+        from desk.agents import flight
+
+        return flight.starts(book.flight)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def cash_view(book: Book | None) -> dict:
+    keys = ("free_usd", "account", "buying_account_usd", "spendable_usd", "margin_debit_usd", "next_deposit_usd", "next_deposit_on", "new_money_starts")
     if book is None:
-        return {"free_usd": None, "account": None, "margin_debit_usd": None, "next_deposit_usd": None, "next_deposit_on": None, "note": CASH_NOTE}
+        return dict.fromkeys(keys) | {"note": CASH_NOTE}
     return {
         "free_usd": round(book.free, 2),
         "account": book.account,
+        "buying_account_usd": round(book.here, 2),
+        "spendable_usd": round(book.spendable, 2),
         "margin_debit_usd": round(book.debit, 2),
         "next_deposit_usd": book.deposit_usd,
         "next_deposit_on": book.deposit_on,
+        "new_money_starts": new_money_starts(book),
         "note": CASH_NOTE,
     }
+
+
+def elsewhere(book: Book) -> str:
+    share = "none of it" if book.here < 0.5 else f"only {usd(book.here)} of it"
+    return f"{usd(book.free)} is ready, but {share} is in the buying account ({book.account})."
 
 
 # ---- Room under the caps ----
@@ -183,6 +221,17 @@ def _window(book: Book, symbol: str) -> str | None:
     return until or "the window ends"
 
 
+def plan_says_no(book: Book, symbol: str) -> str | None:
+    if not book.flight:
+        return None
+    try:
+        from desk.agents import flight
+
+        return flight.no_add(book.flight, symbol, book.today)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _blank(note: str, blocked: str | None = None, room_usd: float | None = None, limited_by: str | None = None) -> dict:
     return {"usd": 0.0, "shares": 0.0, "pct_points": 0.0, "room_usd": room_usd, "funding": "wait", "limited_by": limited_by, "note": note, "blocked": blocked}
 
@@ -214,6 +263,9 @@ def size(book: Book | None, symbol: str, kind: str, price: float | None) -> dict
     if until:
         text = f"{symbol} is inside a planned loss-sale window: no buys until {day_words(until)}."
         return _blank(text, blocked=text, limited_by="no-buy window")
+    ruled = plan_says_no(book, symbol)
+    if ruled:
+        return _blank(ruled, blocked=ruled, limited_by=LIMIT_PLAN)
     room_pct, slice_pct, cap_name = room(book, symbol, kind)
     slice_usd = slice_pct * book.total / 100
     room_usd = None if room_pct is None else round(max(0.0, room_pct) * book.total / 100, 2)
@@ -227,7 +279,7 @@ def size(book: Book | None, symbol: str, kind: str, price: float | None) -> dict
         amount, funding = min(want, book.spendable), "cash"
         note = f"{base}, paid from free cash."
         if book.spendable < want:
-            limited, note = "free cash", f"Cut to your free cash of {usd(book.spendable)}."
+            limited, note = "free cash", f"Cut to the {usd(book.spendable)} of ready cash in the buying account."
     elif book.usable_deposit >= MIN_TICKET:
         amount, funding = min(want, book.usable_deposit), "deposit"
         after = " after it clears the margin debit" if book.debit > 0 else ""
@@ -235,12 +287,14 @@ def size(book: Book | None, symbol: str, kind: str, price: float | None) -> dict
         if book.usable_deposit < want:
             limited = "next deposit"
     else:
-        why = "the margin debit comes first" if book.debit > 0 else "nothing is free to spend"
         ceiling = f"The caps leave room for {usd(room_usd)}" if room_usd is not None else f"A starter slice would be {usd(want)}"
+        if book.debit <= 0 and book.free >= MIN_TICKET:
+            return _blank(f"{elsewhere(book)} {ceiling} once cash is there. Never on margin.", room_usd=room_usd, limited_by=LIMIT_ACCOUNT)
+        why = "the margin debit comes first" if book.debit > 0 else "nothing is free to spend"
         return _blank(f"No free cash today: {why}. {ceiling} once cash is free. Never on margin.", room_usd=room_usd, limited_by="free cash")
     blocked, warning = _check(book, symbol, amount, price, funding)
     if blocked == SHORT:
-        return _blank(f"{SHORT} Never on margin.", room_usd=room_usd, limited_by="free cash")
+        return _blank(f"{SHORT} It holds {usd(book.here)}. Never on margin.", room_usd=room_usd, limited_by=LIMIT_ACCOUNT)
     if blocked:
         return _blank(blocked, blocked=blocked, room_usd=room_usd, limited_by="plan rules")
     if warning:

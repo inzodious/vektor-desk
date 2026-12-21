@@ -61,6 +61,8 @@ def test_every_service_running_reads_as_ok_with_the_tailnet_address(cfg):
         "exit_code": None,
         "restarted_alone": False,
         "waiting": None,
+        "waiting_since": None,
+        "waiting_log": [],
         "words": "The Tailscale link has been running for 2 days.",
     }
     assert got["tailnet"] == {
@@ -147,3 +149,21 @@ def test_an_eval_session_waiting_on_remote_control_says_why_and_is_not_trouble(c
     log.write_text("eval: remote control stopped (exit 1); next try in 1 min\nRemote Control connected\n")
     row = next(s for s in containers.status(cfg, NOW)["services"] if s["name"] == "eval")
     assert row["waiting"] is None and row["words"].endswith("has been running for 3 hours.")
+
+
+def test_the_eval_wait_says_since_when_and_quotes_claudes_last_words(cfg):
+    export(cfg, UP, GOOD_LOG)
+    (containers.folder(cfg) / "eval.log").write_text(
+        "2026-12-17T03:00:00.123456789Z Using credentials from the login file\n"
+        "2026-12-17T03:00:05.000000000Z eval: remote control stopped (exit 1); next try in 1 min\n"
+        "2026-12-17T03:01:05.000000000Z Error: OAuth token has expired. Please run /login\n"
+        "2026-12-17T03:01:06.000000000Z eval: remote control stopped (exit 1); next try in 2 min\n"
+    )
+    row = next(s for s in containers.status(cfg, NOW)["services"] if s["name"] == "eval")
+    assert "claude auth login" in row["words"] and row["waiting_since"] == "2026-12-17T03:00:05Z"
+    assert row["waiting_log"] == ["Error: OAuth token has expired. Please run /login"]
+    (containers.folder(cfg) / "eval.log").write_text(
+        "2026-12-17T03:00:00Z Using credentials from the login file\n2026-12-17T03:00:05Z eval: remote control stopped (exit 1); next try in 1 min\n"
+    )
+    row = next(s for s in containers.status(cfg, NOW)["services"] if s["name"] == "eval")
+    assert "tries again by itself" in row["words"] and row["waiting_log"] == ["Using credentials from the login file"]
