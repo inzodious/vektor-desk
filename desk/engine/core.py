@@ -1,7 +1,7 @@
 import json
 import os
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -838,7 +838,7 @@ def _tax_metrics(out: Out, cfg: Config, mirror, desk, activity, rows, now: datet
     lots = current_lots(desk, out.book.lots if out.book else None)
     prices = {h["symbol"]: h["close"] for h in rows if not h["is_cash"] and h["close"]}
     st = lt = 0.0
-    losses: dict[tuple[str, str], float] = defaultdict(float)
+    losses: dict[str, float] = defaultdict(float)
     for lot in lots:
         price = prices.get(lot["symbol"])
         if price is None or lot["cost"] is None:
@@ -848,8 +848,8 @@ def _tax_metrics(out: Out, cfg: Config, mirror, desk, activity, rows, now: datet
             lt += gain
         else:
             st += gain
-        if gain < 0:
-            losses[(lot["account"], lot["symbol"])] += gain
+        if gain < 0 and not account_sheltered(lot["account"]):
+            losses[lot["symbol"]] += gain
     lq = ("modelled" if any(lot.get("quality") == "modelled" for lot in lots) else "ok") if lots else "insufficient_history"
     out.m("tax.unrealized_st", st if lots else None, "usd", quality=lq)
     out.m("tax.unrealized_lt", lt if lots else None, "usd", quality=lq)
@@ -867,7 +867,7 @@ def _tax_metrics(out: Out, cfg: Config, mirror, desk, activity, rows, now: datet
         threshold = 250.0
     bought = {w["symbol"] for w in windows if w["kind"] == "recent_buy"}
     total = 0.0
-    for (_, sym), loss in sorted(losses.items()):
+    for sym, loss in sorted(losses.items()):
         if -loss >= threshold and sym not in bought:
             total += -loss
             out.m("tax.harvestable", -loss, "usd", scope="holding", scope_id=sym, quality=lq)
@@ -1329,7 +1329,7 @@ def store(desk: sqlite3.Connection, out: Out) -> dict:
         out.metrics = [m[:8] + ((m[8] if m[8] in KEPT_ON_FAIL else "stale"),) + m[9:] for m in out.metrics]
     with desk:
         desk.execute("DELETE FROM metric_values WHERE as_of=?", (out.as_of,))
-        desk.executemany("INSERT INTO metric_values VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", out.metrics)
+        desk.executemany("INSERT OR REPLACE INTO metric_values VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", out.metrics)
         desk.execute("DELETE FROM series_daily")
         desk.executemany("INSERT OR REPLACE INTO series_daily VALUES (?, ?, ?, ?, ?, ?)", out.series)
         desk.execute("DELETE FROM data_health WHERE as_of=?", (out.as_of,))
@@ -1348,4 +1348,7 @@ def store(desk: sqlite3.Connection, out: Out) -> dict:
             desk.execute("DELETE FROM wash_windows")
             desk.executemany("INSERT OR REPLACE INTO wash_windows VALUES (?, ?, ?, ?, ?, ?, ?)", out.wash)
     worst = heal.overall([{"status": h[2], "kind": h[5]} for h in out.health])
-    return {"as_of": out.as_of, "metrics": len(out.metrics), "series": len(out.series), "health": worst, "checks": {h[1]: h[2] for h in out.health}}
+    seen = Counter(" ".join(m[:4]) for m in out.metrics)
+    repeats = sorted(k for k, n in seen.items() if n > 1)
+    done = {"as_of": out.as_of, "metrics": len(out.metrics), "series": len(out.series), "health": worst, "checks": {h[1]: h[2] for h in out.health}}
+    return done | ({"repeats": repeats} if repeats else {})
