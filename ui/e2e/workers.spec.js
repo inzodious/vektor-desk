@@ -177,7 +177,7 @@ test('removing a worker asks once and then drops it', async ({ page }) => {
 
 // ---------- top bar and Bridge ----------
 test('the gear carries a mark for the worker that opens the panel', async ({ page }) => {
-  await page.goto('/?scenario=asleep');
+  await page.goto('/bridge?scenario=asleep');
   const dot = page.getByTestId('worker-dot');
   await expect(dot).toHaveAttribute('data-state', 'asleep');
   await expect(dot).toHaveText('2');
@@ -190,7 +190,7 @@ test('the gear carries a mark for the worker that opens the panel', async ({ pag
 
 test('on a wide screen the worker has its own chip', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
-  await page.goto('/?scenario=horizon');
+  await page.goto('/bridge?scenario=horizon');
   const chip = page.getByTestId('worker-chip');
   await expect(chip).toBeVisible();
   await expect(chip).toHaveText('Horizon online');
@@ -200,7 +200,7 @@ test('on a wide screen the worker has its own chip', async ({ page }) => {
 });
 
 test('the Bridge says when work is waiting for a sleeping worker, and the line can be hidden', async ({ page }) => {
-  await page.goto('/?scenario=asleep');
+  await page.goto('/bridge?scenario=asleep');
   const strip = page.getByTestId('worker-strip');
   await expect(strip).toContainText('Work is waiting for Horizon. Horizon is asleep or off: last heard 3 hours ago. 2 jobs waiting.');
   await strip.getByTestId('worker-strip-hide').click();
@@ -208,7 +208,7 @@ test('the Bridge says when work is waiting for a sleeping worker, and the line c
   await page.reload();
   await expect(page.getByTestId('today-run')).toBeVisible();
   await expect(page.getByTestId('worker-strip')).toHaveCount(0);
-  await page.goto('/?scenario=horizon');
+  await page.goto('/bridge?scenario=horizon');
   await expect(page.getByTestId('today-run')).toBeVisible();
   await expect(page.getByTestId('worker-strip')).toHaveCount(0);
 });

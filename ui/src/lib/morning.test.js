@@ -123,7 +123,7 @@ describe('this morning', () => {
 
 describe('page guides', () => {
   it('says what each page is and where to go next', () => {
-    expect(guideFor('/')).toEqual({ what: 'The whole desk at a glance: what you own, what ran overnight and what needs you.', next: { to: '/decisions', label: 'Decisions' } });
+    expect(guideFor('/bridge')).toEqual({ what: 'The whole desk at a glance: what you own, what ran overnight and what needs you.', next: { to: '/decisions', label: 'Decisions' } });
     expect(guideFor('/results/day').next).toEqual({ to: '/portfolio', label: 'Portfolio' });
     expect(guideFor('/research/opportunities').next.to).toBe('/decisions');
     expect(guideFor('/research').next.to).toBe('/research/opportunities');

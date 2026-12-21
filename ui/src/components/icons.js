@@ -37,6 +37,14 @@ export const PATHS = {
     snooze: '<path d="M12 21a8 8 0 1 0-8-8"/><path d="M12 9v4l2 2M3 4l3 3"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+    today: '<path d="M12 3c3.6 2.6 4.8 6.6 3.8 11H8.2C7.2 9.6 8.4 5.6 12 3z"/><circle cx="12" cy="9" r="1.6"/><path d="M8.2 12L5.5 15.5l2.7.5M15.8 12l2.7 3.5-2.7.5M10.5 17l1.5 4 1.5-4"/>',
+    money: '<path d="M4 8a2 2 0 0 1 2-2h11v3M4 8v9a3 3 0 0 0 3 3h12a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1H5a1 1 0 0 1-1-1z"/><circle cx="16.2" cy="14.5" r="1.2"/>',
+    whatif: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/><path d="M4 12h1M9 12h11"/><circle cx="7" cy="12" r="2"/>',
+    ideas: '<path d="M9 17a6 6 0 1 1 6 0v1.500H9z"/><path d="M10 21.500h4"/>',
+    workshop: '<path d="M14.5 6.500a4 4 0 0 0-5.2 5.200L4 17l3 3 5.3-5.300a4 4 0 0 0 5.2-5.200L15 12l-3-3z"/>',
+    undo: '<path d="M8 5L4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3"/>',
+    out: '<path d="M13 5h6v6M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/>',
+    minus: '<path d="M5 12h14"/>',
     swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
 };
 

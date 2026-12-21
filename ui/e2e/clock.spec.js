@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { MONDAY_MIDDAY, overflow, watchErrors } from './helpers.js';
 
-const WALK = ['/', '/results/day', '/portfolio', '/decisions', '/research'];
+const WALK = ['/bridge', '/results/day', '/portfolio', '/decisions', '/research'];
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(MONDAY_MIDDAY);
@@ -35,7 +35,7 @@ test('Bridge, Results, Portfolio, Decisions and Research agree on the day, its c
   const seen = await walk(page, 'evening');
   seen.forEach((c) => expect(c).toEqual({ day: '2026-11-09', words: 'As of Mon Nov 9, 5:21 PM ET', change: '+$87', cash: '$142', margin: '$1,500' }));
 
-  await page.goto('/?scenario=evening');
+  await page.goto('/bridge?scenario=evening');
   await expect(page.getByTestId('asof')).toContainText('Provisional');
   await expect(page.getByTestId('bridge-value')).toHaveText('$16,480');
   await expect(page.getByTestId('bridge-change')).toHaveText('+$87 · +0.53% today');
@@ -67,7 +67,7 @@ test('with the market open every page leads with the live day and its change, ne
   await expect(page.getByTestId('asof-book')).toHaveText('Book as of Fri Nov 6, at the close');
   await expect(page.getByTestId('asof')).not.toContainText('+$53');
 
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.locator('.ph-kick')).toHaveText('Bridge · Live, Mon Nov 9, 11:40 AM ET');
   await expect(page.getByTestId('bridge-value')).toHaveText('$16,308');
   await expect(page.getByTestId('bridge-change')).toHaveText('−$86 · −0.52% today');
@@ -91,7 +91,7 @@ test('after the close, with the closing run still to come, every page shows the 
   await expect(page.getByTestId('asof-book')).toHaveText('Book as of Fri Nov 6, at the close');
   await expect(line).toHaveAttribute('title', /Closing quotes are in for Mon Nov 9/);
 
-  await page.goto('/?scenario=afterclose');
+  await page.goto('/bridge?scenario=afterclose');
   await expect(page.getByTestId('bridge-change')).toHaveText('+$121 · +0.74% today');
   expect(errors).toEqual([]);
 });
@@ -109,7 +109,7 @@ test('funds still waiting on a close are named on the line in the desk’s words
   expect(box.x + box.width).toBeLessThanOrEqual(line.x + line.width + 1);
   expect(box.height).toBeLessThanOrEqual(64);
 
-  await page.goto('/?scenario=evening');
+  await page.goto('/bridge?scenario=evening');
   await expect(page.getByTestId('asof')).toBeVisible();
   await expect(page.getByTestId('asof-waiting')).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -117,7 +117,7 @@ test('funds still waiting on a close are named on the line in the desk’s words
 
 test('a number from an older day carries its day in words', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/?scenario=lagging');
+  await page.goto('/bridge?scenario=lagging');
   await expect(page.getByTestId('asof-day')).toHaveText('As of Mon Nov 9, at the close');
   const kpis = page.getByTestId('bridge-kpis');
   await expect(kpis.locator('[data-kpi="bm.excess"]')).toContainText('from Fri Nov 6');
@@ -135,19 +135,19 @@ test('a number from an older day carries its day in words', async ({ page }) => 
 
 test('the line warns when the book is behind, and a desk without the endpoint still names its day', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/?scenario=behind');
+  await page.goto('/bridge?scenario=behind');
   await expect(page.getByTestId('asof')).toContainText('Behind');
   await expect(page.getByTestId('asof')).toHaveAttribute('title', /No closing quotes or official closes for Mon Nov 9 yet/);
   expect(errors).toEqual([]);
 
   await page.route('**/api/asof*', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Not Found"}' }));
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('asof-day')).toHaveText('As of Fri Nov 6');
   await expect(page.getByTestId('asof-change')).toHaveCount(0);
   await expect(page.locator('.ph-kick')).toContainText('Market open');
   await expect(page.getByTestId('bridge-change')).toHaveText('−$86 · −0.52% today');
 
-  await page.goto('/?scenario=never');
+  await page.goto('/bridge?scenario=never');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bridge');
   await expect(page.getByTestId('asof')).toHaveCount(0);
 });

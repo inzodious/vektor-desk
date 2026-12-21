@@ -43,6 +43,20 @@ describe('the seven-gate scorecard', () => {
     expect(gates(waiting).scoredNote).toBeNull();
   });
 
+  it('puts the plan’s word in the opened row, and first where the two disagree', () => {
+    expect(v.rows.map((r) => [r.symbol, r.planWord, r.differs])).toEqual([
+      ['GOOD', 'Plan says passes', false],
+      ['SPLT', 'Plan says watch', false],
+      ['NOVA', 'Plan says watch', false],
+      ['DEBT', 'Plan says watch', false],
+      ['NEWC', 'Plan says watch', false],
+    ]);
+    const one = (row) => gates({ ...base, rows: [row] }).rows[0];
+    expect(one({ ...base.rows[3], plan_status: 'passes' }).differs).toBe(true);
+    expect(one({ ...base.rows[4], plan_status: 'passes' }).differs).toBe(false);
+    expect(one({ ...base.rows[0], plan_status: undefined })).toMatchObject({ planWord: null, differs: false });
+  });
+
   it('keeps no data and flagged as their own states, never pass or fail', () => {
     const split = v.rows[1].gates[5];
     expect(split).toMatchObject({ n: 6, status: 'flagged', chip: { t: 'Flagged, your call', tone: 'watch' }, short: 'Nothing odd in the filings', line: 'Flagged, your call: an officer or director change filed on Oct 20.' });

@@ -88,7 +88,7 @@ test('the robot opens the console with history, chips and a tonight default', as
     sent = r.request().postDataJSON();
     return r.fulfill({ status: 201, json: { id: 9, status: 'queued', desk: sent.desk } });
   });
-  await page.goto('/');
+  await page.goto('/bridge');
   await page.getByTestId('console-open').click();
   const dlg = page.getByRole('dialog', { name: 'Console' });
   const term = dlg.getByTestId('console-term');
@@ -110,7 +110,7 @@ test('the console refuses an empty question and shows server errors', async ({ p
     if (r.request().method() !== 'POST') return r.fallback();
     return r.fulfill({ status: 422, json: { detail: "skeptic can't take Console questions" } });
   });
-  await page.goto('/?open=console');
+  await page.goto('/bridge?open=console');
   const dlg = page.getByRole('dialog', { name: 'Console' });
   await dlg.getByRole('button', { name: 'Run now' }).click();
   await expect(dlg.getByRole('alert')).toHaveText('Type a question first.');
@@ -126,7 +126,7 @@ test('the Plan desk takes one holding at a time', async ({ page }) => {
     sent = r.request().postDataJSON();
     return r.fulfill({ status: 201, json: { id: 10, status: 'queued', desk: sent.desk } });
   });
-  await page.goto('/?open=console');
+  await page.goto('/bridge?open=console');
   const dlg = page.getByRole('dialog', { name: 'Console' });
   await dlg.getByRole('button', { name: /^Desk/ }).click();
   await dlg.getByRole('option', { name: 'Plan desk' }).click();
@@ -142,7 +142,7 @@ test('the Plan desk takes one holding at a time', async ({ page }) => {
 
 test('slash opens symbol search and Enter opens the sheet', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard shortcut is a desktop affordance');
-  await page.goto('/');
+  await page.goto('/bridge');
   await page.locator('body').press('/');
   const dlg = page.getByRole('dialog', { name: 'Find a symbol' });
   await expect(dlg.getByLabel('Symbol or name')).toBeFocused();
@@ -158,7 +158,7 @@ test('slash opens symbol search and Enter opens the sheet', async ({ page, isMob
 });
 
 test('the search button works on a phone too', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   await page.getByTestId('search-open').click();
   const dlg = page.getByRole('dialog', { name: 'Find a symbol' });
   await dlg.getByRole('option', { name: /FTEC/ }).click();

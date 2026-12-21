@@ -104,8 +104,8 @@ test('Data freshness lists the names whose prices are behind, and says so when n
 
 test('the gear opens Settings and the six entries reach every section', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
-  await expect(page.getByRole('navigation', { name: /^Areas/ }).filter({ visible: true }).getByRole('link', { name: 'Settings' })).toHaveCount(0);
+  await page.goto('/bridge');
+  await expect(page.getByRole('navigation', { name: 'Workshop areas' }).getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await page.getByTestId('settings-open').click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByTestId('settings-open')).toHaveAttribute('aria-current', 'page');

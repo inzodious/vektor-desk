@@ -1,0 +1,74 @@
+{
+ "status": "clear",
+ "as_of": "2026-11-06",
+ "engine_version": "0.1.0",
+ "quality": "ok",
+ "trade": {
+  "kind": "buy",
+  "symbol": "GOOD",
+  "side": "buy",
+  "funding": "cash",
+  "lot_method": "highest_cost",
+  "account": "individual-0001",
+  "shares": 4.926108,
+  "amount_usd": 500,
+  "price": 101.5
+ },
+ "lights": [
+  {
+   "id": "concentration",
+   "label": "Concentration",
+   "status": "ok",
+   "detail": "GOOD goes from 0.0% to 3.0%.",
+   "before": 0,
+   "after": 3.0
+  },
+  {
+   "id": "drift_after",
+   "label": "Drift after",
+   "status": "ok",
+   "detail": "Largest drift stays near 1.3 points.",
+   "before": 1.3,
+   "after": 1.3
+  },
+  {
+   "id": "funding",
+   "label": "Funding",
+   "status": "ok",
+   "detail": "Paid from the $604 of ready cash in this account.",
+   "before": 0,
+   "after": 0
+  },
+  {
+   "id": "wash_sales",
+   "label": "Wash sales",
+   "status": "ok",
+   "detail": "No loss sale of this symbol in the last 30 days.",
+   "before": null,
+   "after": null,
+   "clears": null
+  },
+  {
+   "id": "lots_tax",
+   "label": "Lots and tax",
+   "status": "ok",
+   "detail": "Opens a new lot at about $101.50.",
+   "before": null,
+   "after": null
+  },
+  {
+   "id": "plan_rules",
+   "label": "Plan rules",
+   "status": "ok",
+   "detail": "All 5 rules hold.",
+   "before": 5,
+   "after": 5
+  }
+ ],
+ "tax": {
+  "lot_method": "highest_cost",
+  "lots": [],
+  "wash_clear_date": null
+ },
+ "metrics": []
+}

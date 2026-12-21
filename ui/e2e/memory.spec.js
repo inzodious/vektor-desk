@@ -140,7 +140,7 @@ test('a job waiting for its turn says so in the jobs list', async ({ page }) => 
 });
 
 test('today’s run shows the stage that is waiting for its turn', async ({ page }) => {
-  await page.goto('/?scenario=low');
+  await page.goto('/bridge?scenario=low');
   const card = page.getByTestId('today-run');
   await expect(card.locator('[data-stage="review"]')).toHaveAttribute('data-state', 'turn');
   await expect(card.locator('[data-stage="review"]')).toContainText('Waiting for its turn');
@@ -150,7 +150,7 @@ test('today’s run shows the stage that is waiting for its turn', async ({ page
 // ---------- the strip ----------
 test('the Bridge carries one line about memory that opens the card and can be hidden', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/?scenario=low');
+  await page.goto('/bridge?scenario=low');
   const strip = page.getByTestId('memory-strip');
   await expect(strip).toHaveAttribute('data-tone', 'watch');
   await expect(strip).toContainText('The box ran short on memory. 3 things were stopped for memory in the last two days.');
@@ -167,7 +167,7 @@ test('the Bridge carries one line about memory that opens the card and can be hi
 
 test('the strip comes back when something new is stopped', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('desk.memory.hidden', '0:2'));
-  await page.goto('/?scenario=low');
+  await page.goto('/bridge?scenario=low');
   await page.getByTestId('memory-strip-open').click();
   await expect(page).toHaveURL(/\/settings\/box#memory$/);
 });
@@ -178,7 +178,7 @@ test('low-memory mode alone puts no strip on the Bridge, until a job has really 
   let since = null;
   await page.route(/\/api\/start(\?.*)?$/, (route) => route.fulfill({ json: { ...START, memory: { ...START.memory, killed: 0 } } }));
   await page.route(/\/api\/memory(\?.*)?$/, (route) => route.fulfill({ json: { ...MEMORY, killed: [], waiting: since ? [{ job: 'engine-review', title: 'Engine review', since }] : [] } }));
-  await page.goto('/?scenario=low');
+  await page.goto('/bridge?scenario=low');
   await expect(page.getByTestId('today-run')).toBeVisible();
   await expect(page.getByTestId('memory-strip')).toHaveCount(0);
   since = '2026-11-09T16:30:00Z';
@@ -192,7 +192,7 @@ test('the strip stays off other pages and off a calm box', async ({ page }) => {
   await page.goto('/portfolio?scenario=low');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Holdings');
   await expect(page.getByTestId('memory-strip')).toHaveCount(0);
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('today-run')).toBeVisible();
   await expect(page.getByTestId('memory-strip')).toHaveCount(0);
 });

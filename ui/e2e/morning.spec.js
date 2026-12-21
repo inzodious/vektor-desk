@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 // ---------- the Bridge ----------
 test('This morning has three doors, each with a count, a line and when it ran', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/bridge');
   const morning = page.getByTestId('morning');
   await expect(morning.locator('.door')).toHaveCount(3);
   await expect(page.getByTestId('morning-night')).toHaveText('4 of 5 steps done. Not done: Write the debrief.');
@@ -43,7 +43,7 @@ test('This morning has three doors, each with a count, a line and when it ran', 
 
 test('What ran overnight is a closed fold that lists each step with the line it left', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/bridge');
   const fold = page.getByTestId('night-steps');
   await expect(fold.locator('summary')).toContainText('What ran overnight');
   await expect(fold.locator('summary')).toContainText('5 steps');
@@ -64,31 +64,31 @@ test('What ran overnight is a closed fold that lists each step with the line it 
 
   const raw = { ...NIGHT, steps: NIGHT.steps.map((s, i) => (i ? s : { ...s, detail: '{"accounts": 4, "rows": 212}' })) };
   await page.route('**/api/overnight*', (route) => route.fulfill({ json: raw }));
-  await page.goto('/');
+  await page.goto('/bridge');
   await page.getByTestId('night-steps').locator('summary').click();
   await expect(page.getByTestId('night-steps').locator('li')).toHaveCount(5);
   await expect(page.getByTestId('night-steps')).not.toContainText('{');
   await page.unroute('**/api/overnight*');
 
-  await page.goto('/?scenario=fresh');
+  await page.goto('/bridge?scenario=fresh');
   await expect(page.getByTestId('morning')).toBeVisible();
   await expect(page.getByTestId('night-steps')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
 test('each door opens the page it promises', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   await page.getByTestId('morning').locator('[data-door="strategies"]').click();
   await expect(page).toHaveURL(/\/strategies#library$/);
   await expect(page.getByTestId('board-library')).toHaveAttribute('open', '');
   await expect(page.getByTestId('library')).toBeVisible();
 
-  await page.goto('/');
+  await page.goto('/bridge');
   await page.getByTestId('morning').locator('[data-door="holdings"]').click();
   await expect(page).toHaveURL(/\/research$/);
   await expect(page.getByTestId('holding-list')).toBeVisible();
 
-  await page.goto('/');
+  await page.goto('/bridge');
   await page.getByTestId('morning').locator('[data-door="opportunities"]').click();
   await expect(page).toHaveURL(/\/research\/opportunities$/);
   await expect(page.getByTestId('ideas').locator('.idea')).toHaveCount(4);
@@ -96,7 +96,7 @@ test('each door opens the page it promises', async ({ page }) => {
 
 test('before the first night every door says why it is empty', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/?scenario=fresh');
+  await page.goto('/bridge?scenario=fresh');
   const morning = page.getByTestId('morning');
   await expect(page.getByTestId('morning-night')).toHaveText('Tonight’s run starts at 23:30.');
   await expect(morning.locator('[data-door="strategies"]')).toHaveAttribute('data-state', 'waiting');
@@ -113,12 +113,12 @@ test('a desk that does not serve them yet says so, and one that fails says that'
   await page.route('**/api/lab/library*', (route) => route.fulfill(NOT_FOUND));
   await page.route('**/api/agents/holdings*', (route) => route.fulfill(NOT_FOUND));
   await page.route('**/api/opportunities*', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"boom"}' }));
-  await page.goto('/');
+  await page.goto('/bridge');
   const morning = page.getByTestId('morning');
   await expect(morning.locator('[data-door="strategies"]')).toHaveAttribute('data-state', 'off');
   await expect(page.getByTestId('morning-night')).toHaveText('4 of 5 steps done. Not done: Write the debrief.');
   await page.route('**/api/overnight*', (route) => route.fulfill(NOT_FOUND));
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('morning-night')).toHaveText('What ran overnight, and where to read it');
   await expect(morning.locator('[data-door="strategies"]')).toContainText('The strategy library arrives with the next desk update.');
   await expect(morning.locator('[data-door="holdings"]')).toContainText('One analysis per holding arrives with the next desk update.');
@@ -751,6 +751,10 @@ test('every page says what it is in one line and where to go next', async ({ pag
     await expect(page.getByRole('heading', { level: 1 }), r.path).toHaveText(r.h1);
     const guide = page.getByTestId('guide');
     if (r.h1 === 'Lost in orbit') continue;
+    if (['Today', 'Money', 'What if', 'Ideas', 'Workshop'].includes(r.h1)) {
+      await expect(guide, r.path).toHaveCount(0);
+      continue;
+    }
     await expect(guide, r.path).toBeVisible();
     expect((await guide.innerText()).length, r.path).toBeGreaterThan(30);
     await expect(page.getByTestId('guide-next'), r.path).toHaveText(/^Next: /);
@@ -758,7 +762,7 @@ test('every page says what it is in one line and where to go next', async ({ pag
 });
 
 test('the next links chain from the Bridge through the desk and back', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('guide')).toContainText('The whole desk at a glance');
   await page.getByTestId('guide-next').click();
   await expect(page).toHaveURL(/\/decisions$/);
@@ -807,7 +811,7 @@ test('a library of 60 stays short: three rows a kind with counts, the rest behin
   const o = await overflow(page);
   expect(o.scroll).toBeLessThanOrEqual(o.view);
 
-  await page.goto('/?scenario=big');
+  await page.goto('/bridge?scenario=big');
   const door = page.getByTestId('morning').locator('[data-door="strategies"]');
   await expect(door).toContainText('59 of 61');
   await expect(door).toContainText('10 held up out of sample');

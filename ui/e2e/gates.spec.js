@@ -49,12 +49,23 @@ test('a company opens to its seven gates, with no data and flagged as their own 
   await debt.locator('> summary').click();
   await expect(debt.locator('[data-gate="2"]')).toHaveText('2Light on debtNet debt is 5.9 times EBITDA.Fails');
   await expect(debt.locator('[data-gate="2"] .chip')).not.toHaveClass(/act|watch/);
-  await expect(debt.locator('.gate-foot')).toHaveText('In your plan. Figures from the year ending Dec 31, 2025, filed Feb 14, 2026.');
+  await expect(debt.locator('.gate-foot')).toHaveText('In your plan. Plan says watch. Figures from the year ending Dec 31, 2025, filed Feb 14, 2026.');
   await card.getByTestId('gates-about').locator('> summary').click();
   await expect(card.getByTestId('gates-about').locator('.gate-defs li')).toHaveCount(7);
   const o = await overflow(page);
   expect(o.scroll).toBeLessThanOrEqual(o.view);
   expect(errors).toEqual([]);
+});
+
+test('an opened row leads with the plan’s word where the desk disagrees with it', async ({ page }) => {
+  const rows = BASE.rows.map((r) => (r.symbol === 'DEBT' ? { ...r, plan_status: 'passes' } : r));
+  await page.route('**/api/engine/gates', (route) => route.fulfill({ json: { ...BASE, rows } }));
+  await page.goto('/strategies/gates');
+  const debt = page.locator('[data-company="DEBT"]');
+  await expect(debt.locator('> summary')).not.toContainText('Plan says');
+  await debt.locator('> summary').click();
+  await expect(debt.locator('.gate-more > *').first()).toHaveText('Plan says passes. The desk reads it differently today: fails gates 1 and 2.');
+  await expect(debt.locator('.gate-foot')).not.toContainText('Plan says');
 });
 
 test('a flagged filing is his call: Clear the flag re-scores, and the flag can go back', async ({ page }) => {

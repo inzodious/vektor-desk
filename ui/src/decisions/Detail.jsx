@@ -279,9 +279,7 @@ export function Detail({ id, onDone }) {
             </div>
           ))
         ) : (
-          <p className="empty-hint">
-            Built from the engine{d.numbers_used?.length ? `: ${[...new Set(d.numbers_used.map((n) => n.metric_id))].join(', ')}` : ''}. No web pages read.
-          </p>
+          <p className="empty-hint">Built from the desk’s own numbers. No web pages read.</p>
         )}
         {d.events?.length ? (
           <>

@@ -213,7 +213,7 @@ test('the symbol sheet carries the same block and links to the plan', async ({ p
 });
 
 test('steps due on the Bridge lists the coming plan steps and any no-buy window', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   const card = page.getByTestId('steps-due');
   await expect(card).toHaveAttribute('data-steps', '3');
   await expect(card.locator('[data-due="step"]').first()).toContainText('Review the ACME plan');
@@ -221,10 +221,10 @@ test('steps due on the Bridge lists the coming plan steps and any no-buy window'
   await card.locator('[data-due="step"]').first().getByRole('link', { name: 'Open' }).click();
   await expect(page).toHaveURL(/\/portfolio\/stocks\?symbol=ACME$/);
   await expect(page.locator('[data-plan="ACME"]')).toBeInViewport();
-  await page.goto('/');
+  await page.goto('/bridge');
   await card.getByTestId('due-plans').click();
   await expect(page).toHaveURL(/\/portfolio\/stocks$/);
-  await page.goto('/?scenario=fresh');
+  await page.goto('/bridge?scenario=fresh');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bridge');
   await expect(page.getByTestId('steps-due')).toHaveAttribute('data-steps', '0');
   await expect(page.getByTestId('steps-due').locator('[data-due="step"]')).toHaveCount(0);

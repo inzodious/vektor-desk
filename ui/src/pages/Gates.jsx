@@ -56,10 +56,17 @@ function Company({ r, busy, onFlag }) {
         </span>
       </summary>
       <div className="gate-more">
+        {r.differs ? (
+          <p className="gate-differs" data-testid="gate-plan-word">
+            <b>{r.planWord}.</b> The desk reads it differently today: {r.verdict.charAt(0).toLowerCase() + r.verdict.slice(1)}.
+          </p>
+        ) : null}
         {r.gates.map((g) => (
           <Gate g={g} key={g.n} busy={busy} onFlag={onFlag} />
         ))}
-        {r.source || r.figures ? <p className="muted gate-foot">{[r.source ? `${r.source}.` : null, r.figures].filter(Boolean).join(' ')}</p> : null}
+        {r.source || r.figures || r.planWord ? (
+          <p className="muted gate-foot">{[r.source ? `${r.source}.` : null, r.planWord && !r.differs ? `${r.planWord}.` : null, r.figures].filter(Boolean).join(' ')}</p>
+        ) : null}
       </div>
     </details>
   );

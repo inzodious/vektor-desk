@@ -29,12 +29,14 @@ function gateRow(g, defs) {
 function companyRow(r, defs) {
   const list = (Array.isArray(r.gates) ? r.gates : []).filter((g) => g && int(g.n) != null).map((g) => gateRow(g, defs));
   const flagged = list.some((g) => g.status === 'flagged');
+  const judged = list.length > 0 && !list.some((g) => g.status === 'no_data');
   const passes = r.passes_today === true && !flagged;
   const passed = int(r.passed);
   const of = int(r.of);
   const scored = int(r.scored);
   const year = dayLabel(r.fiscal_year_end || '', true);
   const filed = dayLabel(r.filed || '', true);
+  const word = plainLine(r.plan_status);
   return {
     symbol: r.symbol,
     name: plainLine(r.name) || r.symbol,
@@ -44,6 +46,8 @@ function companyRow(r, defs) {
     passes,
     count: passed == null || of == null ? null : scored != null && scored < of ? `${passed} of ${scored} scored` : `${passed} of ${of} gates`,
     planSays: plainLine(r.plan_says),
+    planWord: word ? `Plan says ${word}` : null,
+    differs: Boolean(word) && judged && (word.toLowerCase() === 'passes') !== passes,
     source: [SOURCE[r.source] || null, r.held ? 'held' : null].filter(Boolean).join(' · ') || null,
     figures: year ? `Figures from the year ending ${year}${filed ? `, filed ${filed}` : ''}.` : null,
     gates: list,

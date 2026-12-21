@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 // ---------- the Bridge card ----------
 test('the Bridge opens on the flight plan: next action, next checkpoint and the line he tracks', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/bridge');
   const card = page.getByTestId('flight-plan');
   await expect(card.locator('.card-head')).toHaveText('Flight planSample flight plan');
   await expect(card.getByTestId('fp-action')).toHaveText('Next actionNov 9Move $200 from Individual to the bank for the cardDue now · to Nov 12');
@@ -28,12 +28,12 @@ test('the Bridge opens on the flight plan: next action, next checkpoint and the 
 
 test('the flight plan card shows only what the desk has, and nothing at all with no plan', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/?scenario=bare');
+  await page.goto('/bridge?scenario=bare');
   const card = page.getByTestId('flight-plan');
   await expect(card.getByTestId('fp-checkpoint')).toBeVisible();
   await expect(card.getByTestId('fp-action')).toHaveCount(0);
   await expect(card.getByTestId('fp-scenario')).toHaveCount(0);
-  await page.goto('/?scenario=fresh');
+  await page.goto('/bridge?scenario=fresh');
   await expect(page.getByRole('heading', { level: 1, name: 'Bridge' })).toBeVisible();
   await expect(page.getByTestId('flight-plan')).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -49,7 +49,7 @@ test('the flight plan card appears without a reload once the plan arrives', asyn
     asks += 1;
     route.fulfill({ json: loaded ? full : none });
   });
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByRole('heading', { level: 1, name: 'Bridge' })).toBeVisible();
   await expect(page.getByTestId('morning')).toBeVisible();
   await expect(page.getByTestId('flight-plan')).toHaveCount(0);
@@ -65,7 +65,7 @@ test('the flight plan card appears without a reload once the plan arrives', asyn
 for (const width of [390, 1440]) {
   test(`the flight plan card fits at ${width} wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/bridge');
     await expect(page.getByTestId('flight-plan')).toBeVisible();
     const o = await overflow(page);
     expect(o.scroll).toBeLessThanOrEqual(o.view);

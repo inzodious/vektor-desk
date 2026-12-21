@@ -4,6 +4,11 @@ import Settings from './pages/Settings.jsx';
 import FirstRun from './pages/FirstRun.jsx';
 import Mixes from './pages/Mixes.jsx';
 import RiskCheck from './pages/RiskCheck.jsx';
+import Today from './pages/Today.jsx';
+import Money from './pages/Money.jsx';
+import WhatIf from './pages/WhatIf.jsx';
+import Ideas from './pages/Ideas.jsx';
+import Workshop from './pages/Workshop.jsx';
 import Bridge from './pages/Bridge.jsx';
 import Holdings from './pages/Holdings.jsx';
 import Tax from './pages/Tax.jsx';
@@ -30,6 +35,7 @@ import { LiveProvider } from './live/LiveProvider.jsx';
 import { SymbolProvider } from './live/SymbolProvider.jsx';
 import { StartProvider } from './start/StartProvider.jsx';
 import { AsOfProvider } from './asof/AsOfProvider.jsx';
+import { DeckProvider } from './today/DeckProvider.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { movedPath } from './lib/areas.js';
 import { useTitle } from './lib/useTitle.js';
@@ -49,9 +55,15 @@ export default function App() {
         <SymbolProvider>
           <StartProvider>
             <AsOfProvider>
+            <DeckProvider>
             <Routes>
               <Route element={<Shell />}>
-                <Route index element={<Bridge />} />
+                <Route index element={<Today />} />
+                <Route path="money" element={<Money />} />
+                <Route path="what-if" element={<WhatIf />} />
+                <Route path="ideas" element={<Ideas />} />
+                <Route path="workshop" element={<Workshop />} />
+                <Route path="bridge" element={<Bridge />} />
                 <Route path="results" element={<Navigate to="/results/day" replace />} />
                 <Route path="results/:kind" element={<Results />} />
                 <Route path="portfolio" element={<Holdings />} />
@@ -90,6 +102,7 @@ export default function App() {
                 <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>
+            </DeckProvider>
             </AsOfProvider>
           </StartProvider>
         </SymbolProvider>
