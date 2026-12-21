@@ -83,6 +83,7 @@ BUILD_ASKED=$ROOT/deploy-build.asked
 BUILD_LAST=$ROOT/deploy-build.last
 BUILT_WHY=
 SETTLE=${DESK_SETTLE:-600}
+SETTLE_MAX=${DESK_SETTLE_MAX:-1200}
 NAS_BUILD_LOCK=${DESK_NAS_BUILD_LOCK:-/mnt/Manifest/locks/nas-build.lock}
 NAS_BUILD_WAIT=${DESK_NAS_BUILD_WAIT:-1800}
 QUIET_HOURS=${DESK_QUIET_HOURS-01 02 03 04 05}
@@ -515,7 +516,7 @@ auto() {
     log "The box script changed since ${target:0:7} was held back, so auto-deploy tries it once more"
     rm -f "$AUTO_FAILED" "$AUTO_WHY" "$AUTO_SCRIPT"
   fi
-  if why=$(settling "$target"); then
+  if why=$(settling "$target" "$(live_build vektor-desk-api)"); then
     note "Auto-deploy is letting main settle before ${target:0:7}: $why" || true
     return 0
   fi
@@ -560,13 +561,17 @@ builders_listed() {
 }
 
 settling() {
-  local target=$1 at age
+  local target=$1 live=${2:-} at age first
   [ "$SETTLE" -gt 0 ] || return 1
   at=$(repo log -1 --format=%ct "$target" 2>/dev/null | tr -cd '0-9' || true)
   [ -n "$at" ] || return 1
   age=$(($(date +%s) - at))
   [ "$age" -ge 0 ] && [ "$age" -lt "$SETTLE" ] || return 1
-  echo "it landed $((age / 60)) min ago, and a deploy waits until main has been quiet for $((SETTLE / 60)) minutes (Settings → Box → Deploy now skips the wait)"
+  if [ "$SETTLE_MAX" -gt 0 ] && [ -n "$live" ]; then
+    first=$(repo log --first-parent --format=%ct "$live..$target" 2>/dev/null | tail -n 1 | tr -cd '0-9' || true)
+    if [ -n "$first" ] && [ $(($(date +%s) - first)) -ge "$SETTLE_MAX" ]; then return 1; fi
+  fi
+  echo "it landed $((age / 60)) min ago, and a deploy waits until main has been quiet for $((SETTLE / 60)) minutes, or $((SETTLE_MAX / 60)) minutes after the first commit it hasn't built (Settings → Box → Deploy now skips the wait)"
 }
 
 build_clear() {

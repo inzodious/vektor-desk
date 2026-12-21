@@ -432,7 +432,11 @@ repo() {
     diff) return 0 ;;
     archive) echo source >"$4" ;;
     show) cat "$DESK_SRC/deploy/builders.txt" 2>/dev/null ;;
-    log) if [ "$3" = --format=%ct ]; then cat "$S/landed" 2>/dev/null || true; else echo subject; fi ;;
+    log)
+      if [ "$2" = --first-parent ]; then cat "$S/first" 2>/dev/null || cat "$S/landed" 2>/dev/null || true
+      elif [ "$3" = --format=%ct ]; then cat "$S/landed" 2>/dev/null || true
+      else echo subject; fi
+      ;;
   esac
 }
 """
@@ -720,12 +724,15 @@ def test_auto_lets_main_settle_so_commits_that_land_together_become_one_deploy(t
     (box.dir / "landed").write_text(f"{box_clock() - 125}\n")
     assert box.run("auto").returncode == 0
     assert box.running() == "aaa" and box.calls() == []
-    assert "Auto-deploy is letting main settle before bbb: it landed 2 min ago, and a deploy waits until main has been quiet for 10 minutes" in box.log()
+    said = (
+        "Auto-deploy is letting main settle before bbb: it landed 2 min ago, and a deploy waits until main has been quiet for 10 minutes, or 20 minutes after"
+    )
+    assert said in box.log()
     assert box.run("auto").returncode == 0 and box.log().count("letting main settle") == 1
     (box.dir / "head").write_text("ccc")
     (box.dir / "landed").write_text(f"{box_clock() - 30}\n")
     assert box.run("auto").returncode == 0 and box.running() == "aaa" and "before ccc: it landed 0 min ago" in box.log()
-    (box.dir / "landed").write_text(f"{box_clock() - 601}\n")
+    (box.dir / "first").write_text(f"{box_clock() - 1201}\n")
     assert box.run("auto").returncode == 0 and box.running() == "ccc" and box.calls().count("restart") == 1
     (tmp_path / "now").mkdir()
     now = BuiltBox(tmp_path / "now", approved=False)
