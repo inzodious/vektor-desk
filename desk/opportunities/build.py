@@ -627,10 +627,12 @@ def not_queued(c: dict, label: str, book: sizing.Book | None) -> str | None:
         if book.debit > 0:
             tail = f" The {day_words(book.deposit_on)} deposit clears it and covers this." if funding == "deposit" else ""
             return f"Pay the margin debit first: {usd(book.debit)} is open, so no buy goes to the queue.{tail}"
+        apart = book.here + 0.5 < book.free
         if funding == "deposit":
-            return f"Needs more ready cash than there is: {usd(book.free)} today. It waits for the {day_words(book.deposit_on)} deposit."
-        if str(c["size"].get("note") or "").startswith(sizing.SHORT):
-            return "Needs more ready cash than the buying account holds today."
+            have = f"the buying account holds: {usd(book.here)}" if apart else f"there is: {usd(book.free)}"
+            return f"Needs more ready cash than {have} today. It waits for the {day_words(book.deposit_on)} deposit."
+        if apart or c["size"].get("limited_by") == sizing.LIMIT_ACCOUNT:
+            return f"The ready cash is not where the buy happens: {sizing.elsewhere(book)}"
         return f"Needs more ready cash than there is: {usd(book.free)} is ready today."
     if back:
         return f"Scout's idea was turned back on {day_words(_et_day(idea.get('created_at')))}: {back['reason']} Nothing has proposed it again since."
@@ -646,6 +648,8 @@ def stance(c: dict) -> tuple[str, str]:
         limit = c["size"].get("limited_by")
         if limit == "no-buy window":
             return "watch", "Watch: inside a no-buy window"
+        if limit == sizing.LIMIT_PLAN:
+            return "watch", "Watch: your flight plan rules it out"
         return "watch", "Watch: no room under your cap" if limit and limit != "plan rules" else "Watch: your rules block it"
     if c.get("research_verdict") in SELL_VERDICTS:
         return "watch", f"Watch: your research note says {c['research_verdict']}"

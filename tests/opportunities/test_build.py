@@ -575,10 +575,56 @@ def test_cash_ready_elsewhere_never_sizes_a_buy_the_buying_account_cannot_pay_fo
     signal(conn, "QUAL", case="buy")
     with conn:
         conn.execute("INSERT INTO metric_values VALUES ('cash.ready', 'portfolio', 'all', 'now', ?, 600.0, 'usd', 1, 'ok', '1')", (AS_OF,))
-    r = row(ob.build(cfg, now=NOW), "QUAL")
+    out = ob.build(cfg, now=NOW)
+    r = row(out, "QUAL")
     assert r["stance"] == "buy" and r["size"]["usd"] == 0 and r["size"]["funding"] == "wait" and r["size"]["blocked"] is None
-    assert r["size"]["note"] == "It needs more settled cash than the buying account holds today. Never on margin."
-    assert r["not_queued"] == "Needs more ready cash than the buying account holds today."
+    where = "$600 is ready, but only $10 of it is in the buying account (individual)."
+    assert r["size"]["note"] == f"{where} A starter slice would be $226 once cash is there. Never on margin."
+    assert r["size"]["limited_by"] == "buying account" and "settled cash" not in json.dumps(out)
+    assert r["not_queued"] == f"The ready cash is not where the buy happens: {where}"
+    cash = out["cash"]
+    assert (cash["free_usd"], cash["buying_account_usd"], cash["spendable_usd"], cash["new_money_starts"]) == (600.0, 10.0, 10.0, None)
+    with conn:
+        conn.execute("UPDATE holdings_daily SET shares=300, value=300 WHERE symbol='SPAXX'")
+    r = row(ob.build(cfg, now=NOW), "QUAL")
+    assert 200 < r["size"]["usd"] <= 300 and r["size"]["funding"] == "cash" and r["size"]["limited_by"] == "starter slice"
+
+
+def flight_plan(cfg, starts, split=("QUAL",), steps=()):
+    from desk.decisions import flightplan, given
+
+    money = {"starts": starts, "split": dict.fromkeys(split, 50)}
+    flightplan.save(cfg, {"plan": "Synthetic", "written": "2026-11-01", "checkpoints": [], "new_money": money})
+    if steps:
+        given.load(cfg, {"plan": "Synthetic", "written": "2026-11-01", "steps": list(steps)}, now=NOW)
+
+
+def test_the_flight_plan_decides_what_new_money_may_buy_and_the_size_says_its_reason(cfg, rules):
+    conn = seed(cfg)
+    signal(conn, "QUAL", case="buy")
+    signal(conn, "MSFT", case="buy")
+    flight_plan(cfg, "2026-12-01")
+    out = ob.build(cfg, now=NOW)
+    q, m = row(out, "QUAL"), row(out, "MSFT")
+    assert out["cash"]["new_money_starts"] == "2026-12-01" and out["cash"]["free_usd"] == 600.0
+    assert q["size"]["usd"] == 0 and q["size"]["limited_by"] == "flight plan" and q["group"] == "not_now"
+    assert q["size"]["note"] == q["size"]["blocked"] == "Your flight plan starts new money on Dec 1; until then spare cash follows your steps."
+    assert m["size"]["note"] == "Your flight plan sends new money only to QUAL." and m["size"]["usd"] == 0
+    assert q["stance_label"] == m["stance_label"] == "Watch: your flight plan rules it out" and q["not_queued"] is None
+    assert out["counts"]["buy"] == 0 and "settled cash" not in json.dumps(out)
+    flight_plan(cfg, "2026-11-02")
+    out = ob.build(cfg, now=NOW)
+    q, m = row(out, "QUAL"), row(out, "MSFT")
+    assert q["stance"] == "buy" and q["size"]["funding"] == "cash" and q["size"]["usd"] > 0 and q["size"]["blocked"] is None
+    assert m["size"]["blocked"] == "Your flight plan sends new money only to QUAL." and m["group"] == "not_now"
+
+
+def test_a_step_in_the_plan_that_buys_the_name_now_lets_it_through_before_new_money_starts(cfg, rules):
+    conn = seed(cfg)
+    signal(conn, "MSFT", case="buy")
+    flight_plan(cfg, "2026-12-01", steps=[{"text": "Buy MSFT with the sale proceeds", "from": "2026-11-05", "to": "2026-11-10", "symbol": "MSFT"}])
+    r = row(ob.build(cfg, now=NOW), "MSFT")
+    assert r["size"]["blocked"] is None and r["size"]["usd"] > 0 and r["stance"] == "buy"
 
 
 # ---- The newest price ----
