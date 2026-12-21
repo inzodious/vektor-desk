@@ -17,22 +17,52 @@ for (const r of ROUTES) {
   });
 }
 
-test('nav marks the current area and moves between pages', async ({ page, isMobile }, info) => {
-  await page.goto('/portfolio');
+test('the menu is four pages and one Workshop door', async ({ page, isMobile }, info) => {
+  await page.goto('/');
   const phone = info.project.name === 'phone' || isMobile;
-  const nav = page.getByRole('navigation', { name: phone ? 'Areas, phone' : 'Areas', exact: true });
+  const nav = page.getByRole('navigation', { name: phone ? 'Pages, phone' : 'Pages', exact: true });
   await expect(nav).toBeVisible();
-  await expect(nav.getByRole('link')).toHaveText([/Bridge/, /Results/, /Portfolio/, /Strategies/, /Deci/, /Research/]);
+  await expect(page.getByRole('navigation', { name: phone ? 'Pages' : 'Pages, phone', exact: true })).toBeHidden();
+  await expect(nav.getByRole('link')).toHaveText([/Today/, /Money/, /What if/, /Ideas/, ...(phone ? [/Workshop/] : [])]);
+  await expect(nav.getByRole('link', { name: /Today/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('workshop-bar')).toHaveCount(0);
+  for (const [name, path] of [['Money', '/money'], ['What if', '/what-if'], ['Ideas', '/ideas']]) {
+    await nav.getByRole('link', { name }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page).toHaveTitle(`${name} · Vektor Desk`);
+    await expect(nav.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
+  }
+  await (phone ? nav.getByRole('link', { name: 'Workshop' }) : page.getByTestId('workshop-open')).click();
+  await expect(page).toHaveURL(/\/workshop$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Workshop');
+});
+
+test('the Workshop finds any page and leads back', async ({ page }) => {
+  await page.goto('/workshop');
+  await expect(page.getByTestId('workshop').locator('a')).toHaveCount(26);
+  await page.getByTestId('workshop-find').fill('wash');
+  await expect(page.getByTestId('workshop').locator('a')).toHaveCount(1);
+  await page.getByTestId('workshop-find').fill('nothing like this');
+  await expect(page.getByTestId('workshop')).toContainText('No page by that name');
+  await page.getByTestId('workshop-find').fill('tax');
+  await page.getByTestId('workshop').getByRole('link', { name: /^Tax/ }).click();
+  await expect(page).toHaveURL(/\/portfolio\/tax$/);
+  await page.getByTestId('workshop-back').click();
+  await expect(page).toHaveURL(/\/workshop$/);
+});
+
+test('the Workshop bar marks the area and moves between them', async ({ page }) => {
+  await page.goto('/portfolio');
+  const nav = page.getByRole('navigation', { name: 'Workshop areas' });
+  await expect(nav.getByRole('link')).toHaveText(['Bridge', 'Results', 'Portfolio', 'Strategies', 'Decisions', 'Research']);
   await expect(nav.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page');
-  await nav.getByRole('link', { name: /Strategies/ }).click();
+  await nav.getByRole('link', { name: 'Strategies' }).click();
   await expect(page).toHaveURL(/\/strategies$/);
   await expect(page).toHaveTitle('Strategies · Vektor Desk');
-  await nav.getByRole('link', { name: /Results/ }).click();
+  await nav.getByRole('link', { name: 'Results' }).click();
   await expect(page).toHaveURL(/\/results\/day$/);
-  await expect(nav.getByRole('link', { name: /Results/ })).toHaveAttribute('aria-current', 'page');
-  await expect(nav.getByRole('link', { name: /Bridge/ })).not.toHaveAttribute('aria-current', 'page');
-  const other = page.getByRole('navigation', { name: phone ? 'Areas' : 'Areas, phone', exact: true });
-  await expect(other).toBeHidden();
+  await expect(nav.getByRole('link', { name: 'Results' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Bridge' })).not.toHaveAttribute('aria-current', 'page');
 });
 
 test('old Plan and Lab links land on their new pages and keep their query', async ({ page }) => {
@@ -71,7 +101,7 @@ test('each area shows its own subtabs', async ({ page }) => {
 });
 
 test('theme toggle switches to graphite dark and sticks after reload', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
@@ -82,7 +112,7 @@ test('theme toggle switches to graphite dark and sticks after reload', async ({ 
 });
 
 test('market clock reads the session from Eastern time', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   const clock = page.getByTestId('market-clock');
   await expect(clock).toHaveAttribute('data-state', 'open');
   await expect(clock).toContainText('11:42 AM ET');
@@ -90,7 +120,7 @@ test('market clock reads the session from Eastern time', async ({ page }) => {
 
 test('market clock shows closed on the weekend', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-07T16:00:00Z'));
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('market-clock')).toHaveAttribute('data-state', 'closed');
   await expect(page.getByTestId('market-clock')).toHaveAttribute('title', 'Opens Mon 9:30 AM ET');
 });

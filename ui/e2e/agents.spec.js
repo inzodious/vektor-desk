@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('bridge shows the plan keeper brief beside the queue', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   const brief = page.getByTestId('brief');
   await expect(brief.locator('p')).toHaveCount(4);
   await expect(brief.locator('p[data-tone="watch"]').first()).toContainText('behind the plan shadow');
@@ -17,7 +17,7 @@ test('bridge shows the plan keeper brief beside the queue', async ({ page }) => 
 
 test('no brief yet says so instead of guessing', async ({ page }) => {
   await page.route('**/api/agents/brief*', (route) => route.fulfill({ json: { summary: null } }));
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('brief')).toContainText('No brief yet');
 });
 

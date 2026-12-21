@@ -1,6 +1,6 @@
 // ---------- what each page is, and where to go next ----------
 const GUIDES = [
-  ['/', 'The whole desk at a glance: what you own, what ran overnight and what needs you.', '/decisions', 'Decisions'],
+  ['/bridge', 'The whole desk at a glance: what you own, what ran overnight and what needs you.', '/decisions', 'Decisions'],
   ['/results', 'How your money did over a day, week, month or year, and why.', '/portfolio', 'Portfolio'],
   ['/portfolio', 'What you hold against your plan, and where the next deposit goes.', '/portfolio/stocks', 'Stock plans'],
   ['/portfolio/stocks', 'A written plan for each single stock you hold.', '/portfolio/risk', 'Risk'],
@@ -25,8 +25,8 @@ const GUIDES = [
   ['/settings/crew', 'The desks that work for you, and when each one runs.', '/settings/data', 'Data'],
   ['/settings/data', 'Accounts, uploads and keys.', '/settings/box', 'Box'],
   ['/settings/box', 'The machine the desk runs on: jobs, memory and workers.', '/settings/risk', 'Risk check'],
-  ['/settings/risk', 'A short questionnaire that sets your risk level.', '/', 'Bridge'],
-  ['/settings/first-run', 'The checklist that brings a new desk to life.', '/', 'Bridge'],
+  ['/settings/risk', 'A short questionnaire that sets your risk level.', '/', 'Today'],
+  ['/settings/first-run', 'The checklist that brings a new desk to life.', '/', 'Today'],
 ];
 
 const ALIAS = [

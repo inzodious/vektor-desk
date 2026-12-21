@@ -6,6 +6,7 @@ import '@fontsource-variable/league-spartan';
 import '@fontsource-variable/dm-sans';
 import './styles/tokens.css';
 import './styles/desk.css';
+import './styles/front.css';
 import App from './App.jsx';
 import { applyTheme, readTheme } from './lib/theme.js';
 

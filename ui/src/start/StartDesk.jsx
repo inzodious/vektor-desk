@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon.jsx';
 import { needsYou, stepTook, stepWord } from '../lib/start.js';
 import { useStart } from './context.js';
 
-const FULL_PATHS = ['/'];
+const FULL_PATHS = ['/', '/bridge'];
 const OWN_PATHS = ['/settings/first-run', '/start'];
 
 // ---------- one step ----------

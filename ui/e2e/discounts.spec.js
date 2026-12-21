@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the bridge opens discount days with the research case', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('open-discounts')).toContainText('Discounts · 5');
   await page.getByTestId('open-discounts').click();
   const card = page.getByRole('dialog', { name: 'Discount days' }).getByTestId('discounts');
@@ -28,14 +28,14 @@ test('the bridge opens discount days with the research case', async ({ page }) =
 });
 
 test('a discount symbol opens its sheet', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   await page.getByTestId('open-discounts').click();
   await page.getByTestId('discounts').locator('[data-disc="MSFT"] [data-sym]').click();
   await expect(page.getByRole('dialog', { name: 'MSFT symbol sheet' })).toBeVisible();
 });
 
 test('a quiet week says what the scan looks for', async ({ page }) => {
-  await page.goto('/?scenario=quiet');
+  await page.goto('/bridge?scenario=quiet');
   await expect(page.getByTestId('open-discounts')).toHaveText('Discounts');
   await page.getByTestId('open-discounts').click();
   const card = page.getByTestId('discounts');
@@ -45,7 +45,7 @@ test('a quiet week says what the scan looks for', async ({ page }) => {
 
 test('the button stays away until the engine serves the scan', async ({ page }) => {
   await page.route(/\/api\/engine\/discounts/, (route) => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('brief')).toBeVisible();
   await expect(page.getByTestId('open-holdings')).toBeVisible();
   await expect(page.getByTestId('open-discounts')).toHaveCount(0);

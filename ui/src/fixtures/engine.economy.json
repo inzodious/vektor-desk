@@ -1,0 +1,103 @@
+{
+ "status": "ok",
+ "note": "Past its line: Inflation, 1 year.",
+ "as_of": "2026-11-06",
+ "badge": "Steady",
+ "tone": "good",
+ "recession_odds_pct": 12,
+ "line": "US stocks were higher a year later after 90% of Steady months since 1990, against 80% of all months.",
+ "rows": [
+  {
+   "key": "recession_odds",
+   "name": "Recession odds",
+   "value": 12.0,
+   "unit": "pct",
+   "as_of": "2026-10-01",
+   "line": "A Federal Reserve staff model’s odds of one in the next 12 months, from corporate bonds.",
+   "state": "ok"
+  },
+  {
+   "key": "policy_rate",
+   "name": "Fed rate",
+   "value": 3.5,
+   "unit": "pct",
+   "as_of": "2026-11-06",
+   "line": "The Fed’s target range is 3.25% to 3.50%, down 0.50 points in 6 months.",
+   "state": "ok"
+  },
+  {
+   "key": "y10",
+   "name": "10-year Treasury",
+   "value": 4.1,
+   "unit": "pct",
+   "as_of": "2026-11-06",
+   "line": "The yield is up 0.12 points in 3 months.",
+   "state": "ok"
+  },
+  {
+   "key": "curve",
+   "name": "10-year minus 3-month",
+   "value": 0.55,
+   "unit": "pts",
+   "as_of": "2026-11-06",
+   "line": "Long rates are above short rates, the usual order.",
+   "state": "ok"
+  },
+  {
+   "key": "inflation",
+   "name": "Inflation, 1 year",
+   "value": 3.4,
+   "unit": "pct",
+   "as_of": "2026-10-01",
+   "line": "Consumer prices. The Fed aims for 2% on a similar measure.",
+   "state": "watch"
+  },
+  {
+   "key": "jobs",
+   "name": "Unemployment",
+   "value": 4.2,
+   "unit": "pct",
+   "as_of": "2026-10-01",
+   "line": "Its 3-month average is 0.13 points above the 12-month low. 0.5 has marked past recessions.",
+   "state": "ok"
+  },
+  {
+   "key": "payrolls",
+   "name": "Jobs added a month",
+   "value": 84000,
+   "unit": "count",
+   "as_of": "2026-10-01",
+   "line": "The average of the last 3 months.",
+   "state": "ok"
+  }
+ ],
+ "changed": [
+  {
+   "name": "Unemployment",
+   "value": 4.2,
+   "before": 4.0,
+   "unit": "pct",
+   "seen_on": "2026-11-06",
+   "for": "2026-10-01"
+  }
+ ],
+ "next": [
+  {
+   "date": "2026-11-13",
+   "name": "Inflation report",
+   "url": "https://example.test/cpi"
+  },
+  {
+   "date": "2026-12-04",
+   "name": "Jobs report",
+   "url": "https://example.test/jobs"
+  },
+  {
+   "date": "2026-12-09",
+   "name": "Fed decision",
+   "url": "https://example.test/fed"
+  }
+ ],
+ "record": null,
+ "sources": []
+}

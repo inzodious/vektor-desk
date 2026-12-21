@@ -6,7 +6,7 @@ import { MONDAY_MIDDAY, overflow, watchErrors } from './helpers.js';
 const fixture = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(`../src/fixtures/${name}.json`, import.meta.url)), 'utf8'));
 const JOB_NAMES = /engine-|agents-run|agents-queue|\bmirror\b|decisions-sync/;
 const EMPTY_PAGES = [
-  ['/', 'bridge.value'],
+  ['/bridge', 'bridge.value'],
   ['/results/day', 'results.day'],
   ['/results/year', 'results.year'],
   ['/portfolio', 'portfolio.holdings'],
@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
 
 test('a desk that has never run opens on one banner and one button', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/?scenario=never');
+  await page.goto('/bridge?scenario=never');
   const panel = page.getByTestId('start-panel');
   await expect(panel).toHaveAttribute('data-mode', 'never');
   await expect(panel.getByRole('heading', { name: 'The desk hasn’t run yet' })).toBeVisible();
@@ -61,7 +61,7 @@ test('Start the desk shows each step live, then says the desk is up', async ({ p
     polls += 1;
     return route.fulfill({ json: polls > 2 ? fixture('start') : running });
   });
-  await page.goto('/?scenario=never');
+  await page.goto('/bridge?scenario=never');
   const panel = page.getByTestId('start-panel');
   await panel.getByTestId('start-desk').click();
   await expect(panel).toHaveAttribute('data-mode', 'running');
@@ -87,7 +87,7 @@ test('a refused start says why', async ({ page }) => {
     if (route.request().method() === 'POST') return route.fulfill({ status: 503, json: { ok: false, error: 'scheduler_down', message: 'The scheduler is off, so nothing would run. Settings, Box can restart it.' } });
     return route.fulfill({ json: fixture('start.never') });
   });
-  await page.goto('/?scenario=never');
+  await page.goto('/bridge?scenario=never');
   await page.getByTestId('start-panel').getByTestId('start-desk').click();
   await expect(page.getByTestId('start-error')).toHaveText('The scheduler is off, so nothing would run. Settings, Box can restart it.');
   await expect(page.getByTestId('start-panel')).toHaveAttribute('data-mode', 'never');
@@ -96,7 +96,7 @@ test('a refused start says why', async ({ page }) => {
 test('with the scheduler off the button is off and says where to fix it', async ({ page }) => {
   const down = { ...fixture('start.never'), scheduler_alive: false, can_start: false, blocked: { error: 'scheduler_down', message: 'The cron service isn’t running, so nothing would pick this up.' } };
   await page.route(/\/api\/start(\?.*)?$/, (route) => route.fulfill({ json: down }));
-  await page.goto('/?scenario=never');
+  await page.goto('/bridge?scenario=never');
   const panel = page.getByTestId('start-panel');
   await expect(panel.getByTestId('start-desk')).toBeDisabled();
   await expect(panel.getByTestId('start-blocked')).toContainText('The cron service isn’t running');
@@ -133,7 +133,7 @@ test('while the desk starts, the strip shows the step and empties wait for it', 
 
 test('a run with loose ends lists only the steps that need him, each with its fix', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/?scenario=loose');
+  await page.goto('/bridge?scenario=loose');
   const panel = page.getByTestId('start-panel');
   await expect(panel).toHaveAttribute('data-mode', 'partial');
   await expect(panel).toContainText('5 of 10 steps done. 5 need you.');
@@ -274,7 +274,7 @@ for (const [path, key] of EMPTY_PAGES) {
 }
 
 test('the top bar counts setup steps left and opens the checklist', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/bridge');
   const chip = page.getByTestId('setup-chip');
   await expect(chip).toHaveAttribute('data-left', '2');
   await expect(chip).toHaveAccessibleName('Setup: 2 of 10 steps left. Open the first-run checklist.');
@@ -306,7 +306,7 @@ test('First run leads with Start the desk and keeps the checklist under it', asy
 
 test('a desk that already has its data gets no banner, even if Start the desk was never pressed', async ({ page }) => {
   await page.route(/\/api\/start(\?.*)?$/, (route) => route.fulfill({ json: { ...fixture('start.never'), needs_start: false } }));
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.locator('.kpis').first()).toBeVisible();
   await expect(page.getByTestId('start-panel')).toHaveCount(0);
   await page.goto('/portfolio');
@@ -325,7 +325,7 @@ test('a desk without the start and readiness answers looks as it did', async ({ 
   const empty = page.getByTestId('empty-state');
   await expect(empty).toHaveAttribute('data-state', 'unknown');
   await expect(empty.getByTestId('empty-act')).toHaveText(/Write it now/);
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('start-panel')).toHaveCount(0);
   await expect(page.locator('.kpis').first()).toBeVisible();
   expect(errors).toEqual([]);

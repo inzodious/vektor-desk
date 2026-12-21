@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test('a big mover shows its verdict on the Bridge and opens why it moved', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/bridge');
   const chips = page.getByTestId('movers');
   await expect(chips.locator('[data-mover]')).toHaveCount(3);
   await expect(chips.locator('[data-mover="ACME"]')).toContainText('Looks overdone');
