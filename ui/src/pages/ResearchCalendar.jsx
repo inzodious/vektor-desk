@@ -52,12 +52,12 @@ function Rates({ start }) {
     <div className="card c12" data-testid="rates">
       <div className="card-head">
         <span className="tag">Treasury yields, 1 year</span>
-        <span className="chip">FRED</span>
+        <span className="chip">US Treasury</span>
       </div>
       {r.x.length > 1 ? (
         <LineChart label="3-month, 2-year and 10-year Treasury yields" height={220} x={r.x} series={r.series} fmtY={(v) => `${v.toFixed(1)}%`} fmtTip={(v) => `${v.toFixed(2)}%`} endLabels />
       ) : (
-        <p className="empty-hint">{macro.loading ? 'Reading FRED…' : 'No yields yet. They fill in once the FRED key is set and the engine runs.'}</p>
+        <p className="empty-hint">{macro.loading ? 'Reading yields…' : 'No yields yet. They load on the next nightly run.'}</p>
       )}
     </div>
   );

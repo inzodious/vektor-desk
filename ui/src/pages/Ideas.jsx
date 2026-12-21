@@ -5,6 +5,7 @@ import { Combo } from '../components/Combo.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { accountLabel, useLive } from '../live/context.js';
 import { postJson, useApi } from '../lib/api.js';
+import { economy } from '../lib/economy.js';
 import { usd } from '../lib/format.js';
 import { AMOUNT, FUNDING, WHY, draftOf, fit, ideas, inAYear, onSale, planHolds, startAt } from '../lib/ideas.js';
 import { cleanSymbol } from '../lib/research.js';
@@ -252,6 +253,42 @@ function Row({ row, on, sale, onPick }) {
   );
 }
 
+// ---------- the economy, in one line ----------
+function Economy() {
+  const api = useApi('/api/engine/economy', { every: 3600000 });
+  const e = useMemo(() => economy(api.data), [api.data]);
+  if (!e) return null;
+  return (
+    <details className="id-eco" data-testid="economy">
+      <summary>
+        <b>The economy</b>
+        <span className={`chip ${e.tone}`}>{e.badge}</span>
+        {e.odds != null ? <span className="muted">{e.odds} in 100 odds of a recession within a year</span> : null}
+      </summary>
+      <div className="id-eco-in">
+        {e.line ? <p>{e.line}</p> : null}
+        {e.note ? <p>{e.note}</p> : null}
+        <ul data-testid="gauges">
+          {e.rows.map((r) => (
+            <li key={r.key} className={r.loud ? 'loud' : undefined}>
+              <span>
+                <b>{r.name}</b>
+                {r.line ? <small>{r.line}</small> : null}
+              </span>
+              <strong>{r.value}</strong>
+            </li>
+          ))}
+        </ul>
+        {e.next.length ? (
+          <p className="muted">
+            Next: {e.next.map((n) => `${n.name} ${n.day}`).join(' · ')}
+          </p>
+        ) : null}
+      </div>
+    </details>
+  );
+}
+
 // ---------- page ----------
 export default function Ideas() {
   const api = useApi('/api/engine/strategy-board');
@@ -306,6 +343,7 @@ export default function Ideas() {
           </small>
         ) : null}
       </form>
+      <Economy />
       {plan.starts && rows.length ? (
         <p className="id-starts" data-testid="ideas-starts">
           <Icon name="flag" />

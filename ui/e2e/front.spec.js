@@ -292,6 +292,23 @@ test('before new money starts the page says when, and why the plan holds a name'
   await expect(page.getByTestId('ideas-starts')).toHaveCount(0);
 });
 
+test('the economy is one line that opens to its gauges, and stays away until it is loaded', async ({ page }) => {
+  await page.goto('/ideas');
+  const eco = page.getByTestId('economy');
+  await expect(eco.locator('> summary')).toHaveText('The economySteady12 in 100 odds of a recession within a year');
+  await expect(eco.getByTestId('gauges')).toBeHidden();
+  await eco.locator('> summary').click();
+  await expect(eco.getByTestId('gauges').locator('li')).toHaveCount(7);
+  await expect(eco.locator('li.loud')).toContainText('Inflation, 1 year');
+  await expect(eco).toContainText('Next: Inflation report Nov 13');
+  const o = await overflow(page);
+  expect(o.scroll).toBeLessThanOrEqual(o.view);
+  await page.goto('/ideas?scenario=fresh');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ideas');
+  await page.waitForLoadState('networkidle');
+  await expect(eco).toHaveCount(0);
+});
+
 test('any ticker can be tried, watched or looked into', async ({ page }) => {
   const sent = await posts(page, '**/api/engine/watchlist');
   await page.goto('/ideas');

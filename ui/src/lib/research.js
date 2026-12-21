@@ -21,7 +21,7 @@ export const VERDICT = {
 
 export const STALE_DAYS = 14;
 
-const PRIMARY = /(^|\.)(sec\.gov|stlouisfed\.org|fidelity\.com|vanguard\.com|treasury\.gov|bls\.gov|finnhub\.io)$/i;
+const PRIMARY = /(^|\.)(sec\.gov|stlouisfed\.org|fidelity\.com|vanguard\.com|treasury\.gov|bls\.gov|federalreserve\.gov|newyorkfed\.org|finnhub\.io)$/i;
 
 export function sourceKind(s) {
   const url = s?.url || '';

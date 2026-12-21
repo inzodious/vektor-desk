@@ -28,6 +28,7 @@ const SHOTS = [
   },
   { name: 'ideas', path: '/ideas', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.locator('[data-idea="QUAL"]').click() },
   { name: 'ideas-wait', path: '/ideas?scenario=wait', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.locator('[data-idea="QUAL"]').click() },
+  { name: 'ideas-economy', path: '/ideas', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.getByTestId('economy').locator('summary').click() },
   { name: 'workshop', path: '/workshop', fixtures: true, clock: MONDAY, full: true },
   { name: 'bridge', path: '/bridge', fixtures: true, clock: MONDAY },
   { name: 'bridge-holdings', path: '/bridge', fixtures: true, clock: MONDAY, act: async (p) => p.getByTestId('open-holdings').click() },

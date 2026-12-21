@@ -9,7 +9,7 @@ import { SOURCE_WORD, allSources } from '../lib/research.js';
 const KINDS = [{ v: 'all', t: 'Any kind' }, ...Object.entries(SOURCE_WORD).map(([v, w]) => ({ v, t: w.t }))];
 
 const GRADES = [
-  ['primary', 'SEC filings, FRED series, the fund issuer and the engine itself. Claims rest on these first.'],
+  ['primary', 'SEC filings, government data, the fund issuer and the engine itself. Claims rest on these first.'],
   ['web', 'Everything else the research desk read, such as trade press. Treat as colour, never the only reason.'],
   ['note', 'Your own notes. They count as sources so the desk has to square its call with them.'],
 ];

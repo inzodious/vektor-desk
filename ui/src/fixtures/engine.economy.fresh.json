@@ -1,0 +1,30 @@
+{
+ "status": "not_ready",
+ "note": "The economy fills in after tonight’s run.",
+ "as_of": null,
+ "badge": null,
+ "tone": "plain",
+ "recession_odds_pct": null,
+ "line": null,
+ "rows": [],
+ "changed": [],
+ "next": [
+  {
+   "date": "2026-11-13",
+   "name": "Inflation report",
+   "url": "https://example.test/cpi"
+  },
+  {
+   "date": "2026-12-04",
+   "name": "Jobs report",
+   "url": "https://example.test/jobs"
+  },
+  {
+   "date": "2026-12-09",
+   "name": "Fed decision",
+   "url": "https://example.test/fed"
+  }
+ ],
+ "record": null,
+ "sources": []
+}

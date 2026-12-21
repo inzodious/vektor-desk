@@ -326,6 +326,20 @@ div.mo-block { cursor: default; box-shadow: inset 0 0 0 1px var(--line-2); }
 .id-lamps i { width: 9px; height: 9px; border-radius: 50%; background: var(--mint); }
 .id-lamps .off i { background: var(--mustard); box-shadow: 0 0 0 3px var(--mustard-soft); }
 .id-lamps .off { font-weight: 700; color: var(--ink); }
+.id-eco { border-radius: 13px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; }
+.id-eco > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; cursor: pointer; list-style: none; border-radius: 13px; color: var(--ink); }
+.id-eco > summary::-webkit-details-marker { display: none; }
+.id-eco > summary::after { content: '+'; margin-left: auto; font-weight: 700; font-size: 18px; line-height: 1; color: var(--ink-3); }
+.id-eco[open] > summary::after { content: '−'; }
+.id-eco-in { display: grid; gap: 8px; padding: 0 14px 14px; color: var(--ink-2); }
+.id-eco-in p { margin: 0; }
+.id-eco-in ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 0 28px; margin: 0; padding: 0; list-style: none; }
+.id-eco-in li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); }
+.id-eco-in li span { min-width: 0; }
+.id-eco-in li b { display: block; color: var(--ink); }
+.id-eco-in li small { display: block; font-size: 12.5px; line-height: 1.35; }
+.id-eco-in li strong { flex: none; font-family: var(--f-poster); font-weight: 400; font-size: 22px; line-height: 1; color: var(--ink); }
+.id-eco-in li.loud strong { padding: 3px 8px; border-radius: 9px; background: var(--mustard-soft); }
 .id-starts, .id-holds { display: flex; align-items: flex-start; gap: 9px; margin: 0; padding: 10px 13px; border-radius: 13px; background: var(--sky-soft); font-size: 14px; line-height: 1.4; color: var(--ink); }
 .id-starts svg, .id-holds svg { flex: none; width: 17px; height: 17px; margin-top: 1px; color: var(--info); }
 .id-ceil { margin: 0; font-size: 13.5px; color: var(--ink-2); }
