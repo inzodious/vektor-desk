@@ -71,12 +71,14 @@ export function Caps({ short = false }) {
   const v = caps(api.data);
   if (v.empty && !v.note) return null;
   const alerts = short ? v.alerts.filter((a) => a.status !== 'ok' && !a.bucket) : v.alerts;
+  const head = short ? v.allHead : v.head;
+  const over = short ? v.allOver : v.over;
   return (
     <section className="card caps" data-testid="caps">
       <div className="card-head">
         <span className="tag">{short ? 'Is any part too big?' : 'Buckets against their caps'}</span>
         <span className="acts">
-          {v.head ? <span className={`chip${v.over ? ' watch' : ''}`}>{v.head}</span> : null}
+          {head ? <span className={`chip${over ? ' watch' : ''}`}>{head}</span> : null}
           {v.plan && !short ? <span className="chip">{v.plan}</span> : null}
         </span>
       </div>

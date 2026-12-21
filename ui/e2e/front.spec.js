@@ -131,21 +131,21 @@ test('the flight path answers for every planet', async ({ page }) => {
   await expect(page).toHaveURL(/\/what-if$/);
 });
 
-test('Today, Money and What if tell the same story', async ({ page }) => {
-  await page.goto('/');
+test('Today, Money and What if tell the same story on the plan', async ({ page }) => {
+  await page.goto('/?scenario=plan');
   await expect(page.locator('[data-door="whatif"] b')).toHaveText(/^\d+ in 100$/);
   const odds = await page.locator('[data-door="whatif"] b').innerText();
   await expect(page.locator('[data-door="money"] b')).toHaveText('−$672');
   await page.locator('[data-door="money"]').click();
   await expect(page.getByTestId('money-gap')).toContainText('$672 behind the S&P 500 this year');
-  await page.goto('/what-if');
+  await page.goto('/what-if?scenario=plan');
   await expect(page.getByTestId('whatif-n')).toHaveText(odds.match(/\d+/)[0]);
   await expect(page.locator('[data-row="B"] b')).toHaveText(odds.match(/\d+/)[0]);
 });
 
-// ---------- what if ----------
+// ---------- what if, before his own numbers are loaded ----------
 test('moving a lever moves the odds, and one tap goes back to the plan', async ({ page }) => {
-  await page.goto('/what-if');
+  await page.goto('/what-if?scenario=plan');
   const n = page.getByTestId('whatif-n');
   const plan = Number(await n.innerText());
   const monthly = page.getByTestId('lever-monthly');
@@ -162,7 +162,7 @@ test('moving a lever moves the odds, and one tap goes back to the plan', async (
 });
 
 test('things can happen on any month, and be taken out again', async ({ page }) => {
-  await page.goto('/what-if');
+  await page.goto('/what-if?scenario=plan');
   const n = page.getByTestId('whatif-n');
   const plan = Number(await n.innerText());
   await page.locator('[data-add="gap"]').click();
@@ -177,7 +177,7 @@ test('things can happen on any month, and be taken out again', async ({ page }) 
 });
 
 test('what helps most can be tried, kept and compared', async ({ page }) => {
-  await page.goto('/what-if');
+  await page.goto('/what-if?scenario=plan');
   const helps = page.getByTestId('whatif-helps');
   await expect(helps).toHaveAttribute('data-ready', 'yes');
   const best = helps.locator('li').first();
@@ -197,7 +197,7 @@ test('what helps most can be tried, kept and compared', async ({ page }) => {
 });
 
 test('the fold says how inflation is treated', async ({ page }) => {
-  await page.goto('/what-if');
+  await page.goto('/what-if?scenario=plan');
   await page.getByTestId('whatif-about').locator('> summary').click();
   await expect(page.getByTestId('whatif-prices')).toHaveText('Prices rise 3% a year here, and your monthly amount rises with them. Raises are before inflation, so 8% is 4.9% after it.');
 });
@@ -210,8 +210,135 @@ test('What if leaves pay out when the desk does not know it, and waits plainly w
   await page.goto('/what-if?scenario=empty');
   await expect(page.getByTestId('whatif-wait')).toContainText('The flight plan does not carry your pay and raises yet.');
   await page.route('**/api/engine/what-if*', (route) => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
-  await page.goto('/what-if');
+  await page.goto('/what-if?scenario=plan');
   await expect(page.getByTestId('whatif-wait')).toContainText('Not ready yet');
+});
+
+test('without his own numbers the page says what joins in later', async ({ page }) => {
+  await page.goto('/what-if?scenario=plan');
+  await expect(page.getByTestId('whatif-soon')).toHaveText('Spending and job sliders join in once your income and card numbers are on the desk.');
+  await expect(page.getByTestId('lever-spend')).toHaveCount(0);
+});
+
+// ---------- what if, on his own numbers ----------
+const age = async (page) => {
+  await expect(page.getByTestId('whatif-answer')).toHaveAttribute('data-ready', 'yes');
+  return Number(await page.getByTestId('whatif-n').innerText());
+};
+
+test('Today and What if give the same age, and Today remembers it', async ({ page }) => {
+  await page.goto('/');
+  const door = page.locator('[data-door="whatif"] b');
+  await expect(door).toHaveText(/^Age \d+\.\d$/);
+  const said = await door.innerText();
+  await expect(page.getByTestId('flight-say')).toContainText('$35K: about');
+  await page.locator('[data-door="whatif"]').click();
+  await expect(page.getByTestId('whatif-n')).toHaveText(said.replace('Age ', ''));
+  await expect(page.getByTestId('whatif-answer')).toContainText('If nothing changes');
+  await page.goto('/');
+  await expect(door).toHaveText(said);
+});
+
+test('spending less moves the age, the dots and what gets invested', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/what-if');
+  await expect(page.getByTestId('whatif-n')).toBeVisible();
+  const before = await age(page);
+  const sent = page.locator('[data-fact="sent"] dd');
+  const first = await sent.innerText();
+  const spend = page.getByTestId('lever-spend');
+  await expect(page.getByTestId('whatif-landing').locator('.wi-field i')).toHaveCount(100);
+  const pile = await page.locator('.wi-field i').evaluateAll((l) => l.map((i) => i.style.getPropertyValue('--x')).join());
+  await spend.getByRole('slider').focus();
+  for (let i = 0; i < 10; i += 1) await page.keyboard.press('ArrowLeft');
+  await expect(spend.locator('output')).toHaveText('$2,600');
+  await expect.poll(() => age(page)).toBeLessThan(before - 1);
+  await expect(page.getByTestId('whatif-gap')).toHaveText(/^1\.\d years sooner$/);
+  await expect(sent).not.toHaveText(first);
+  expect(await page.locator('.wi-field i').evaluateAll((l) => l.map((i) => i.style.getPropertyValue('--x')).join())).not.toBe(pile);
+  await expect(page.locator('[data-row="typical"] [data-cell="halfway"]')).toHaveAttribute('aria-pressed', 'true');
+  await spend.getByRole('button', { name: /to now/ }).click();
+  await expect(page.getByTestId('whatif-n')).toHaveText(before.toFixed(1));
+  await expect(page.getByTestId('whatif-answer')).toContainText('If nothing changes');
+  expect(errors).toEqual([]);
+});
+
+test('dragging a slider answers while he holds it and settles when he lets go', async ({ page }) => {
+  await page.goto('/what-if');
+  await expect(page.getByTestId('whatif-n')).toBeVisible();
+  const before = await age(page);
+  const slider = page.getByTestId('lever-moves').getByRole('slider');
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  const at = (share) => [box.x + 13 + (box.width - 26) * share, box.y + box.height / 2];
+  await page.mouse.move(...at(13 / 60));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.5), { steps: 4 });
+  await expect(page.getByTestId('whatif')).toHaveAttribute('data-held', 'yes');
+  await expect.poll(() => age(page)).toBeLessThan(before);
+  await page.mouse.up();
+  await expect(page.getByTestId('whatif')).toHaveAttribute('data-held', 'no');
+  await expect(page.getByTestId('lever-moves').locator('output')).toHaveText(/^Every 3(\.\d)? years$/);
+  await expect(page.getByTestId('lever-pay').getByRole('button')).toContainText('Your own mix');
+});
+
+test('the transfer rule decides what the card carries', async ({ page }) => {
+  await page.goto('/what-if');
+  const card = page.locator('[data-fact="card"] dd');
+  await expect(card).toBeVisible();
+  const paid = Number((await card.innerText()).split(' ')[0]);
+  await expect(page.getByTestId('whatif-room')).toHaveText(/^About \$1,\d{3} a month gets through at this spending\.$/);
+  await page.getByTestId('lever-policy').getByRole('button').click();
+  await page.getByRole('option', { name: 'Every month, no matter what' }).click();
+  await expect.poll(async () => Number((await card.innerText()).split(' ')[0])).toBeGreaterThan(paid + 20);
+  await expect(page.getByTestId('whatif-room')).toHaveCount(0);
+  await page.getByTestId('lever-policy').getByRole('button').click();
+  await page.getByRole('option', { name: 'Everything left over' }).click();
+  await expect(page.getByTestId('lever-transfer')).toHaveCount(0);
+});
+
+test('a life picked from the grid moves every slider with it', async ({ page }) => {
+  await page.goto('/what-if');
+  const grid = page.getByTestId('whatif-compare');
+  await expect(grid).toHaveAttribute('data-ready', 'yes', { timeout: 20000 });
+  await expect(grid.locator('[data-cell]')).toHaveCount(18);
+  const cell = grid.locator('[data-row="double"] [data-cell="less"]');
+  const said = await cell.innerText();
+  await cell.click();
+  await expect(page.getByTestId('whatif-n')).toHaveText(said);
+  await expect(page.getByTestId('lever-spend').locator('output')).toHaveText('$2,100');
+  await expect(page.getByTestId('lever-raise').locator('output')).toHaveText('10%');
+  await expect(page.getByTestId('lever-moves')).toHaveCount(0);
+  await expect(page.locator('[data-event="jump"]')).toContainText('+100%');
+  await expect(page.locator('[data-event="jump"]')).toContainText('Jul 2029');
+  await expect(page.locator('[data-add="jump"]')).toHaveCount(0);
+  await expect(page.getByTestId('whatif-keep')).toHaveCount(0);
+  await page.locator('[data-add="crash"]').click();
+  await expect(page.getByTestId('whatif-keep')).toBeEnabled();
+});
+
+test('a mix of his own can be tried, kept and found again', async ({ page }) => {
+  await page.goto('/what-if');
+  const helps = page.getByTestId('whatif-helps');
+  await expect(helps).toHaveAttribute('data-ready', 'yes', { timeout: 20000 });
+  const before = await age(page);
+  await expect(page.getByTestId('whatif-keep')).toHaveCount(0);
+  await helps.locator('[data-try="lift"]').click();
+  await expect.poll(() => age(page)).toBeLessThan(before);
+  await page.locator('[data-add="crash"]').click();
+  await expect(page.locator('[data-event="crash"]')).toContainText('−35%');
+  await page.getByTestId('whatif-keep').click();
+  await expect(page.getByTestId('whatif-keep')).toHaveCount(0);
+  const mine = (await age(page)).toFixed(1);
+  await page.reload();
+  const kept = page.locator('.wi-kept li');
+  await expect(kept).toHaveCount(1);
+  await expect(kept.locator('b')).toHaveText(mine, { timeout: 20000 });
+  await expect(kept).toContainText('Job moves every 8 years for +12%, market crash −35%');
+  await kept.locator('.wi-row').click();
+  await expect(page.getByTestId('whatif-n')).toHaveText(mine);
+  await kept.getByRole('button', { name: /^Remove/ }).click();
+  await expect(kept).toHaveCount(0);
 });
 
 // ---------- money ----------
@@ -337,7 +464,7 @@ test('any ticker can be tried, watched or looked into', async ({ page }) => {
 // ---------- the shape of the four pages ----------
 test('nothing on the four pages is wider than the screen or taller than three of them', async ({ page }, info) => {
   const phone = info.project.name === 'phone';
-  for (const [path, tall] of [['/', phone ? 2100 : 1180], ['/money', phone ? 2100 : 1700], ['/what-if', phone ? 2150 : 1150], ['/ideas', phone ? 1650 : 950]]) {
+  for (const [path, tall] of [['/', phone ? 2100 : 1180], ['/money', phone ? 2100 : 1700], ['/what-if?scenario=plan', phone ? 2200 : 1180], ['/what-if', phone ? 2700 : 1600], ['/ideas', phone ? 1650 : 950]]) {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
     const o = await overflow(page);
