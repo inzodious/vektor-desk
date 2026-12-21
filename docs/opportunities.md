@@ -82,8 +82,10 @@ Turned-back Scout buys are read from the decision journal (`status=rejected`, `o
 | Conviction hold | Its own band only, and never on margin |
 | No risk check on file | The Moderate band (5% and 5%), and the payload says so in `profile.note` |
 | Planned loss sale | No buys of that name inside the window from Stock plans |
+| Flight plan | When a flight plan is loaded, the list asks the same judge the desks use (`desk.agents.flight.no_add`): a name outside the plan's new-money split, a name past its cap, a wash window, or any buy before `new_money.starts` gets size 0, `limited_by` `flight plan`, and the plan's sentence as the note. A plan step that buys the name now lets it through |
 | Everything else | The size is run through Preflight, the same checker the Decisions queue uses. A red Concentration, Plan rules or Wash sales lamp sets the size to 0 and shows the lamp's words |
-| Cash | Ready cash and the margin debit are the desk's own figures (`cash.ready`, `margin.debit`, the ones the Bridge shows). An open debit comes first: nothing is sized from cash. Then ready cash, then the next expected deposit after it clears the debit. With neither, size 0 and the room the caps would allow. A size the buying account cannot settle is 0 too |
+| Cash | Ready cash and the margin debit are the desk's own figures (`cash.ready`, `margin.debit`, the ones the Bridge shows). An open debit comes first: nothing is sized from cash. A buy is paid only from ready cash in the buying account, so the size is cut to the lower of the two. Then the next expected deposit after it clears the debit. With neither, size 0 and the room the caps would allow |
+| Cash in another account | When cash is ready but not in the buying account, size 0, `limited_by` `buying account`, and the note says so: "$600 is ready, but only $10 of it is in the buying account (individual)." It never says there is not enough cash when there is |
 
 ## Order and groups
 
@@ -151,7 +153,7 @@ The list never waits for the night job. Rows without a case show as `screen` and
 | `prices` | `day` (newest price on the list), `words`, `older[]` (`symbol`, `price_as_of`, `held`) |
 | `freshness` | `scanner_as_of`, `last_case_at` (newest case of either kind), `last_scout_at`, `night_run_at`, `night_status` (`ok`, `partial`, `waiting`), `night_summary`, `night_steps[]` (`step`, `status`, `note`), `note` |
 | `headline`, `counts`, `note` | One line for the door; totals by stance and by group (`could`, `not_now`), held and outside, `with_case` and `written` (rows with a case, a Scout idea or a research note); the reason when the list is empty |
-| `profile`, `cash`, `method` | The band sizes use; free cash, margin debit and next deposit; how rows are ranked |
+| `profile`, `cash`, `method` | The band sizes use; `cash`: `free_usd` (ready across accounts), `account` (the one that buys), `buying_account_usd` (ready cash in it), `spendable_usd` (what a buy can use today), `margin_debit_usd`, `next_deposit_usd`, `next_deposit_on`, `new_money_starts` (from the flight plan, or null), `note`; how rows are ranked |
 | `evidence[]` | The lab's own result for the page's rule, quoted, never restated: `id`, `title`, `line`, `verdict`, `backs` (`yes`, `no_edge`, `no`, or null for do not lean on it), `tested_at`, `outdated` for library rows `lib-stock-dip-hold` and `lib-average-down`, read with `shelf.rows(cfg, ids)`. A row shows only once its status is `tested`; until then the list is empty |
 | `rows[]` | `rank`, `symbol`, `name`, `kind`, `held`, `weight_pct`, `sources`, `source_label`, `stance`, `stance_label`, `group`, `group_label`, `becomes_buy`, `trigger` (`kind`, `on`, `price_below`, `step_pct`, `on_sale_under`, `earnings`, `queue`, `buy_if`, `met`, `waiting`), `why_now`, `facts`, `entry`, `size`, `wrong_if`, `invalid_below`, `case`, `decision_id`, `queued`, `not_queued`, `research_verdict`, `research`, `numbers`, `next_earnings`, `as_of`, `price_as_of`, `price_source`, `price_at`, `price_behind`, `analysis_as_of`, `since_analysis_pct`, `as_of_words`, `score` |
 | `passed[]` | `symbol`, `name`, `reason` |
