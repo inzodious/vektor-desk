@@ -52,6 +52,13 @@ def test_more_spending_and_job_loss_both_push_the_date_back(lab):
     assert age(layoff=0.0) <= age(layoff=0.0, force_layoff_month=8, force_layoff_len=12)
 
 
+def test_a_crash_and_a_big_bill_each_cost_time(lab):
+    calm, crash, bill = (h.run(1500, policy=1, **over)[0] for over in ({}, {"crash_month": 40, "crash_pct": 0.5}, {"cost_month": 40, "cost": 30000.0}))
+    at = h.COL["at35"]
+    assert np.median(crash[:, at]) < np.median(calm[:, at]) and np.median(bill[:, at]) < np.median(calm[:, at])
+    assert (h.run(300, policy=1, crash_month=-1, cost_month=-1)[0] == h.run(300, policy=1)[0]).all()
+
+
 def test_the_wide_run_reads_each_row_and_names_its_answers(lab):
     sweep = importlib.import_module("sweep")
     rng = np.random.default_rng(3)

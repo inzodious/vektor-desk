@@ -18,6 +18,7 @@ SCENES = {
     "out of work a year": {"policy": 1, "layoff": 0.0, "force_layoff_month": 8, "force_layoff_len": 12, "spend_level": 3200.0},
     "keeps the big stock": {"policy": 1, "big_sell": 0.0, "big_trim_at": 0.0, "infl_sd": 0.007, "real_ret_sd": 0.018},
     "a lump sum, more to the 401(k)": {"policy": 1, "lump_month": 18, "lump": 25000.0, "k401_pct": 0.2, "transfer_index": 0},
+    "a crash, then a big bill": {"policy": 1, "crash_month": 20, "crash_pct": 0.4, "cost_month": 25, "cost": 20000.0},
 }
 NAMES = {
     "hit": "hit",

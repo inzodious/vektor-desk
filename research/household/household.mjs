@@ -179,7 +179,8 @@ const atFirstPay = (p, idx) => yearlyNet(p.gross * idx, idx, Math.min(p.k401_pct
 // ---- One life ----
 
 function live(i, p, d, luck, set, r, watch) {
-  const { us, checks, split, first, mark } = d
+  const { us, checks, split, first } = d
+  const { mark } = set
   const { b, paid: basis, beta, weeks } = set
   const { loud, out: noise } = set.wobble
   const { from, months, chance } = luck
@@ -232,6 +233,10 @@ function live(i, p, d, luck, set, r, watch) {
       b[k] *= (1 + g) * own - (k < 8 ? drag : 0)
     }
     noiseAt += loud.length
+    if (m === Math.trunc(p.crash_month)) {
+      mkt *= 1 - p.crash_pct
+      for (let k = 0; k < SLEEVES; k++) b[k] *= (1 - p.crash_pct) ** beta[k]
+    }
 
     // ---- Job ----
     const luckAt = (i * months + m) * 3
@@ -309,6 +314,7 @@ function live(i, p, d, luck, set, r, watch) {
     let spend = ((p.spend_level * spendMult * weeks[i * months + m]) / (52.1786 / 12)) * idx
     if (extra > 0) spend += (1 - p.save_share) * extra
     if (!working) spend = spend * 0.8 + p.cobra * idx
+    if (m === Math.trunc(p.cost_month)) spend += p.cost * idx
 
     // ---- The card and the transfer ----
     const planned = Math.max(0, p.transfer * (p.transfer_index > 0 ? idx : 1) + p.save_share * extra + redirect)
@@ -422,19 +428,19 @@ function live(i, p, d, luck, set, r, watch) {
 
 // ---- The engine: draw the luck once, then ask as often as a slider moves ----
 
+export const ageAt = (d, month) => Math.round(((d.age_months + 0.5 + month) / 12) * 100) / 100
+
 const at = (sorted, q) => sorted[Math.round(q * (sorted.length - 1))]
 
 export function engineFor(d, { paths = 4000, months = 240, step = 6, past = 36, seed = 11, from = 0 } = {}) {
   const luck = draws(d, paths, months, Array.isArray(seed) ? seed : Array(6).fill(seed), from)
-  const marks = []
-  for (let m = step - 1; m <= Math.min(months - 1, d.mark + past); m += step) marks.push(m)
-  const slot = new Int16Array(months).fill(-1)
-  marks.forEach((m, k) => (slot[m] = k))
-  const ready = (over) => {
+  const ready = (over, age) => {
     const odd = Object.keys(over).filter((k) => !(k in d.params))
     if (odd.length) throw new RangeError(`The model has no ${odd.join(', ')}.`)
+    const mark = age === undefined ? d.mark : Math.trunc(age * 12) - d.age_months
+    if (!(mark > 0 && mark < months)) throw new RangeError('The goal age is outside the years this engine covers.')
     const p = { ...d.params, ...over }
-    return [p, prepared(p, d, luck)]
+    return [p, { ...prepared(p, d, luck), mark }]
   }
 
   const rows = (over = {}, count = paths) => {
@@ -442,10 +448,15 @@ export function engineFor(d, { paths = 4000, months = 240, step = 6, past = 36, 
     return Array.from({ length: count }, (_, i) => live(i, p, d, luck, set, {}, null))
   }
 
-  const answer = (over = {}, count = paths) => {
-    const [p, set] = ready(over)
+  const answer = (over = {}, count = paths, age = undefined) => {
+    const [p, set] = ready(over, age)
+    const { mark } = set
+    const marks = []
+    for (let m = step - 1; m <= Math.min(months - 1, mark + past); m += step) marks.push(m)
+    const slot = new Int16Array(months).fill(-1)
+    marks.forEach((m, k) => (slot[m] = k))
     const seen = new Float32Array(marks.length * count)
-    const watch = { slot, seen, paths: count, last: Math.max(d.mark, marks[marks.length - 1]) }
+    const watch = { slot, seen, paths: count, last: Math.max(mark, marks.at(-1) ?? 0) }
     const hits = new Int16Array(count)
     const ends = new Float32Array(count)
     const sum = { carry: 0, interest: 0, sent: 0 }
@@ -460,22 +471,23 @@ export function engineFor(d, { paths = 4000, months = 240, step = 6, past = 36, 
     const by = (month) => hits.reduce((n, h) => n + (h <= month ? 1 : 0), 0) / count
     const when = (q) => {
       const month = at(hits, q)
-      return month >= MONTHS ? null : { month, age: Math.round(((d.age_months + 0.5 + month) / 12) * 100) / 100 }
+      return month >= MONTHS ? null : { month, age: ageAt(d, month) }
     }
-    const share = by(d.mark)
+    const share = by(mark)
     return {
       paths: count,
       share,
-      near: by(d.mark + 24) - share,
+      near: by(mark + 24) - share,
       early: when(0.25),
       mid: when(0.5),
       late: when(0.75),
+      arrive: Array.from({ length: 100 }, (_, i) => hits[Math.floor(((i + 0.5) / 100) * count)]).map((month) => (month >= MONTHS ? null : month)),
       lines: marks.map((month, k) => {
         const s = seen.subarray(k * count, (k + 1) * count).sort()
         return { month, p10: at(s, 0.1), p50: at(s, 0.5), p90: at(s, 0.9) }
       }),
       net: at(ends.sort(), 0.5),
-      sent: sum.sent / count / (d.mark + 1),
+      sent: sum.sent / count / (mark + 1),
       carried: sum.carry / count,
       interest: sum.interest / count,
     }
