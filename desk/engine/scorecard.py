@@ -46,6 +46,11 @@ PRETAX_NOTE = "The filing has no operating income line, so pre-tax income plus i
 NO_PLAN = "No flight plan is loaded yet, so there is no watchlist to score."
 NO_NAMES = "The flight plan lists no companies to score."
 NO_RUN = "The flight plan is loaded. Its companies are scored on the Desk's first engine run."
+OLD_YEAR = 180
+OLD_NOTE = (
+    "Today's trailing P/E uses the profit of the fiscal year to {day}, the newest annual report. "
+    "Profit since then is not in it, so a fast grower reads dearer than it is."
+)
 RATE_NOTE = "The filings are in {money}. Each year's figures are turned into dollars at the rate on the day that year is priced (FRED)."
 PRICED_NOTE = (
     "The five-year average is of trailing P/E, each year priced on the day of the share count on its annual report, a few weeks after the fiscal year end, "
@@ -450,6 +455,8 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
     now_yield = free_now * rate_now / cap_now * 100 if cap_now and rate_now and free_now is not None else None
     trailing_now = cap_now / (net[latest] * rate_now) if cap_now and rate_now and net.get(latest) and net[latest] > 0 else None
     notes = [PRICED_NOTE]
+    if latest and _days(latest, today) > OLD_YEAR:
+        notes.append(OLD_NOTE.format(day=f"{date.fromisoformat(latest):%b} {date.fromisoformat(latest).day}, {latest[:4]}"))
     if money not in (None, "USD") and rows:
         notes.append(RATE_NOTE.format(money=money))
     if any(intangibles.get(y) for y in span):
@@ -461,6 +468,7 @@ def gate_price(conn: sqlite3.Connection, symbol: str, fig: dict, forward: dict |
         "average_pe_kind": "trailing",
         "median_pe": round(median(multiples), 2) if len(multiples) >= 3 else None,
         "trailing_pe_now": round(trailing_now, 2) if trailing_now else None,
+        "profit_year": latest,
         "shares_day": count_day,
         "fcf_yield_pct": round(now_yield, 2) if now_yield is not None else None,
         "average_fcf_yield_pct": round(avg_yield, 2) if avg_yield is not None else None,
@@ -718,10 +726,10 @@ def view(cfg: Config, *, now: datetime | None = None) -> dict:
         asked = sorted(r["symbol"] for r in scored(plan, conn, _funds(conn)))
         loaded = {"name": plan.get("plan"), "written": plan.get("written")}
         if kept and kept.get("status") == "ok" and kept.get("plan") == loaded and sorted(r["symbol"] for r in kept.get("rows") or []) == asked:
-            return kept | {"scored": "run"}
+            return kept | {"scored": "run", "reader": research.READER}
         today = et_day(now or datetime.now(UTC))
         built = build(conn, plan, estimates.latest(cfg, asked, as_of=today, conn=conn), today)
-        return built | {"scored": "now", "note": built["note"] or SCORED_NOW}
+        return built | {"scored": "now", "note": built["note"] or SCORED_NOW, "reader": research.READER}
     finally:
         conn.close()
 

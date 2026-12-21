@@ -108,7 +108,8 @@ def test_a_company_that_clears_every_gate_passes_today_and_ranks_first(desk):
     assert five["status"] == "pass" and five["line"] == "Trailing P/E 25.0 against a 25.0 five-year average." and five["value"] == 25.0
     detail = five["detail"]
     assert (detail["average_pe_kind"], detail["forward_pe"], detail["trailing_pe_now"], detail["median_pe"]) == ("trailing", 20.0, 25.0, 25.0)
-    assert detail["years"][-1]["priced"] == "2026-02-09" and detail["shares_day"] == "2026-02-09"
+    assert detail["years"][-1]["priced"] == "2026-02-09" and detail["shares_day"] == "2026-02-09" and detail["profit_year"] == "2025-12-31"
+    assert any("fiscal year to Dec 31, 2025" in n for n in detail["notes"])
     assert six["line"] == "No auditor, restatement or leadership filing in the last 120 days."
     assert seven["value"] == 1.2 and seven["detail"]["as_of"] == TODAY
     assert view["counts"] == {"names": 5, "scored": 3, "passing": 1, "flagged": 1, "no_data": 2}
