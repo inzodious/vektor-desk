@@ -7,7 +7,7 @@ import { accountLabel, useLive } from '../live/context.js';
 import { postJson, useApi } from '../lib/api.js';
 import { economy } from '../lib/economy.js';
 import { usd } from '../lib/format.js';
-import { AMOUNT, FUNDING, WHY, draftOf, fit, ideas, inAYear, onSale, planHolds, startAt } from '../lib/ideas.js';
+import { AMOUNT, FUNDING, WHY, draftOf, fit, ideas, inAYear, onSale, planHolds, spendable, startAt } from '../lib/ideas.js';
 import { cleanSymbol } from '../lib/research.js';
 import { useConsole } from '../research/consoleContext.js';
 import { useDeck } from '../today/context.js';
@@ -98,10 +98,9 @@ function YearBar({ row, amount }) {
 }
 
 // ---------- try it before he commits ----------
-function Try({ row, amount, setAmount, account, setAccount, accounts, funding, setFunding, holds, watched, onWatched }) {
+function Try({ row, amount, setAmount, account, setAccount, accounts, funding, setFunding, holds, ready, watched, onWatched }) {
   const { openConsole } = useConsole();
   const { reload } = useDeck();
-  const ready = useLive().cash;
   const v = useFit({ kind: 'buy', side: 'buy', symbol: row.symbol, amount_usd: amount, account, funding });
   const [step, setStep] = useState('look');
   const [why, setWhy] = useState('');
@@ -149,7 +148,7 @@ function Try({ row, amount, setAmount, account, setAccount, accounts, funding, s
       <div className="id-with">
         <Combo label="Pay with" options={FUNDING} value={funding} onChange={setFunding} />
         {accounts.length > 1 ? <Combo label="In" options={accounts} value={account} onChange={setAccount} /> : null}
-        {funding === 'cash' && ready > 0 ? <small className="muted">{usd(ready)} ready</small> : null}
+        {funding === 'cash' ? <small className="muted">{ready > 0 ? `${usd(ready)} ready` : 'None ready today'}</small> : null}
       </div>
       <YearBar row={row} amount={amount} />
       <Lamps v={v.fit} error={v.error} stale={v.stale} />
@@ -309,7 +308,8 @@ export default function Ideas() {
   const rows = useMemo(() => [...extra, ...(v?.rows || [])], [extra, v]);
   const sel = rows.find((r) => r.key === picked) || rows[0] || null;
   const funding = paid ?? (plan.starts ? 'deposit' : 'cash');
-  const amount = set ?? startAt(cash);
+  const ready = spendable(sales.data, cash);
+  const amount = set ?? startAt(ready);
   const account = chosen || accounts[0]?.v || 'individual';
   const watched = new Set((watch.data?.symbols || []).map((s) => s.symbol));
 
@@ -348,7 +348,7 @@ export default function Ideas() {
         <p className="id-starts" data-testid="ideas-starts">
           <Icon name="flag" />
           <span>
-            <b>New money starts {plan.starts}.</b> Nothing to buy before then, so play with these all you like.
+            <b>New money starts {plan.starts}.</b> Until then your steps on Today cover every buy, so play with these all you like.
           </span>
         </p>
       ) : null}
@@ -363,7 +363,7 @@ export default function Ideas() {
               <Row key={r.key} row={r} on={r === sel} sale={sale[r.symbol]} onPick={() => setPicked(r.key)} />,
               r === sel ? (
                 <li key="try" className="id-side">
-                  <Try key={r.key} row={r} amount={amount} setAmount={setAmount} account={account} setAccount={setChosen} accounts={accounts} funding={funding} setFunding={setFunding} holds={plan.why[r.symbol]} watched={watched.has(r.symbol)} onWatched={watch.reload} />
+                  <Try key={r.key} row={r} amount={amount} setAmount={setAmount} account={account} setAccount={setChosen} accounts={accounts} funding={funding} setFunding={setFunding} holds={plan.why[r.symbol]} ready={ready} watched={watched.has(r.symbol)} onWatched={watch.reload} />
                 </li>
               ) : null,
             ])}

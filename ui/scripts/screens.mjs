@@ -22,6 +22,7 @@ const SHOTS = [
     full: true,
     act: async (p) => {
       await p.locator('[data-row="D"] .wi-row').click();
+      await p.locator('[data-add="crash"]').click();
       await p.getByTestId('whatif-keep').click();
       await p.waitForTimeout(900);
     },

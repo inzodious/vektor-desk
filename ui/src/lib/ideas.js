@@ -64,6 +64,9 @@ export function onSale(d) {
   return out;
 }
 
+// ---------- cash a buy can use today ----------
+export const spendable = (d, cash) => num(d?.cash?.spendable_usd) ?? num(cash) ?? 0;
+
 // ---------- when his plan starts new money, and what it says about a name ----------
 export function planHolds(d, now = new Date()) {
   const from = d?.cash?.new_money_starts;

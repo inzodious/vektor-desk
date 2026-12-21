@@ -5,7 +5,7 @@ import waiting from '../fixtures/opportunities.wait.json';
 import clear from '../fixtures/preflight.json';
 import blocked from '../fixtures/preflight.margin.json';
 import washed from '../fixtures/preflight.wash.json';
-import { draftOf, fit, ideas, inAYear, lampWords, onSale, planHolds, startAt } from './ideas.js';
+import { draftOf, fit, ideas, inAYear, lampWords, onSale, planHolds, spendable, startAt } from './ideas.js';
 
 describe('names worth a look', () => {
   const v = ideas(sent);
@@ -52,6 +52,7 @@ describe('trying an amount', () => {
     expect(startAt(142)).toBe(100);
     expect(startAt(9000)).toBe(500);
     expect(startAt(0)).toBe(500);
+    expect([spendable({ cash: { spendable_usd: 0, free_usd: 900 } }, 900), spendable({ cash: {} }, 142), spendable(null, null)]).toEqual([0, 142, 0]);
   });
 
   it('reads the rules in plain words', () => {

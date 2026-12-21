@@ -281,7 +281,7 @@ test('a broken rule is named before he adds the idea', async ({ page }) => {
 
 test('before new money starts the page says when, and why the plan holds a name', async ({ page }) => {
   await page.goto('/ideas?scenario=wait');
-  await expect(page.getByTestId('ideas-starts')).toHaveText('New money starts Dec 1. Nothing to buy before then, so play with these all you like.');
+  await expect(page.getByTestId('ideas-starts')).toHaveText('New money starts Dec 1. Until then your steps on Today cover every buy, so play with these all you like.');
   const box = page.getByTestId('try');
   await expect(box.getByRole('button', { name: /Pay with/ })).toContainText('My next deposit');
   await expect(box.getByTestId('try-holds')).toHaveCount(0);

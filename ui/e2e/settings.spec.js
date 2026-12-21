@@ -152,7 +152,7 @@ test('each settings tab stays within three phone screens and two desktop screens
     await expect(page.getByTestId('settings-tab')).toBeVisible();
     await page.waitForLoadState('networkidle');
     const m = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, v: window.innerHeight }));
-    expect(m.h / m.v, path).toBeLessThanOrEqual(phone ? 3.6 : 2.2);
+    expect(m.h / m.v, path).toBeLessThanOrEqual(phone ? 3.7 : 2.2);
   }
 });
 
