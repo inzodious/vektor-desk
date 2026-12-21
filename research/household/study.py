@@ -8,6 +8,8 @@ import numpy as np
 
 SPEND, INCOME = {}, {}
 POLICY = {"fixed": 0, "guarded": 1, "sweep": 2}
+HELD = {"sold as planned": {}, "holds it all": dict(big_sell=0.0, big_trim_at=0.0), "holds it all, trims at 15%": dict(big_sell=0.0)}
+EXTRA = {"cushion": 2500.0}
 N = 40000
 
 
@@ -116,21 +118,34 @@ def income_check():
     return rows
 
 
-def largest_transfer(target=0.95):
+def held():
+    rows = []
+    for ck, c in CASES.items():
+        for sk, s in SPEND.items():
+            for ik, i in INCOME.items():
+                for name, over in HELD.items():
+                    out, _ = h.run(N, **c, **s, **i, policy=1, **over)
+                    rows.append({"market": ck, "spending": sk, "income": ik, "big_stock": name} | h.summary(out))
+    return rows
+
+
+def largest_transfer(paths=20000, months=6):
     rows = []
     for sk, s in SPEND.items():
-        for ik in ("stay_put", "typical", "active"):
-            for window, col, limit in (("first year", "carried_first12", 1), ("to 35", "carry_months", 2)):
-                lo, hi = 0.0, 6000.0
-                worst = float((h.run(N, **s, **INCOME[ik], transfer=0.0)[0][:, h.COL[col]] <= limit).mean())
-                if worst < target:
-                    rows.append({"spending": sk, "income": ik, "window": window, "largest": None, "p_at_zero": worst})
-                    continue
-                for _ in range(11):
+        for cushion in (0.0, EXTRA["cushion"]):
+            for sure in (0.5, 0.8, 0.95):
+                over = dict(**s, **INCOME["typical"], cash_start=h.DEFAULTS["cash_start"] + cushion, layoff=0.0)
+
+                def ok(amount, over=over):
+                    return float((h.run(paths, transfer=amount, **over)[0][:, h.COL["carry_months"]] <= months).mean())
+
+                lo, hi, start = 0.0, 6000.0, ok(0.0)
+                for _ in range(9):
                     mid = (lo + hi) / 2
-                    ok = (h.run(N, **s, **INCOME[ik], transfer=mid)[0][:, h.COL[col]] <= limit).mean() >= target
-                    lo, hi = (mid, hi) if ok else (lo, mid)
-                rows.append({"spending": sk, "income": ik, "window": window, "largest": round(lo / 25) * 25, "p_at_zero": worst})
+                    lo, hi = (mid, hi) if ok(mid) >= sure else (lo, mid)
+                rows.append(
+                    {"spending": sk, "cushion": cushion, "sure": sure, "largest": round(lo / 50) * 50 if start >= sure else None, "sure_at_zero": start}
+                )
     return rows
 
 
@@ -219,6 +234,7 @@ def levers():
         "no job-loss risk": dict(layoff=0.0),
         "job-loss risk doubled": dict(layoff=0.12),
         "rent $600 a month higher": dict(rent=h.DEFAULTS["rent"] + 600),
+        "card rate 10 points lower": dict(apr=h.DEFAULTS["apr"] - 0.10),
         "inflation 4.5%": dict(infl=0.045),
         "one-time $25K in 2028": dict(lump_month=18, lump=25000.0),
     }
@@ -244,6 +260,7 @@ def levers():
 
 JOBS = {
     "grid": grid,
+    "held": held,
     "mixes": mixes,
     "deferral": deferral,
     "income_check": income_check,
@@ -260,6 +277,7 @@ if __name__ == "__main__":
     cases = h.load(folder)["cases"]
     SPEND.update(cases["spending"])
     INCOME.update(cases["income"])
+    EXTRA.update(cases.get("extra", {}))
     dest.mkdir(parents=True, exist_ok=True)
     for name in names:
         t = time.time()

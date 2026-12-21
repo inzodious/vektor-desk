@@ -699,6 +699,7 @@ def summary(out):
         "p35": float((hit <= M35).mean()),
         "p36": float((hit <= M35 + 12).mean()),
         "p37": float((hit <= M35 + 24).mean()),
+        "p38": float((hit <= M35 + 36).mean()),
         "p40": float((hit <= M35 + 60).mean()),
         "p45": float((hit <= M35 + 120).mean()),
         "p35_real": float((out[:, COL["hit_real"]] <= M35).mean()),

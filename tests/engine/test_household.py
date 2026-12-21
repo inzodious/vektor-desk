@@ -50,3 +50,22 @@ def test_more_spending_and_job_loss_both_push_the_date_back(lab):
 
     assert age(spend_level=1500.0) < age(spend_level=2500.0)
     assert age(layoff=0.0) <= age(layoff=0.0, force_layoff_month=8, force_layoff_len=12)
+
+
+def test_the_wide_run_reads_each_row_and_names_its_answers(lab):
+    sweep = importlib.import_module("sweep")
+    rng = np.random.default_rng(3)
+    low, high = (np.array([d[i] for d in sweep.DIMS.values()]) for i in (0, 1))
+    x = low + (high - low) * rng.random((60, len(low)))
+    y = np.array([sweep.one(row, 60) for row in x])
+    assert y.shape == (60, len(sweep.KEYS)) and (y[:, 0] <= y[:, 3]).all() and (y[:, 3] <= y[:, 4]).all()
+    out = sweep.summary(x, y)
+    assert out["scenarios"] == 60 and any(k.endswith("a month") for k in out["card_by_transfer"])
+
+
+def test_a_kept_stock_is_a_case_of_its_own(lab):
+    study = importlib.import_module("study")
+    study.SPEND.update(a={"spend_level": 2000.0})
+    study.INCOME.update(b={"move_rate": 0.1})
+    study.N = 60
+    assert {r["big_stock"] for r in study.held()} == set(study.HELD)

@@ -17,13 +17,14 @@ CHOICES = {
     "save_share": (0.0, 1.0),
     "k401_pct": (0.03, 0.204),
     "big_sell": (0.0, 1.0),
-    "sweep": (0.0, 1.0),
+    "policy": (0.0, 3.0),
+    "transfer": (0.0, 4500.0),
     "rent": (900.0, 1800.0),
     "tech_share": (0.0, 0.4),
 }
-WORLD = {"real_ret": (0.0, 0.08), "infl": (0.015, 0.05), "layoff": (0.02, 0.14), "out_median": (2.0, 7.0), "apr": (0.18, 0.29)}
+WORLD = {"real_ret": (0.0, 0.08), "infl": (0.015, 0.05), "layoff": (0.02, 0.14), "out_median": (2.0, 7.0), "apr": (0.24, 0.32)}
 DIMS = CHOICES | WORLD
-KEYS = ["p35", "p36", "p37", "p40", "med_hit", "at35_p10", "at35_p50", "at35_p90", "net35_p50", "carry_mean", "interest_mean", "sold_share", "dd_p90"]
+KEYS = ["p35", "p36", "p37", "p38", "p40", "med_hit", "at35_p10", "at35_p50", "at35_p90", "net35_p50", "carry_mean", "interest_mean", "sold_share", "dd_p90"]
 
 
 def draw(n, seed=7):
@@ -38,13 +39,10 @@ def one(row, paths):
     out, _ = h.run(
         paths,
         split=split / split.sum(),
-        policy=2 if x["sweep"] > 0.5 else 1,
+        policy=min(2, int(x["policy"])),
         jump_month=round(x["double_month"]) if x["double"] > 0.5 else -1,
         move_floor=0.0,
-        **{
-            k: x[k]
-            for k in ("spend_level", "move_rate", "move_raise", "save_share", "k401_pct", "big_sell", "rent", "real_ret", "infl", "layoff", "out_median", "apr")
-        },
+        **{k: x[k] for k in DIMS if k not in ("policy", "double_month", "double", "tech_share")},
     )
 
     def c(name):
@@ -55,6 +53,7 @@ def one(row, paths):
         (hit <= 78).mean(),
         (hit <= 90).mean(),
         (hit <= 102).mean(),
+        (hit <= 114).mean(),
         (hit <= 138).mean(),
         np.median(hit),
         *np.percentile(c("at35"), (10, 50, 90)),
@@ -82,28 +81,39 @@ def importance(x, y, bins=24):
 
 
 def summary(x, y):
-    p35, hit = y[:, 0], y[:, 4]
-    named = {n: i for i, n in enumerate(DIMS)}
-    real = np.abs(x[:, named["real_ret"]] - 0.035) < 0.012
+    at, col = {n: i for i, n in enumerate(DIMS)}, {n: i for i, n in enumerate(KEYS)}
+    near = np.abs(x[:, at["real_ret"]] - 0.035) < 0.012
 
     def pick(m):
         if not m.any():
             return {"n": 0}
-        return {"n": int(m.sum()), "p35": round(float(p35[m].mean()), 4), "median_age": round(float(28 + (6.5 + np.median(hit[m])) / 12), 2)}
+        odds = {k: round(float(y[m, col[k]].mean()), 4) for k in ("p35", "p36", "p37", "p38")}
+        return {"n": int(m.sum()), **odds, "median_age": round(float(28 + (6.5 + np.median(y[m, col["med_hit"]])) / 12), 2)}
 
-    s, d, r = x[:, named["spend_level"]], x[:, named["double"]] > 0.5, x[:, named["move_rate"]]
-    cells = {}
+    spend, doubles, moves = x[:, at["spend_level"]], x[:, at["double"]] > 0.5, x[:, at["move_rate"]] > 0.3
+    policy, transfer = np.minimum(2, x[:, at["policy"]].astype(int)), x[:, at["transfer"]]
+    cells, cards = {}, {}
     for lo, hi in ((2000, 2600), (2600, 3400), (3400, 4600)):
-        for doubles in (False, True):
-            for moves in (False, True):
-                name = f"spending {lo} to {hi}, {'doubles' if doubles else 'no doubling'}, {'moves often' if moves else 'moves rarely'}"
-                cells[name] = pick(real & (s >= lo) & (s < hi) & (d == doubles) & ((r > 0.3) == moves))
+        band = (spend >= lo) & (spend < hi)
+        for d in (False, True):
+            for m in (False, True):
+                name = f"spending {lo} to {hi}, {'doubles' if d else 'no doubling'}, {'moves often' if m else 'moves rarely'}"
+                cells[name] = pick(near & band & (doubles == d) & (moves == m))
+        for k, rule in enumerate(("fixed", "guarded", "sweep")):
+            for a, b in ((0, 1500), (1500, 3000), (3000, 4500)):
+                m = band & (policy == k) & (transfer >= a) & (transfer < b)
+                if m.any():
+                    seen = {n: round(float(np.median(y[m, col[n]])), 1) for n in ("carry_mean", "interest_mean", "net35_p50")}
+                    cards[f"spending {lo} to {hi}, {rule}, {a} to {b} a month"] = {"n": int(m.sum()), **seen}
+    keep = x[:, at["big_sell"]]
     return {
         "scenarios": len(x),
-        "p35_importance": importance(x, p35),
-        "age_importance": importance(x, 28 + (6.5 + hit) / 12),
-        "carry_importance": importance(x, y[:, 9]),
+        "p35_importance": importance(x, y[:, col["p35"]]),
+        "age_importance": importance(x, 28 + (6.5 + y[:, col["med_hit"]]) / 12),
+        "carry_importance": importance(x, y[:, col["carry_mean"]]),
         "cells_near_base_market": cells,
+        "card_by_transfer": cards,
+        "big_stock_near_base_market": {"keeps 80% or more": pick(near & (keep < 0.2)), "sells 80% or more": pick(near & (keep > 0.8))},
     }
 
 
