@@ -160,7 +160,8 @@ def test_the_browser_version_runs_on_what_the_route_answers(tmp_path):
         f"const {{ data, cases }} = JSON.parse(readFileSync({json.dumps(str(sent))}));const engine = engineFor(data, {{ paths: 400 }});"
         "const said = cases.spending.map((c) => engine.answer({ ...c.over, policy: 1 }));let odd = '';"
         "try { engine.answer({ wage: 1 }) } catch (e) { odd = e.message }"
-        "console.log(JSON.stringify({ said, odd, few: engine.answer({ ...cases.spending[0].over, policy: 1 }, 100).paths }))"
+        "const [sooner, later] = [44, 46].map((age) => engine.answer({ ...cases.spending[0].over, policy: 1 }, 400, age));"
+        "console.log(JSON.stringify({ said, sooner, later, odd, few: engine.answer({ ...cases.spending[0].over, policy: 1 }, 100).paths }))"
     )
     ran = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, timeout=120, check=False)
     assert ran.returncode == 0, ran.stderr
@@ -169,5 +170,9 @@ def test_the_browser_version_runs_on_what_the_route_answers(tmp_path):
     assert (now["paths"], out["few"], out["odd"]) == (400, 100, "The model has no wage.")
     assert less["share"] >= now["share"] and less["mid"]["age"] < now["mid"]["age"] and less["net"] > now["net"]
     assert now["early"]["month"] <= now["mid"]["month"] and 37 < now["mid"]["age"] < 57
+    came = [m for m in now["arrive"] if m is not None]
+    assert len(now["arrive"]) == 100 and came == sorted(came) and now["arrive"][: len(came)] == came and came[49] <= now["mid"]["month"] <= came[50]
+    assert abs(sum(m <= 96 for m in came) - 100 * now["share"]) <= 1
+    assert out["sooner"]["share"] <= now["share"] <= out["later"]["share"] and out["sooner"]["arrive"] == now["arrive"]
     assert [line["month"] for line in now["lines"][:2]] == [5, 11] and now["lines"][-1]["month"] >= 96 + 30
     assert all(line["p10"] <= line["p50"] <= line["p90"] for line in now["lines"])

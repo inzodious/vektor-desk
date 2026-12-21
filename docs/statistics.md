@@ -926,7 +926,7 @@ Code: `desk.engine.household`, served by `GET /api/engine/household`. The desk k
 | Load | `PUT /api/engine/household` with the simulator's `inputs.json`. Every number the model reads must be there (`KEYS`), or it is refused with the reason. The last 10 files are kept; `sources` and other notes are dropped |
 | Take back | `DELETE /api/engine/household` removes the newest file and serves the one before: `{ok, removed, serving}`. 404 when none is loaded |
 | Read | `GET /api/engine/household`: `{status, note, as_of, version, starts, market, cases {spending, income: [{key, name, over}]}, data}` |
-| Run | `const engine = engineFor(data)` once (from `research/household/household.mjs`), then `engine.answer({...spending.over, ...income.over, policy, transfer, real_ret})` on every move. A name the model does not know is refused |
+| Run | `const engine = engineFor(data)` once (from `research/household/household.mjs`), then `engine.answer({...spending.over, ...income.over, policy, transfer, real_ret})` on every move. A name the model does not know is refused. `engine.answer(over, count, age)` asks for another goal age without drawing again |
 | From the plan | Target, birth date and goal age. `data.mark` is the goal's month counted from `starts`, `data.age_months` his age in months at `starts` |
 | From the desk | US market months since 1950, less the file's inflation |
 | Not ready | No file, no goal in the plan, or no market history. `note` says which. A file older than 45 days still runs and says so |
@@ -954,6 +954,7 @@ A month of -1 means the event does not happen. A file need not carry the crash a
 |---|---|
 | `share`, `near` | Share of lives at the target by the goal age, and within two years after it |
 | `early`, `mid`, `late` | `{month, age}` where a quarter, half and three quarters have arrived. Null past the end (`months`, 240) |
+| `arrive` | 100 arrival months taken evenly through the sorted lives, null for one that has not arrived by the end. `ageAt(data, month)` turns a month into his age |
 | `lines[]` | `{month, p10, p50, p90}` every six months to three years past the goal, in dollars of that day |
 | `net` | The middle life at the goal age after cash and card |
 | `sent`, `carried`, `interest` | Up to the goal age: the average sent a month, months with a card balance, and what the card charged |
