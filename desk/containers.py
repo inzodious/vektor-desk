@@ -151,10 +151,16 @@ def tailnet(cfg: Config) -> dict:
 # ---- Why the eval session is waiting ----
 
 EVAL_STOPPED = "eval: remote control stopped"
-SIGN_IN = re.compile(r"log ?in|sign(ed)? ?in|oauth|credential|full-scope|unauthori[sz]ed|401|expired", re.I)
+EVAL_FIRST = "next try in 1 min"
+SIGN_IN = re.compile(
+    r"not logged in|log ?in required|please (run )?/?login|auth(entication)? (failed|error|required)|oauth\S* token\b.*\b(expired|invalid|revoked)"
+    r"|token (has )?(expired|been revoked|is invalid)|full-scope|unauthori[sz]ed|\b401\b|invalid (api key|credentials|grant)",
+    re.I,
+)
+STAMP = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\S*Z\s+")
 
 
-def eval_waiting(cfg: Config) -> str | None:
+def eval_waiting(cfg: Config) -> dict | None:
     lines = [ln for ln in (_text(folder(cfg) / "eval.log") or "").splitlines() if ln.strip()]
     if not lines or EVAL_STOPPED not in lines[-1]:
         return None
@@ -163,11 +169,16 @@ def eval_waiting(cfg: Config) -> str | None:
         if EVAL_STOPPED in line:
             break
         before.append(line)
+    first = next((ln for ln in reversed(lines) if EVAL_STOPPED in ln and EVAL_FIRST in ln), None)
+    stamp = STAMP.match(first or "")
+    log = [STAMP.sub("", ln)[:200] for ln in reversed(before[:3])]
     if any(SIGN_IN.search(line) for line in before):
-        return (
+        words = (
             "The eval session's Claude sign-in no longer works. To bring it back, run docker exec -it vektor-desk-eval claude auth login in the TrueNAS shell."
         )
-    return "The eval session's Remote Control stopped; it tries again by itself, at least every 30 minutes."
+    else:
+        words = "The eval session's Remote Control stopped; it tries again by itself, at least every 30 minutes."
+    return {"words": words, "since": f"{stamp.group(1)}Z" if stamp else None, "log": log}
 
 
 # ---- What the app sees ----
@@ -225,8 +236,10 @@ def status(cfg: Config, now: datetime | None = None) -> dict:
                 "container": f"{PREFIX}{name}",
                 **row,
                 "restarted_alone": alone and waiting is None,
-                "waiting": waiting,
-                "words": waiting or words,
+                "waiting": waiting["words"] if waiting else None,
+                "waiting_since": waiting["since"] if waiting else None,
+                "waiting_log": waiting["log"] if waiting else [],
+                "words": waiting["words"] if waiting else words,
             }
         )
     link = tailnet(cfg)

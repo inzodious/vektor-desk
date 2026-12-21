@@ -179,7 +179,9 @@ def nightly(cfg: Config, now: datetime | None = None) -> dict:
     at = now.isoformat(timespec="seconds")
     host = _read(run_dir(cfg) / "box" / "nightly.json") or {}
     if host.get("night") == night and host.get("complete") and (host.get("backup") or {}).get("ok"):
-        return {"ok": True, "night": night, "at": at, "skipped": "The box took tonight's backup to the backup pool itself."}
+        out = {"ok": True, "night": night, "at": at, "skipped": "The box took tonight's backup to the backup pool itself."}
+        _write(nightly_file(cfg), out)
+        return out
     size = sum(db.stat().st_size for db in cfg.data_dir.glob("*.db"))
     folder = nightly_dir(cfg)
     folder.mkdir(parents=True, exist_ok=True)

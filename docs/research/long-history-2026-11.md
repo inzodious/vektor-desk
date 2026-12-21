@@ -1,5 +1,7 @@
 # Long-history strategy study (2026-11)
 
+> **Corrected 2026-12-21.** Sector momentum does not hold up on real sector funds. On the eleven SPDRs the paper strategy uses, after fees and trading cost and before tax, it returned 10.5% a year against 10.6% for the S&P 500 fund (2005 to 2026-11), and 0.7 points a year less since 2010. It was ahead in 9 of 22 calendar years, and 1 of 36 versions of the rule was ahead since 2010. The rows below describe research industry portfolios, which hold many small companies the funds do not. Read "Promising" and "Robust family" as withdrawn.
+
 Baseline: the whole US stock market, bought and held (10.96% a year, 1990-01 to 2026-09).
 Data: Ken French portfolios and factors (1926-07 to 2026-09, daily and monthly) and FRED rates, all public. Code: `research/long_history/` (`run.sh` fetches, runs and writes JSON).
 Every return is after fund fees and 0.05% trading cost per side. Leveraged funds include daily reset, borrowing at T-bill + 1.5%, and fund fees.
@@ -19,8 +21,8 @@ Every return is after fund fees and 0.05% trading cost per side. Leveraged funds
 
 | Idea | 1927-89 | 1990-2026 | 2010-26 | Worst drop (baseline -50%) | Verdict |
 |---|---|---|---|---|---|
-| Sector momentum: top 3 of 12 industries by 12-1 month return, monthly | +3.2 | +2.6 | +1.6 | -39% | Promising: ahead in all 10 decades; paper first |
-| Same idea, 54 variants (12/30/49 industries, 6/9/12 months, top 2 to 12) | +1.4 to +7.6 | -0.5 to +6.2 | -1.8 to +3.4 | -39% to -61% | Robust family: 52 of 54 ahead 1990-2026, all 54 ahead since 2000, 42 of 54 since 2010 |
+| Sector momentum: top 3 of 12 industries by 12-1 month return, monthly | +3.2 | +2.6 | +1.6 | -39% | Withdrawn 2026-12-21: no edge on real funds |
+| Same idea, 54 variants (12/30/49 industries, 6/9/12 months, top 2 to 12) | +1.4 to +7.6 | -0.5 to +6.2 | -1.8 to +3.4 | -39% to -61% | Withdrawn 2026-12-21. Research portfolios only: 52 of 54 ahead 1990-2026, all 54 ahead since 2000, 42 of 54 since 2010 |
 | Sector momentum after taxes, taxable account | | +2.2 | | | Still ahead after tax |
 | 2x S&P with a 10-month trend exit to T-bills | +2.1 | +2.5 | -0.7 | -36% (1929 era: -76%) | Lumpy: all the gain came from dodging 2000-02 and the 1950s; no |
 | 3x S&P with trend exit | +3.6 | +5.3 | +2.5 | -51% (1929 era: -93%) | Too fragile; no |
