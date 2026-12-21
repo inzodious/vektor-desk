@@ -570,6 +570,7 @@ class Book:
     lots: list[dict] = field(default_factory=list)
     realized: list[dict] = field(default_factory=list)
     notes: dict[tuple[str, str], str] = field(default_factory=dict)
+    oversold: dict[tuple[str, str], tuple[float, str]] = field(default_factory=dict)
     derived: int = 0
     skipped: int = 0
     settled: int = 0
@@ -625,7 +626,7 @@ def build_book(rows: list[dict], h: History, price=None) -> Book:
             lots[(acct, sym)].append(lot)
             buys.append({"account": acct, "symbol": sym, "date": day, "shares": qty, "lot": lot, "left": qty})
         elif kind in ("sell", "buy", "reinvest") and qty < 0:
-            _sell(lots, acct, sym, day, -qty, amount, method_of(sym, h.mutual), book, h)
+            _sell(lots, acct, sym, day, -qty, amount, method_of(sym, h.mutual), book)
         elif kind == "in_lieu" and amount > 0:
             held = lots.get((acct, sym)) or []
             first = held[0]["acquired"] if held else None
@@ -697,7 +698,7 @@ def _realized(acct, sym, acquired, sold, shares, proceeds, cost, method) -> dict
     }
 
 
-def _sell(lots, acct, sym, day, qty, proceeds, method, book, h) -> None:
+def _sell(lots, acct, sym, day, qty, proceeds, method, book) -> None:
     held = lots[(acct, sym)]
     if method == "average" and held:
         shares = sum(lot["shares"] for lot in held)
@@ -717,8 +718,9 @@ def _sell(lots, acct, sym, day, qty, proceeds, method, book, h) -> None:
             held.pop(0)
     if left > 1e-6:
         book.realized.append(_realized(acct, sym, None, day, left, proceeds * left / qty, None, method))
-        start = h.cover.get(acct, ("?", "?"))[0]
-        book.notes[(acct, sym)] = f"sold {left:g} more shares than the history holds, so they were bought before {start}"
+        before, _ = book.oversold.get((acct, sym), (0.0, day))
+        book.oversold[(acct, sym)] = (before + left, day)
+        book.notes.pop((acct, sym), None)
 
 
 def _scale(held: list[dict], ratio: float) -> None:

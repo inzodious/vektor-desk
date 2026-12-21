@@ -193,6 +193,27 @@ def test_a_split_between_the_year_end_and_the_share_count_does_not_double_the_mu
     assert again["detail"]["trailing_pe_now"] == 25.0 and again["detail"]["shares_day"] == "2026-10-20" and again["status"] == "pass"
 
 
+def test_the_price_note_names_the_day_each_year_was_really_priced(desk):
+    company(desk, "SOFTCO")
+    company(desk, "EUROCO")
+    with desk:
+        desk.execute("DELETE FROM fundamentals WHERE symbol='EUROCO' AND concept='shares_outstanding'")
+        counts = [("EUROCO", "shares_outstanding", None, y, int(y[:4]), "FY", "20-F", y, 100.0, "shares") for y in YEARS]
+        desk.executemany("INSERT INTO fundamentals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", counts)
+
+    def price(symbol):
+        return scorecard.score(desk, {"symbol": symbol}, scorecard.LIMITS, None, TODAY, set())["gates"][4]["detail"]
+
+    assert "a few weeks after the fiscal year end" in price("SOFTCO")["notes"][0]
+    euro = price("EUROCO")
+    assert [r["priced"] for r in euro["years"]] == [r["year"] for r in euro["years"]]
+    assert "the last day of the fiscal year, so" in euro["notes"][0] and "weeks" not in euro["notes"][0]
+    with desk:
+        desk.execute("DELETE FROM fundamentals WHERE symbol='SOFTCO' AND concept='shares_outstanding' AND period_end > '2025-01-01'")
+        desk.execute("INSERT INTO fundamentals VALUES ('SOFTCO', 'shares_outstanding', NULL, ?, 2025, 'FY', '10-K', ?, 95.0, 'shares')", (YEARS[-1], YEARS[-1]))
+    assert "the last day of the fiscal year or a few weeks after the fiscal year end" in price("SOFTCO")["notes"][0]
+
+
 def test_purchases_of_intangible_assets_count_as_capital_spending_and_the_note_says_so(desk):
     company(desk, "SOFTCO")
     plain = scorecard.score(desk, {"symbol": "SOFTCO"}, scorecard.LIMITS, None, TODAY, set())["gates"][4]["detail"]

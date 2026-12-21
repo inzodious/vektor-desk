@@ -1164,12 +1164,20 @@ def _modelled_check(out: Out, lots: list[dict], rows: list[dict]) -> Check:
         f"{a} {s}: lots {lot_sh.get((a, s), 0):g} vs held {held.get((a, s), 0):g}" for a, s in keys if abs(lot_sh.get((a, s), 0) - held.get((a, s), 0)) > 1e-3
     ]
     rebuilt = {lot["account"] for lot in lots if lot.get("quality") == "modelled"}
-    notes = [f"{a} {s} {text}" for (a, s), text in sorted((out.book.notes if out.book else {}).items()) if a in rebuilt]
+    book = out.book or broker.Book()
+    notes = [f"{a} {s} {text}" for (a, s), text in sorted(book.notes.items()) if a in rebuilt and (lot_sh.get((a, s)) or held.get((a, s)))]
+    old = [f"{a} {s} {n:g} shares, last on {day}" for (a, s), (n, day) in sorted(book.oversold.items()) if a in rebuilt]
+    unknown = sorted({r["symbol"] for r in book.realized if r["cost"] is None and r["account"] in rebuilt and r["sold"][:4] == out.as_of[:4]})
     head = f"Lots rebuilt from the Fidelity history ({LOT_METHOD})"
     if not diffs and not notes:
         settled = sum(1 for lot in lots if lot.get("shares_from") == broker.BROKER)
         extra = f" {settled} bought with no share count in the activity took the broker's count from a later snapshot." if settled else ""
-        return Check("shares", "ok", f"{head} match holdings.{extra}", "Tax lots rebuilt from your Fidelity history match what you hold.")
+        if old:
+            extra += f" Sold beyond the start of the history, which changes no lot held today: {'; '.join(old[:5])}."
+        say = "Tax lots rebuilt from your Fidelity history match what you hold."
+        if unknown:
+            say += f" This year's gain on {heal.listed(unknown)} is unknown, because the shares were bought before that history starts."
+        return Check("shares", "ok", f"{head} match holdings.{extra}", say)
     body = "; ".join(diffs[:8] + notes[:5])
     return Check(
         "shares",
