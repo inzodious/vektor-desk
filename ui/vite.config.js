@@ -62,7 +62,7 @@ export default defineConfig(() => {
   const api = process.env.DESK_API || 'http://127.0.0.1:8000';
   return {
     plugins: [react(), ...(fixtures ? [fixtureApi()] : [])],
-    server: fixtures ? {} : { proxy: { '/api': api } },
+    server: { fs: { allow: ['..'] }, ...(fixtures ? {} : { proxy: { '/api': api } }) },
     preview: fixtures ? {} : { proxy: { '/api': api } },
     build: { outDir: 'dist', emptyOutDir: true },
     test: {

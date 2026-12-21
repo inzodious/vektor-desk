@@ -40,17 +40,17 @@ function Rocket() {
   );
 }
 
-function caption(j, i, goal) {
+function caption(j, i, goal, waiting) {
   const s = j.stops[i];
   if (s.done) return { head: `${s.name} is behind you`, text: 'Passed. Tap a planet ahead to see when you reach it.' };
   const last = i === j.stops.length - 1;
-  const when = s.when ? `about ${s.when}` : 'not in view yet';
+  const when = s.when ? `about ${s.when}` : waiting ? 'working it out' : 'not in view yet';
   const span = s.early && s.late && s.early !== s.late ? `Half of the futures land between ${s.early} and ${s.late}.` : null;
   return { head: `${s.name}: ${when}`, text: [last && goal ? `The goal${goal}.` : null, i === j.next ? `${usd(j.left)} to go.` : null].filter(Boolean).join(' '), span };
 }
 
 // ---------- the scene ----------
-export function FlightPath({ j, goal }) {
+export function FlightPath({ j, goal, waiting = false }) {
   const [pick, setPick] = useState(null);
   const at = pick ?? j.next ?? j.stops.length - 1;
   const ship = curve(j.at);
@@ -58,7 +58,7 @@ export function FlightPath({ j, goal }) {
   const back = curve(Math.max(0, j.at - 0.15));
   const tilt = (Math.atan2((ahead.x - back.x) * 5.2, (back.y - ahead.y) * 2.2) * 180) / Math.PI;
   const paths = useMemo(() => ({ flown: curvePath(0, j.at), left: curvePath(j.at, j.stops.length) }), [j]);
-  const say = caption(j, at, goal);
+  const say = caption(j, at, goal, waiting);
   return (
     <div className="fpath" data-testid="flight-path" data-at={j.at.toFixed(2)}>
       <div className="fpath-sky">
@@ -77,7 +77,7 @@ export function FlightPath({ j, goal }) {
             <button key={s.value} type="button" className={`fpath-stop${i === at ? ' on' : ''}${s.done ? ' done' : ''}`} style={{ left: `${p.x}%`, top: `${p.y}%`, '--z': 0.8 + i * 0.11 }} aria-pressed={i === at} data-stop={s.value} onClick={() => setPick(i)}>
               <Planet look={PLANETS[i % PLANETS.length]} done={s.done} />
               <b>{s.name}</b>
-              <small>{s.done ? 'Passed' : s.when || 'Later'}</small>
+              <small>{s.done ? 'Passed' : s.when || (waiting ? '\u00a0' : 'Later')}</small>
             </button>
           );
         })}

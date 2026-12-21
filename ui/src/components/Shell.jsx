@@ -136,13 +136,15 @@ function WorkshopBar({ workers }) {
           All of the Workshop
         </Link>
       )}
-      <nav className="wbar-areas" aria-label="Workshop areas">
-        {AREAS.map((a) => (
-          <NavLink key={a.key} to={a.path}>
-            {a.title}
-          </NavLink>
-        ))}
-      </nav>
+      {index ? null : (
+        <nav className="wbar-areas" aria-label="Workshop areas">
+          {AREAS.map((a) => (
+            <NavLink key={a.key} to={a.path}>
+              {a.title}
+            </NavLink>
+          ))}
+        </nav>
+      )}
       <div className="wbar-tools">
         <WorkerChip data={workers} />
         <SetupChip />

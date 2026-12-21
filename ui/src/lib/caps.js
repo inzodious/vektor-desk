@@ -63,6 +63,8 @@ export function caps(d) {
   const noBuy = (Array.isArray(d?.no_buy) ? d.no_buy : []).filter((n) => n && typeof n.symbol === 'string' && n.symbol).map(guardRow);
   const top = Math.max(20, ...buckets.map((b) => Math.max(b.share, b.cap ?? 0, b.target ?? 0))) * 1.06;
   const over = buckets.filter((b) => b.status === 'over').length;
+  const allOver = over + alerts.filter((a) => !a.bucket && a.status === 'act').length;
+  const says = (n) => (n ? `${n} over ${n === 1 ? 'its cap' : 'their caps'}` : 'All inside');
   const open = alerts.filter((a) => a.status !== 'ok').length;
   return {
     plan: plainLine(d?.plan?.name),
@@ -72,7 +74,9 @@ export function caps(d) {
     top,
     over,
     open,
-    head: buckets.length ? (over ? `${over} over ${over === 1 ? 'its cap' : 'their caps'}` : 'All inside') : null,
+    allOver,
+    head: buckets.length ? says(over) : null,
+    allHead: buckets.length ? says(allOver) : null,
     note: !buckets.length && d?.plan ? plainLine(d.note) : null,
     empty: !buckets.length && !noBuy.length,
   };

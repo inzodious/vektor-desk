@@ -16,6 +16,7 @@ describe('buckets against their caps', () => {
       ['Cash', 'Inside', '0.9%', 'target 0%'],
     ]);
     expect(v.head).toBe('1 over its cap');
+    expect(v.allHead).toBe('2 over their caps');
     expect(v.plan).toBe('Sample flight plan');
   });
 
