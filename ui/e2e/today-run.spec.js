@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the Bridge shows today’s run stage by stage', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/bridge');
   const card = page.getByTestId('today-run');
   await expect(card.locator('.run-stage')).toHaveCount(5);
   await expect(card.getByTestId('run-head')).toHaveText('More to run today');
@@ -22,7 +22,7 @@ test('the Bridge shows today’s run stage by stage', async ({ page }) => {
 });
 
 test('in the evening the strip shows what ran and what is running', async ({ page }) => {
-  await page.goto('/?scenario=evening');
+  await page.goto('/bridge?scenario=evening');
   const card = page.getByTestId('today-run');
   await expect(card.getByTestId('run-head')).toHaveText('Running now');
   await expect(card.locator('[data-stage="mirror"]')).toHaveAttribute('data-state', 'ok');
@@ -38,7 +38,7 @@ test('a sixth stage sits on the same row as the others on a desktop', async ({ p
     const json = await res.json();
     await route.fulfill({ json: { ...json, stages: ['mirror', 'engine', 'review', 'desks', 'paper', 'overnight'] } });
   });
-  await page.goto('/');
+  await page.goto('/bridge');
   const stages = page.getByTestId('today-run').locator('.run-stage');
   await expect(stages).toHaveCount(6);
   await expect(stages.last()).toContainText('Overnight');
@@ -53,7 +53,7 @@ test('a sixth stage sits on the same row as the others on a desktop', async ({ p
 });
 
 test('a stopped scheduler is called out and All jobs opens Settings at the jobs card', async ({ page }) => {
-  await page.goto('/?scenario=down');
+  await page.goto('/bridge?scenario=down');
   const card = page.getByTestId('today-run');
   await expect(card.getByTestId('run-head')).toHaveText('Scheduler isn’t answering');
   await card.getByTestId('run-jobs').click();
@@ -63,7 +63,7 @@ test('a stopped scheduler is called out and All jobs opens Settings at the jobs 
 
 test('the strip stays off the Bridge when the jobs API is missing', async ({ page }) => {
   await page.route('**/api/jobs*', (route) => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
-  await page.goto('/');
+  await page.goto('/bridge');
   await expect(page.getByTestId('steps-due')).toBeVisible();
   await expect(page.getByTestId('today-run')).toHaveCount(0);
 });

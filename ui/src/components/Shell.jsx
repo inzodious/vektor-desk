@@ -4,9 +4,10 @@ import { HealthWatch } from './HealthWatch.jsx';
 import { MemoryStrip } from './MemoryStrip.jsx';
 import { WorkerStrip } from './WorkerStrip.jsx';
 import { Icon } from './Icon.jsx';
-import { AREAS, SETTINGS } from '../lib/areas.js';
+import { AREAS, FRONT, SETTINGS, WORKSHOP, frontOf } from '../lib/areas.js';
 import { clockState } from '../lib/clock.js';
 import { useApi } from '../lib/api.js';
+import { useWaiting } from '../today/waiting.js';
 import { useLive } from '../live/context.js';
 import { etTime } from '../lib/format.js';
 import { useTheme } from '../lib/theme.js';
@@ -94,38 +95,75 @@ export function WorkerChip({ data, dot = false }) {
   );
 }
 
-// ---------- nav ----------
-function NavLinks({ badges }) {
-  const { pathname } = useLocation();
-  return AREAS.map((a) => {
-    const inner = (
-      <>
-        <Icon name={a.key} />
-        <span className="long">{a.title}</span>
-        <span className="short">{a.short}</span>
-        {badges?.[a.key] ? <span className="badge">{badges[a.key]}</span> : null}
-      </>
-    );
-    if (a.path === '/') {
-      const here = pathname === '/';
-      return (
-        <Link key={a.key} to="/" title={a.title} aria-current={here ? 'page' : undefined}>
-          {inner}
-        </Link>
-      );
-    }
-    return (
-      <NavLink key={a.key} to={a.path} title={a.title}>
-        {inner}
-      </NavLink>
-    );
-  });
+// ---------- the four pages ----------
+function PageLink({ page, here, badge }) {
+  return (
+    <Link to={page.path} title={page.title} data-page={page.key} aria-current={here ? 'page' : undefined}>
+      <Icon name={page.key} />
+      <span>{page.title}</span>
+      {badge ? (
+        <span className="badge" data-testid="nav-badge">
+          {badge}
+          <span className="sr"> waiting</span>
+        </span>
+      ) : null}
+    </Link>
+  );
 }
 
-export function Shell({ badges }) {
+function PageLinks({ badge, withWorkshop = false }) {
+  const { pathname } = useLocation();
+  const at = frontOf(pathname);
+  return (
+    <>
+      {FRONT.map((p) => (
+        <PageLink key={p.key} page={p} here={at?.key === p.key} badge={p.key === 'today' ? badge : null} />
+      ))}
+      {withWorkshop ? <PageLink page={WORKSHOP} here={!at} /> : null}
+    </>
+  );
+}
+
+// ---------- the workshop's own bar ----------
+function WorkshopBar({ workers }) {
+  const { pathname } = useLocation();
+  const index = pathname.replace(/\/+$/, '') === WORKSHOP.path;
+  return (
+    <div className="wbar" data-testid="workshop-bar">
+      {index ? null : (
+        <Link className="wbar-back" to={WORKSHOP.path} data-testid="workshop-back">
+          <Icon name="workshop" />
+          All of the Workshop
+        </Link>
+      )}
+      <nav className="wbar-areas" aria-label="Workshop areas">
+        {AREAS.map((a) => (
+          <NavLink key={a.key} to={a.path}>
+            {a.title}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="wbar-tools">
+        <WorkerChip data={workers} />
+        <SetupChip />
+        <MarketClock />
+        <ConsoleButton />
+        <span className="gear-wrap">
+          <SettingsButton />
+          <WorkerChip data={workers} dot />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function Shell() {
   const { view, epoch } = useStart();
   const { pathname } = useLocation();
   const workers = useWorkers();
+  const waiting = useWaiting();
+  const front = frontOf(pathname);
+  const narrow = front || pathname.replace(/\/+$/, '') === WORKSHOP.path;
   const starting = view.mode === 'never' || view.mode === 'running';
   return (
     <>
@@ -139,33 +177,30 @@ export function Shell({ badges }) {
             Vektor <em>Desk</em>
           </b>
         </Link>
-        <nav className="nav" aria-label="Areas">
-          <NavLinks badges={badges} />
+        <nav className="nav pages" aria-label="Pages">
+          <PageLinks badge={waiting} />
         </nav>
         <div className="tools">
           <SymbolSearch />
-          <WorkerChip data={workers} />
-          <SetupChip />
-          <MarketClock />
-          <ConsoleButton />
           <ThemeButton />
-          <span className="gear-wrap">
-            <SettingsButton />
-            <WorkerChip data={workers} dot />
-          </span>
+          <Link className={`shop-btn${front ? '' : ' on'}`} to={WORKSHOP.path} aria-current={front ? undefined : 'page'} data-testid="workshop-open">
+            <Icon name="workshop" />
+            <span>Workshop</span>
+          </Link>
         </div>
       </header>
-      <main className="content" id="main" tabIndex={-1}>
+      <main className={`content${narrow ? ' front' : ''}`} id="main" tabIndex={-1}>
+        {front ? null : <WorkshopBar workers={workers} />}
         <StartBanner />
-        {pathname === '/' ? <MemoryStrip /> : null}
-        {pathname === '/' ? <WorkerStrip data={workers} /> : null}
+        {pathname === '/bridge' ? <MemoryStrip /> : null}
+        {pathname === '/bridge' ? <WorkerStrip data={workers} /> : null}
         {starting ? null : <HealthWatch />}
         <Fragment key={epoch}>
           <Outlet />
         </Fragment>
       </main>
-      <nav className="nav dock" aria-label="Areas, phone">
-        <NavLinks badges={badges} />
+      <nav className="nav dock" aria-label="Pages, phone">
+        <PageLinks badge={waiting} withWorkshop />
       </nav>
     </>
   );

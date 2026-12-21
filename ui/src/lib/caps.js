@@ -45,7 +45,7 @@ function alertRow(a, names) {
   const status = ALERT[a.status] ? a.status : 'ok';
   const share = num(a.share_pct);
   const cap = num(a.cap_pct);
-  return { id: a.id, name, kind: KIND[kind], status, chip: ALERT[status], number: share != null && cap != null ? `${P(share)} against ${whole(cap)}` : share != null ? P(share) : null, line: plainDays(a.line) };
+  return { id: a.id, name, kind: KIND[kind], bucket: kind === 'bucket', status, chip: ALERT[status], number: share != null && cap != null ? `${P(share)} against ${whole(cap)}` : share != null ? P(share) : null, line: plainDays(a.line) };
 }
 
 // ---------- wash guard ----------

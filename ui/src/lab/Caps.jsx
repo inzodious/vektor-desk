@@ -65,18 +65,19 @@ function Bucket({ b, top, onHover }) {
 }
 
 // ---------- the card ----------
-export function Caps() {
+export function Caps({ short = false }) {
   const api = useApi('/api/engine/caps', { every: 300000 });
   const [hover, setHover] = useState(null);
   const v = caps(api.data);
   if (v.empty && !v.note) return null;
+  const alerts = short ? v.alerts.filter((a) => a.status !== 'ok' && !a.bucket) : v.alerts;
   return (
     <section className="card caps" data-testid="caps">
       <div className="card-head">
-        <span className="tag">Buckets against their caps</span>
+        <span className="tag">{short ? 'Is any part too big?' : 'Buckets against their caps'}</span>
         <span className="acts">
           {v.head ? <span className={`chip${v.over ? ' watch' : ''}`}>{v.head}</span> : null}
-          {v.plan ? <span className="chip">{v.plan}</span> : null}
+          {v.plan && !short ? <span className="chip">{v.plan}</span> : null}
         </span>
       </div>
       {v.note ? <p className="empty-hint">{v.note}</p> : null}
@@ -107,11 +108,11 @@ export function Caps() {
           </div>
         </>
       ) : null}
-      {v.alerts.length ? (
+      {alerts.length ? (
         <div className="cap-alerts" data-testid="cap-alerts">
           <span className="kicker">Alerts</span>
           <div className="ns-list">
-            {v.alerts.map((a) => (
+            {alerts.map((a) => (
               <details className="ns-row undated" key={a.id} data-alert={a.id} data-status={a.status}>
                 <summary>
                   <span className="ns-main">

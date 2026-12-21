@@ -70,7 +70,7 @@ test('a broken desk.yaml shows a heads-up and the warnings', async ({ page }) =>
 // ---------- first day with real-shaped data ----------
 test('a first-day desk reads calmly on every page', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/?scenario=fresh');
+  await page.goto('/bridge?scenario=fresh');
   await expect(page.getByTestId('health-banner')).toHaveCount(0);
   await expect(page.getByTestId('steps-due')).toBeVisible();
   await page.getByTestId('open-holdings').click();

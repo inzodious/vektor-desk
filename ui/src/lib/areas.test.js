@@ -1,8 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { AREAS, PORTFOLIO_TABS, SETTINGS_TABS, STRATEGY_TABS, movedPath, settingsTabFor } from './areas.js';
+import { AREAS, BENCHES, FRONT, PORTFOLIO_TABS, SETTINGS_TABS, STRATEGY_TABS, findPages, frontOf, movedPath, settingsTabFor } from './areas.js';
 import { titleFor } from './useTitle.js';
 
 describe('menu', () => {
+  it('leads with four pages', () => {
+    expect(FRONT.map((p) => [p.title, p.path])).toEqual([['Today', '/'], ['Money', '/money'], ['What if', '/what-if'], ['Ideas', '/ideas']]);
+    expect(frontOf('/what-if/').key).toBe('whatif');
+    expect(frontOf('/bridge')).toBeNull();
+  });
+
+  it('keeps every other page in the Workshop, once', () => {
+    const paths = BENCHES.flatMap((b) => b.pages.map((p) => p.to));
+    expect(new Set(paths).size).toBe(paths.length);
+    [...PORTFOLIO_TABS, ...STRATEGY_TABS, ...SETTINGS_TABS].forEach((t) => expect(paths).toContain(t.to));
+    AREAS.forEach((a) => expect(paths.some((p) => p.startsWith(a.path))).toBe(true));
+  });
+
+  it('finds a page by any of its words', () => {
+    expect(findPages('')).toBe(BENCHES);
+    expect(findPages('wash').flatMap((b) => b.pages.map((p) => p.t))).toEqual(['Tax']);
+    expect(findPages('zzz')).toEqual([]);
+  });
+
   it('lists the six areas in order, with Settings off the menu', () => {
     expect(AREAS.map((a) => a.title)).toEqual(['Bridge', 'Results', 'Portfolio', 'Strategies', 'Decisions', 'Research']);
     expect(AREAS.some((a) => a.key === 'settings')).toBe(false);
@@ -55,7 +74,10 @@ describe('settingsTabFor', () => {
 
 describe('titleFor', () => {
   it('names the area in the tab title', () => {
-    expect(titleFor('/')).toBe('Bridge · Vektor Desk');
+    expect(titleFor('/')).toBe('Today · Vektor Desk');
+    expect(titleFor('/what-if')).toBe('What if · Vektor Desk');
+    expect(titleFor('/workshop')).toBe('Workshop · Vektor Desk');
+    expect(titleFor('/bridge')).toBe('Bridge · Vektor Desk');
     expect(titleFor('/results/week')).toBe('Results · Vektor Desk');
     expect(titleFor('/portfolio/tax')).toBe('Portfolio · Vektor Desk');
     expect(titleFor('/strategies/habits/replay')).toBe('Strategies · Vektor Desk');

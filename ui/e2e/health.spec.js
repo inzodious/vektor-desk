@@ -78,7 +78,7 @@ test('Settings, Box keeps the checks in a closed fold, grouped by who fixes them
 });
 
 test('what only he can fix is one plain line each on the first-run page, behind the Setup chip', async ({ page }) => {
-  await page.goto('/?scenario=warn');
+  await page.goto('/bridge?scenario=warn');
   const chip = page.getByTestId('setup-chip');
   await expect(chip).toHaveAttribute('data-needs', '2');
   await chip.click();

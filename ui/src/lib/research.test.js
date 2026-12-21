@@ -5,6 +5,8 @@ describe('research helpers', () => {
   it('grades sources by where they come from', () => {
     expect(sourceKind({ url: 'https://www.sec.gov/edgar/search/' })).toBe('primary');
     expect(sourceKind({ url: 'https://fred.stlouisfed.org/series/DGS10' })).toBe('primary');
+    expect(sourceKind({ url: 'https://www.federalreserve.gov/econres/notes/' })).toBe('primary');
+    expect(sourceKind({ url: 'https://www.newyorkfed.org/markets' })).toBe('primary');
     expect(sourceKind({ url: 'https://example.com/press' })).toBe('web');
     expect(sourceKind({ url: 'note:2026-09-12', title: 'Your note' })).toBe('note');
     expect(sourceKind({ url: 'engine:plan.drift' })).toBe('primary');
