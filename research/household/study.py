@@ -275,8 +275,8 @@ JOBS = {
 if __name__ == "__main__":
     folder, dest, names = sys.argv[1], Path(sys.argv[2]), sys.argv[3:] or list(JOBS)
     cases = h.load(folder)["cases"]
-    SPEND.update(cases["spending"])
-    INCOME.update(cases["income"])
+    for have, given in ((SPEND, cases["spending"]), (INCOME, cases["income"])):
+        have.update({k: {a: b for a, b in case.items() if a != "name"} for k, case in given.items()})
     EXTRA.update(cases.get("extra", {}))
     dest.mkdir(parents=True, exist_ok=True)
     for name in names:

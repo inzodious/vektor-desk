@@ -19,6 +19,7 @@ from desk.engine import (
     fiplan,
     flight,
     heal,
+    household,
     lab,
     lane,
     leaderboard,
@@ -330,6 +331,19 @@ def fi_plan(request: Request) -> JSONResponse:
 @router.get("/api/engine/what-if")
 def what_if(request: Request) -> JSONResponse:
     return _json(whatif.view(get_cfg(request)))
+
+
+@router.get("/api/engine/household")
+def household_view(request: Request) -> JSONResponse:
+    return _json(household.view(get_cfg(request)))
+
+
+@router.put("/api/engine/household")
+def household_put(request: Request, body: Annotated[dict, Body()]) -> JSONResponse:
+    try:
+        return _json(household.save(get_cfg(request), body))
+    except household.HouseholdError as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
 
 
 @router.get("/api/engine/gates")
