@@ -69,3 +69,12 @@ def test_a_kept_stock_is_a_case_of_its_own(lab):
     study.INCOME.update(b={"move_rate": 0.1})
     study.N = 60
     assert {r["big_stock"] for r in study.held()} == set(study.HELD)
+
+
+def test_the_numbers_the_browser_version_is_checked_against_are_current():
+    fresh = json.loads(json.dumps(importlib.import_module("parity").made()))
+    kept = json.loads((Path(h.__file__).parent / "parity.json").read_text())
+    assert fresh["data"].keys() == kept["data"].keys() and fresh["data"]["params"] == kept["data"]["params"]
+    for name, scene in kept["scenes"].items():
+        for key, values in scene["rows"].items():
+            assert fresh["scenes"][name]["rows"][key] == pytest.approx(values, rel=1e-6, abs=0.01), (name, key)

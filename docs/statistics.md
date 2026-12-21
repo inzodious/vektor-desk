@@ -917,6 +917,38 @@ Code: `desk.engine.whatif`, served by `GET /api/engine/what-if`. It only gathers
 
 The plan carries them as `simulation.gross_pay_usd`, `simulation.savings_redirect_usd`, `simulation.savings_redirect_from` and `levers {monthly, raise_pct, raise_saved_pct, jump_pct, jump_date}` on each scenario.
 
+### Household model for the What if page
+
+Code: `desk.engine.household`, served by `GET /api/engine/household`. The desk keeps his measured income, spending, card and holdings numbers in `desk.db` and hands them to the page in the shape `research/household/household.mjs` takes. No job, no simulation on the box, no model call. No figure is in this repo, and none of it goes into anything a worker can download.
+
+| Step | How |
+|---|---|
+| Load | `PUT /api/engine/household` with the simulator's `inputs.json`. Every number the model reads must be there (`KEYS`), or it is refused with the reason. The last 10 files are kept; `sources` and other notes are dropped |
+| Read | `GET /api/engine/household`: `{status, note, as_of, version, starts, market, cases {spending, income: [{key, name, over}]}, data}` |
+| Run | `import { run, summary } from 'research/household/household.mjs'`, then `summary(run(data, {...spending.over, ...income.over, policy, transfer, real_ret}, { paths: 2000 }), data)` |
+| From the plan | Target, birth date and goal age. `data.mark` is the goal's month counted from `starts`, `data.age_months` his age in months at `starts` |
+| From the desk | US market months since 1950, less the file's inflation |
+| Not ready | No file, no goal in the plan, or no market history. `note` says which. A file older than 45 days still runs and says so |
+
+| `over` | Meaning |
+|---|---|
+| `spend_level` | Spending a month besides rent and utilities |
+| `policy` | 0 sends `transfer` every month, 1 sends only what is left once the card is paid (at most `transfer`), 2 sends everything that is left |
+| `save_share` | Share of each raise that joins the transfer |
+| `move_rate`, `move_raise` | Chance of a job move a year and the raise it brings |
+| `jump_month`, `jump_pct` | One large raise and its month |
+| `real_ret` | Market return a year after inflation, as a share |
+
+| `summary` | Meaning |
+|---|---|
+| `chance`, `later` | Share of lives at the target by the goal age, then one, two and three years after |
+| `med_age`, `med_month` | The middle life's age and month at the target; null past the horizon |
+| `at_goal`, `net_at_goal` | Accounts at the goal age (10th, 50th, 90th percentile); the middle after cash and card |
+| `carry_months`, `interest`, `sent_month` | Months the card is carried, its interest, and the average sent a month, all up to the goal age |
+| `fan` | One `[p10, p50, p90]` for each December from the first year |
+
+2,000 lives take about half a second in a browser. Two settings share the same luck, so a slider shows the setting and not the draw. `tests/engine/test_household_inputs.py` holds the browser version to the Python one life by life.
+
 ### FI view against the plan
 
 Code: `desk.engine.fiplan`. Computed in the nightly run, stored as the `fi_plan` view, served by `GET /api/engine/fi-plan`. `desk.engine.flight.scenario_line(cfg, today)` returns its `line` (at most 80 characters) for the flight card.
@@ -1410,6 +1442,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/revenue-floors` | Each revenue floor in the plan against the filed quarter (see Flight plan) |
 | `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |
 | `GET /api/engine/what-if` | Everything the What if page needs to run its own loop in the browser (see What if) |
+| `GET`, `PUT /api/engine/household` | The household model's numbers for the page's sliders; load a new file (see Household model for the What if page) |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
 | `GET /api/lab/daily` | The newest night of the daily forward track: `night`, `tracked`, `days`, `through`, `retested`, `tried`, `leader`, `beyond_luck`, `verdict`, `words`, `left_out`, `rows[]`. Also `desk.engine.lab.daily(cfg)` |
