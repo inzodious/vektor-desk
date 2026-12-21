@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from desk.config import Config
 from desk.db import connect
 from desk.engine import caps, fiplan, slot
-from desk.engine.fi import add_months
+from desk.engine.fi import add_months, months_between
 from desk.engine.gate import PAPER_DAYS
 from desk.engine.leaderboard import MIN_DAYS
 from desk.engine.market import et_day
@@ -212,6 +212,33 @@ def _flat(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) -
 
 JUDGES = {"positions": _positions, "realized gains": _realized, "filing": _filing, "desk lab": _lab}
 EXPECTS = {"deposit_usd_per_month": _deposits, "total_usd_flat_market": _flat}
+
+
+# ---- The next planned transfer ----
+
+
+def _last_paydays(the_plan: dict, since: str, months: int = 14) -> list[str]:
+    person = the_plan.get("person") if isinstance(the_plan.get("person"), dict) else {}
+    listed = sorted(d for d in (fiplan._day(x) for x in person.get("paydays") or []) if d)
+    if not listed or not str(person.get("pay_cadence") or "").lower().startswith("biweekly"):
+        return []
+    end, day, days = add_months(since, months), date.fromisoformat(listed[-1]), list(listed)
+    while day.isoformat() <= end:
+        day += timedelta(days=fiplan.PAY_GAP)
+        days.append(day.isoformat())
+    return sorted({d[:7]: d for d in days}.values())[:-1]
+
+
+def next_transfer(the_plan: dict | None, as_of: str) -> tuple[float | None, str | None] | None:
+    money_in = (the_plan or {}).get("new_money")
+    starts, amount = (fiplan._day(money_in.get("starts")), fiplan._num(money_in.get("per_month"))) if isinstance(money_in, dict) else (None, None)
+    if not starts or not amount:
+        return None
+    since = max(starts, as_of)
+    if since == starts:
+        return amount, starts
+    ahead = [d for d in _last_paydays(the_plan, starts, 14 + months_between(starts, since)) if d >= since]
+    return amount, ahead[0] if ahead else None
 
 
 # ---- The FI line in one sentence ----

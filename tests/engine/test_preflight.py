@@ -3,8 +3,9 @@ from datetime import UTC, datetime
 import pytest
 
 from desk.db import connect
+from desk.decisions import flightplan
 from desk.decisions.records import status_of
-from desk.engine import core
+from desk.engine import core, flight
 from desk.engine.__main__ import run_holdings
 from desk.engine.preflight import PreflightError, check_trade
 from desk.engine.source import open_mirror
@@ -298,6 +299,20 @@ def test_core_tax_metrics_and_wash_calendar(cfg, mirror, app_client):
 def test_no_deposit_is_predicted_from_the_plan_alone(cfg, mirror):
     seed(mirror)
     assert core.next_deposit(cfg, core.latest_plan(open_mirror(cfg)), "2026-11-04", NOW) == (None, None)
+
+
+def test_the_next_deposit_is_the_flight_plans_transfer_once_one_is_loaded(cfg, mirror):
+    seed(mirror)
+    paydays = ["2026-11-13", "2026-11-27", "2026-12-11"]
+    body = {"new_money": {"starts": "2026-11-27", "per_month": 700}, "person": {"paydays": paydays, "pay_cadence": "biweekly Friday"}}
+    assert flight.next_transfer(None, "2026-11-04") is None and flight.next_transfer({"new_money": {"starts": "2026-11-27"}}, "2026-11-04") is None
+    assert [flight.next_transfer(body, d) for d in ("2026-11-04", "2026-11-28", "2026-12-26")] == [
+        (700.0, "2026-11-27"),
+        (700.0, "2026-12-25"),
+        (700.0, "2027-01-22"),
+    ]
+    flightplan.save(cfg, {"plan": "Synthetic", "written": "2026-11-01", "scenarios": [], "checkpoints": []} | body, now=NOW)
+    assert core.next_deposit(cfg, core.latest_plan(open_mirror(cfg)), "2026-11-04", NOW) == (700.0, "2026-11-27")
 
 
 # ---- Conviction holds ----

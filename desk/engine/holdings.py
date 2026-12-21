@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 from desk.engine import broker
 from desk.engine.asof import quote_series
+from desk.engine.cash import account_sheltered
 from desk.engine.market import last_trading_day
 from desk.engine.source import SnapshotVersion, closes, snapshot_versions
 
@@ -13,10 +14,12 @@ SHARE_KINDS = {"buy", "sell", "reinvest"}
 CORPORATE_KINDS = {"split", "distribution"}
 CASH_INCOME = {"dividend", "interest"}
 BACKCAST = "history"
+ROLLED = "rolled"
 SHARE_DUST = 1e-6
 STALE_MIN_ROWS = 1
 STALE_SHARE = 0.6
 SETTLE_TOLERANCE = 1.0
+ARRIVES_IN = 5
 LANDED_SHARE = 0.98
 LIST_ROLE = "public"
 CASH_SYMBOLS = {"SPAXX", "FDRXX", "FCASH", "CORE", "CASH", "FZFXX", "SPRXX"}
@@ -183,13 +186,14 @@ def apply_activity(held: dict[tuple[str, str], dict], rows: list[dict], price=No
 # ---- Unsettled and margin-funded buys ----
 
 
-def _cash_moved(rows: list[dict], account: str) -> float:
+def cash_moved(rows: list[dict], account: str, only_in: bool = False) -> float:
     moved = 0.0
     for r in rows:
         if str(r.get("accountKey") or "account") != account:
             continue
         if _moves_cash(r, str(r.get("symbol") or "").upper()):
-            moved += _num(r.get("amount")) or 0.0
+            usd = _num(r.get("amount")) or 0.0
+            moved += max(0.0, usd) if only_in else usd
     return moved
 
 
@@ -214,20 +218,32 @@ def _landed_buys(rows: list[dict], account: str, before: dict, after: dict) -> f
 
 
 def settle(anchor_list: list[Anchor], activity: dict[str, list[dict]], cover: dict[str, tuple[str, str]]) -> list[dict]:
-    notes = []
+    notes: list[dict] = []
+    coming: dict[str, tuple[float, str]] = {}
     act_dates = sorted(activity)
     for prev, cur in zip(anchor_list, anchor_list[1:], strict=False):
         window = [r for d in act_dates[bisect_right(act_dates, prev.date) : bisect_right(act_dates, cur.date)] for r in activity[d]]
         for account in sorted({k[0] for k in cur.rows}):
+            late, since = coming.pop(account, (0.0, cur.date))
             cash = [(k, v) for k, v in cur.rows.items() if k[0] == account and v["is_cash"]]
             if any(v["shares"] < 0 for _, v in cash):
                 continue
             before = sum(v["shares"] for k, v in prev.rows.items() if k[0] == account and v["is_cash"])
-            gap = sum(v["shares"] for _, v in cash) - (before + _cash_moved(window, account))
+            shown = sum(v["shares"] for _, v in cash)
+            gap = shown - (before + cash_moved(window, account))
+            if (date.fromisoformat(cur.date) - date.fromisoformat(since)).days > ARRIVES_IN:
+                late = 0.0
+            arrived = min(late, max(0.0, gap))
+            gap, late = gap - arrived, late - arrived
+            if gap < -SETTLE_TOLERANCE:
+                late, since = late + min(-gap, cash_moved(window, account, only_in=True)), cur.date
+            if late > SETTLE_TOLERANCE:
+                coming[account] = (late, since)
             span = cover.get(account)
             covered = span is not None and span[0] <= prev.date and cur.date <= span[1]
-            room = max(0.0, -before) + (_landed_buys(window, account, prev.rows, cur.rows) if covered else 0.0)
-            owed = min(gap, room)
+            landed = _landed_buys(window, account, prev.rows, cur.rows) if covered else 0.0
+            room = landed + (max(0.0, -before) if landed or shown <= SETTLE_TOLERANCE else 0.0)
+            owed = min(gap, room, max(0.0, shown)) if account_sheltered(account) else min(gap, room)
             if owed <= SETTLE_TOLERANCE:
                 continue
             key = max(cash, key=lambda kv: kv[1]["shares"])[0] if cash else (account, "CASH")
@@ -345,6 +361,23 @@ def between(units: list[tuple[str, float]] | None, day: str, index: dict[str, in
     return p0 + (p1 - p0) * (index[day] - index[d0]) / (index[d1] - index[d0])
 
 
+def _no_new_debt(held: dict[tuple[str, str], dict], shown: dict[tuple[str, str], dict]) -> None:
+    for account in {k[0] for k, h in held.items() if h["is_cash"] and h["shares"] < 0}:
+        cash = [h for k, h in held.items() if k[0] == account and h["is_cash"]]
+        floor = min(0.0, sum(h["shares"] for k, h in shown.items() if k[0] == account and h["is_cash"]))
+        short = floor - sum(h["shares"] for h in cash)
+        if short > 0:
+            min(cash, key=lambda h: h["shares"])["shares"] += short
+
+
+def unlisted_money(rows: list[dict], account: str, before: list[dict], after: list[dict]) -> float:
+    had, has = (sum(h["value"] for h in day if h["account"] == account and h["is_cash"]) for day in (before, after))
+    held = {h["symbol"] for h in after if h["account"] == account}
+    moved = [r for r in rows if r.get("kind") not in SHARE_KINDS or _num(r.get("quantity")) or str(r.get("symbol") or "").upper() in held]
+    came = has - had - cash_moved(moved, account)
+    return round(came, 2) if abs(came) > SETTLE_TOLERANCE else 0.0
+
+
 def holdings_rows(anchor_list: list[Anchor], prices: Prices, activity: dict[str, list[dict]], days: list[str]) -> list[tuple]:
     out = []
     anchor_dates = [a.date for a in anchor_list]
@@ -356,10 +389,11 @@ def holdings_rows(anchor_list: list[Anchor], prices: Prices, activity: dict[str,
         held = {k: dict(v) for k, v in a.rows.items()}
         source, quality = "snapshot", a.quality
         if day != a.date:
-            source, quality = "rolled", "pro_forma"
+            source, quality = ROLLED, "pro_forma"
             lo, hi = bisect_right(act_dates, a.date), bisect_right(act_dates, day)
             for d in act_dates[lo:hi]:
                 apply_activity(held, activity[d], lambda sym, d=d, a=a: prices.close(sym, d) or _anchor_price(a, sym))
+            _no_new_debt(held, a.rows)
         for (account, symbol), h in sorted(held.items()):
             row_quality = quality
             if h["is_cash"]:

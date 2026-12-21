@@ -12,7 +12,7 @@ from pathlib import Path
 
 import requests
 
-from desk import jobrun
+from desk import jobrun, overnight
 from desk.config import Config
 from desk.db import connect
 from desk.engine import (
@@ -137,7 +137,8 @@ def _restate_check(cfg: Config) -> tuple[dict, dict | None]:
 def _restate_skip(check: dict, last: dict | None) -> str | None:
     if not check["due"]:
         return check["why"]
-    if not last or json.loads(last["detail"] or "{}").get("signature") != check["signature"]:
+    seen = json.loads(last["detail"] or "{}") if last else {}
+    if seen.get("signature") != check["signature"] or (not last["ok"] and seen.get("build", overnight.build()) != overnight.build()):
         return None
     if last["ok"]:
         return "Already restated on these closes and quotes."
@@ -186,13 +187,18 @@ def _restate(cfg: Config) -> dict:
             if skip:
                 return {"ok": True, "skipped": skip}
             started = now_iso()
-            daily = run_daily(cfg)
+            try:
+                daily = run_daily(cfg)
+            except Exception as e:
+                daily = {"ok": False, "error": repr(e)}
     except Busy:
         return {"ok": True, "skipped": "The daily pass is still running; the next check looks again."}
     reviewed = run_review(cfg) if daily.get("ok") else {"ok": False, "skipped": "the daily pass failed"}
     ok = bool(daily.get("ok") and reviewed.get("ok"))
     after = _restate_check(cfg)[0]
-    result = {"ok": ok, "why": check["why"], "signature": check["signature"], "from": check["day"], "to": after.get("day")}
+    result = {"ok": ok, "why": check["why"], "signature": check["signature"], "from": check["day"], "to": after.get("day"), "build": overnight.build()}
+    if daily.get("error"):
+        result["error"] = daily["error"]
     result |= {"daily": daily, "review": reviewed, "debrief": _ask_for(cfg, DEBRIEF_JOB) if ok and os.environ.get(DRY_RUN) != "1" else "not asked"}
     desk = connect(cfg.desk_db)
     try:
