@@ -52,7 +52,7 @@ services:
       - /mnt/Manifest/apps/vektor-desk/caddy/data:/data
       - /mnt/Manifest/apps/vektor-desk/caddy/config:/config
     logging: *logging
-    mem_limit: 128m
+    mem_limit: 256m
 
   api:
     image: vektor-desk:local
