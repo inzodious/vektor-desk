@@ -30,6 +30,7 @@ from desk.engine import (
     scorecard,
     slot,
     watchlist,
+    whatif,
 )
 from desk.engine.compare import CompareError, compare
 from desk.engine.lab import shelf
@@ -323,6 +324,11 @@ def revenue_floors(request: Request) -> JSONResponse:
 @router.get("/api/engine/fi-plan")
 def fi_plan(request: Request) -> JSONResponse:
     return _view(request, fiplan.NAME, {"as_of": None, "status": "not_ready", "note": fiplan.NO_HOLDINGS, "line": None})
+
+
+@router.get("/api/engine/what-if")
+def what_if(request: Request) -> JSONResponse:
+    return _json(whatif.view(get_cfg(request)))
 
 
 @router.get("/api/engine/gates")

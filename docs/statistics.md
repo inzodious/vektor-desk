@@ -860,6 +860,21 @@ Code: `desk.engine.flight.judge(cfg, checkpoint, today)` returns `{value, passed
 | any, with `expect.deposit_usd_per_month` | Deposits into the plan's accounts for the checkpoint's month. A month runs from its 4th to the next month's 3rd, so a transfer sent on the last payday still counts | Deposits reach the amount. Short of it there is no verdict until the window closes, then it fails |
 | any, with `expect.total_usd_flat_market` | The plan's start value plus his net deposits since, plus the plan's payroll for accounts the desk cannot see: what the accounts would read had the market not moved | That total is within 2% of the amount (or `expect.within_pct`). Short of it there is no verdict before the checkpoint's date |
 
+### What if
+
+Code: `desk.engine.whatif`, served by `GET /api/engine/what-if`. It only gathers numbers: no job, no simulation, no model call. The browser runs the loop.
+
+| Field | Meaning |
+|---|---|
+| `start`, `plan_start` | His balance as the FI view counts it, and the plan's own start. Before the first engine run `start` is the plan's, and `start.from` says which |
+| `market.months` | Monthly real market returns from the plan's `history_from`, before re-centring. To re-centre: geometric yearly mean `h` of the list, `adj = ((1 + case) / (1 + h)) ^ (1/12)`, month = `(1 + r) * adj - 1`, drawn in blocks of `block` months |
+| `cases`, `case` | The plan's real return cases and the default one |
+| `deposits` | `monthly`, `from`, `payroll_monthly`, `later` (`monthly`, `from`, `note`: savings that join the deposits once the emergency fund is full), `first_months` |
+| `pay`, `levers`, `presets` | Gross pay, share of a raise he keeps, raise month; the base case's levers; each scenario's levers and what the plan says it gives (`plan_says`, to check the page's loop against) |
+| `missing`, `note` | Numbers the plan only has in words are null and named here |
+
+The plan carries them as `simulation.gross_pay_usd`, `simulation.savings_redirect_usd`, `simulation.savings_redirect_from` and `levers {monthly, raise_pct, raise_saved_pct, jump_pct, jump_date}` on each scenario.
+
 ### FI view against the plan
 
 Code: `desk.engine.fiplan`. Computed in the nightly run, stored as the `fi_plan` view, served by `GET /api/engine/fi-plan`. `desk.engine.flight.scenario_line(cfg, today)` returns its `line` (at most 80 characters) for the flight card.
@@ -1352,6 +1367,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/slot` | The company slot against the S&P 500 from its first purchase, and whether the plan's rule stops new money (see Flight plan) |
 | `GET /api/engine/revenue-floors` | Each revenue floor in the plan against the filed quarter (see Flight plan) |
 | `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |
+| `GET /api/engine/what-if` | Everything the What if page needs to run its own loop in the browser (see What if) |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
 | `GET /api/lab/daily` | The newest night of the daily forward track: `night`, `tracked`, `days`, `through`, `retested`, `tried`, `leader`, `beyond_luck`, `verdict`, `words`, `left_out`, `rows[]`. Also `desk.engine.lab.daily(cfg)` |
