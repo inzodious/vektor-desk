@@ -2,8 +2,9 @@ import math
 import sqlite3
 from bisect import bisect_right
 from datetime import date, timedelta
-from statistics import median
+from statistics import median, pstdev
 
+from desk.engine import economy
 from desk.engine.lots import realized_rows
 from desk.engine.risk import as_of_value, macro_lookup, market_symbol
 
@@ -16,11 +17,14 @@ CORR_SHIFT = 0.3
 EARNINGS_LOOKBACK = 8
 MIN_SAMPLES = 5
 PCTL_YEARS = 10
+PCTL_MONTHS = 120
+SWING_DAYS = 21
+SPREAD_OUT_BY = "15"
 NOT = {
     "pat.mkt_drawdown": "Not a forecast for this drawdown; past ones of a similar depth, many overlapping.",
-    "pat.vix_pctl": "Not a timing signal; high fear has come before both rallies and further falls.",
+    "pat.mkt_vol_pctl": "Not a timing signal; choppy markets have come before both rallies and further falls.",
     "pat.curve_10y3m": "Not a recession call; the gap between inversion and anything happening has ranged from months to years.",
-    "pat.hy_pctl": "Not a timing signal; spreads describe stress, they do not schedule it.",
+    "pat.credit_pctl": "Not a timing signal; spreads describe stress, they do not schedule it.",
     "pat.range_52w": "Not a buy or sell level; where this holding sat in its own range before.",
     "pat.ma200_gap": "Not a chart signal; a description of how stretched the price is.",
     "pat.vol_pctl": "Not a risk forecast; today's choppiness against this holding's own past.",
@@ -95,6 +99,12 @@ def _drawdowns(px: list[float]) -> list[float]:
     return out
 
 
+def _swings(days: list[str], px: list[float]) -> tuple[list[str], list[float]]:
+    steps = [b / a - 1 for a, b in zip(px, px[1:], strict=False)]
+    out = [pstdev(steps[i - SWING_DAYS : i]) * math.sqrt(YEAR) * 100 for i in range(SWING_DAYS, len(steps) + 1)]
+    return days[SWING_DAYS:], out
+
+
 def _record(pid: str, scope_id: str, label: str, value, unit: str, rate: dict | None, bucket_label: str | None, horizon: str) -> dict:
     rate = rate or {"n": 0, "base_rate": None, "ci_low": None, "ci_high": None, "forward_mean_pct": None}
     if rate["n"] < MIN_SAMPLES:
@@ -133,9 +143,8 @@ def market(tr, desk: sqlite3.Connection, as_of: str) -> list[dict]:
     lo, hi = sorted(edges)[want], sorted(edges)[want + 1]
     out.append(_record("pat.mkt_drawdown", ref, "S&P 500 drawdown from its high", dd[-1], "pct", base_rate(samples, want), f"{hi:g} to {lo:g}%", "12 months"))
 
-    def pctl_series(series: str, label: str, pid: str):
-        dates, values = macro_lookup(desk, series)
-        if len(dates) < 250:
+    def pctl_series(series: str, dates: list[str], values: list[float], label: str, pid: str):
+        if len(dates) < PCTL_MONTHS:
             return
         cut = (date.fromisoformat(as_of) - timedelta(days=365 * PCTL_YEARS)).isoformat()
         now_v = as_of_value(dates, values, as_of)
@@ -155,8 +164,10 @@ def market(tr, desk: sqlite3.Connection, as_of: str) -> list[dict]:
         q = quintile(now_p)
         out.append(_record(pid, series, label, now_p * 100, "pct", base_rate(samples, q), f"quintile {q + 1} of 5", "12 months"))
 
-    pctl_series("VIXCLS", "VIX percentile over 10 years", "pat.vix_pctl")
-    pctl_series("BAMLH0A0HYM2", "High-yield spread percentile over 10 years", "pat.hy_pctl")
+    pctl_series(ref, *_swings(days, px), "S&P 500 volatility percentile over 10 years", "pat.mkt_vol_pctl")
+    spread_days, spreads = macro_lookup(desk, "GZ_SPREAD")
+    known = [f"{economy.shift(d, 1)}-{SPREAD_OUT_BY}" for d in spread_days]
+    pctl_series("GZ_SPREAD", known, spreads, "Corporate bond spread percentile over 10 years", "pat.credit_pctl")
     d10, v10 = macro_lookup(desk, "DGS10")
     d3, v3 = macro_lookup(desk, "DGS3MO")
     if d10 and d3:

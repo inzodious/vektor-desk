@@ -11,7 +11,7 @@ from desk.engine.market import ProviderError
 from desk.startrun import fix_for
 
 NOW = datetime(2026, 11, 12, 15, 0, tzinfo=UTC)
-KEYS = ("DESK_SEC_USER_AGENT", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY", "FRED_API_KEY", "FINNHUB_API_KEY")
+KEYS = ("DESK_SEC_USER_AGENT", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY", "FINNHUB_API_KEY")
 SETTING_NAME = re.compile(r"[A-Z]{3,}_[A-Z_]{2,}")
 NOT_PLAIN = re.compile(r"[A-Z]{3,}_[A-Z_]{2,}|`|\{|python -m|\bjob\b|\buniverse\b")
 OTHER_THREADS = ("live.py", "review.py", "__main__.py", "lots.py", "broker.py")
@@ -35,11 +35,11 @@ def desk(cfg, monkeypatch):
 
 
 def test_every_skip_sentence_is_plain_and_a_missing_key_points_to_settings():
-    assert set(SKIPS) == {engine.NO_SEC, engine.NO_ALPACA, engine.NO_FRED, engine.NO_FINNHUB, engine.NO_SMALL_COMPANIES}
+    assert set(SKIPS) == {engine.NO_SEC, engine.NO_ALPACA, engine.NO_FINNHUB, engine.NO_SMALL_COMPANIES}
     for code, words in SKIPS.items():
         assert re.fullmatch(r"[a-z_]+", code) and words.endswith(".") and not NOT_PLAIN.search(words), code
         assert engine.skip(code) == {"ok": True, "skipped": words, "skipped_code": code}
-    for code in (engine.NO_SEC, engine.NO_ALPACA, engine.NO_FRED, engine.NO_FINNHUB):
+    for code in (engine.NO_SEC, engine.NO_ALPACA, engine.NO_FINNHUB):
         assert SKIPS[code].endswith("in Settings, Data, Keys."), code
 
 
@@ -59,7 +59,6 @@ def test_each_statistics_run_that_lacks_a_key_skips_with_its_code_and_calls_noth
         "public": public.run(desk, http, **quiet),
         "paper": paper_exec.run(desk, http, now=NOW),
         "edgar": research.run_edgar(desk, http, ["AAA"], **quiet),
-        "fred": research.run_fred(desk, http, now=NOW),
         "finnhub": research.run_finnhub_research(desk, http, ["AAA"], now=NOW),
         "nport": lookthrough.run_nport(desk, http, ["AAA"], **quiet),
         "profiles": lookthrough.run_profiles(desk, http, ["AAA"], **quiet),
@@ -72,7 +71,6 @@ def test_each_statistics_run_that_lacks_a_key_skips_with_its_code_and_calls_noth
         "public": "no_sec_contact",
         "paper": "no_alpaca_keys",
         "edgar": "no_sec_contact",
-        "fred": "no_fred_key",
         "finnhub": "no_finnhub_key",
         "nport": "no_sec_contact",
         "profiles": "no_finnhub_key",

@@ -24,6 +24,7 @@ from desk.engine import (
     core,
     discounts,
     earnings,
+    economy,
     estimates,
     filings,
     french,
@@ -307,6 +308,10 @@ def run_research(cfg: Config, http=None) -> dict:
     return _with_desk(cfg, "research", work)
 
 
+def run_economy(cfg: Config, http=None) -> dict:
+    return _with_desk(cfg, "economy", lambda desk: economy.run(desk, http or http_session(), hours=economy.DAY_HOURS))
+
+
 def run_lookthrough(cfg: Config, http=None) -> dict:
     kinds = _kinds(cfg)
     return _with_desk(cfg, "lookthrough", lambda desk: run_lookthrough_all(desk, http or http_session(), kinds))
@@ -423,6 +428,7 @@ JOBS = {
     "lab-offer": run_lab_offer,
     "french": run_french,
     "research": run_research,
+    "economy": run_economy,
     "public": run_public,
     "av-history": run_av_history,
     "estimates": run_estimates,

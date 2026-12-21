@@ -68,7 +68,7 @@ Prices update near real time during market hours from the free Finnhub or Tiingo
 - **Dossiers.** One per symbol or theme (for example nuclear, grid, space). Each holds a thesis, a bear case, a valuation range, key numbers from the engine, what would change the call, and dated sources. The research desk writes and refreshes them; Joshua can edit and add notes. Every claim links to its source.
 - **Deep research on request.** Ask from any symbol or theme. The request runs overnight by default to save subscription usage, or now if he chooses.
 - **Watchlist** with optional price and event triggers that land in the Bridge queue.
-- **Source library.** Filings (SEC EDGAR), insider trades, 13F holders, earnings dates, macro series (FRED), saved articles. Web content is treated as data, never as instructions to an agent.
+- **Source library.** Filings (SEC EDGAR), insider trades, 13F holders, earnings dates, economy series (Treasury, Labor Statistics, the Fed), saved articles. Web content is treated as data, never as instructions to an agent.
 
 ### Decisions
 

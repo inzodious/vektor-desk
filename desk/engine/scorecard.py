@@ -46,7 +46,7 @@ PRETAX_NOTE = "The filing has no operating income line, so pre-tax income plus i
 NO_PLAN = "No flight plan is loaded yet, so there is no watchlist to score."
 NO_NAMES = "The flight plan lists no companies to score."
 NO_RUN = "The flight plan is loaded. Its companies are scored on the Desk's first engine run."
-RATE_NOTE = "The filings are in {money}. Each year's figures are turned into dollars at the rate on the day that year is priced (FRED)."
+RATE_NOTE = "The filings are in {money}. Each year's figures are turned into dollars at the rate on the day that year is priced (Federal Reserve)."
 PRICED_NOTE = (
     "The five-year average is of trailing P/E, each year priced on the day of the share count on its annual report, a few weeks after the fiscal year end, "
     "so a split between the two cannot distort it. Today's trailing P/E is the test; forward P/E is shown for information until the desk holds its history."

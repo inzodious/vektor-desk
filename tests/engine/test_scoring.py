@@ -184,14 +184,15 @@ def test_market_and_holding_patterns_carry_base_rates(desk_db):
         px.append(p)
     tr = TotalReturn({"SPY": {d: (x, x) for d, x in zip(days, px, strict=True)}})
     with desk_db:
-        desk_db.executemany("INSERT INTO macro_daily (series, date, value) VALUES ('VIXCLS', ?, ?)", [(d, 15 + 10 * rng.random()) for d in days[::5]])
+        firsts = sorted({f"{d[:7]}-01" for d in days})
+        desk_db.executemany("INSERT INTO macro_daily (series, date, value) VALUES ('GZ_SPREAD', ?, ?)", [(d, 1 + rng.random()) for d in firsts])
         desk_db.executemany("INSERT INTO macro_daily (series, date, value) VALUES ('DGS10', ?, 3.0)", [(d,) for d in days[::5]])
         desk_db.executemany(
             "INSERT INTO macro_daily (series, date, value) VALUES ('DGS3MO', ?, ?)", [(d, 2.0 + (i % 40) / 10) for i, d in enumerate(days[::5])]
         )
         desk_db.executemany("INSERT INTO earnings (symbol, date) VALUES ('SPY', ?)", [(days[-30],), (days[-90],)])
     found = {p["id"]: p for p in patterns.market(tr, desk_db, days[-1])}
-    assert set(found) == {"pat.mkt_drawdown", "pat.vix_pctl", "pat.curve_10y3m"}
+    assert set(found) == {"pat.mkt_drawdown", "pat.mkt_vol_pctl", "pat.credit_pctl", "pat.curve_10y3m"}
     dd = found["pat.mkt_drawdown"]
     assert dd["n"] >= patterns.MIN_SAMPLES and 0 <= dd["base_rate"] <= 1 and dd["ci_low"] <= dd["base_rate"] <= dd["ci_high"] and dd["what_it_is_not"]
     own = {p["id"]: p for p in patterns.holding(tr, desk_db, "SPY", days[-1])}

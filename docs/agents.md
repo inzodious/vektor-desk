@@ -314,7 +314,7 @@ Every desk returns the same shape (`agents/schemas/proposal.json`). The UI and t
 | `invalidation` | What would prove it wrong, checked by the engine where it can be (a price, a date, a reported number) |
 | `horizon` | When to judge it: 30 days, 90 days, or a date |
 | `numbers_used` | List of `{field, value}`, where `field` is the brief key `metric_id:scope_id:window` (for example `plan.drift:FXAIX:now` or `cash.ready:all:now`) and `value` must match the brief |
-| `sources` | URLs with titles; buy and sell need at least two, one primary (filing, company release, FRED) |
+| `sources` | URLs with titles; buy and sell need at least two, one primary (filing, company release, official statistics) |
 | `confidence` | Probability from 0 to 1 that it beats the plan baseline at 90 days |
 | `expires` | Default five trading days; an expired ticket cannot be approved |
 | `order_ticket` | Action, symbol, quantity, order type, limit, account, lot method, ready to copy into the broker |

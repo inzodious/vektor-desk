@@ -201,7 +201,7 @@ def test_kinds_from_sec_lists_benchmarks_and_ticker_shape(cfg, mirror):
 
 
 def test_every_problem_names_a_fix(cfg, mirror, monkeypatch):
-    for key in ("TIINGO_API_KEY", "FINNHUB_API_KEY", "FRED_API_KEY", "DESK_SEC_USER_AGENT"):
+    for key in ("TIINGO_API_KEY", "FINNHUB_API_KEY", "DESK_SEC_USER_AGENT"):
         monkeypatch.delenv(key, raising=False)
     seed_like_the_box(mirror)
     run_holdings(cfg)
@@ -420,7 +420,7 @@ def test_a_stale_snapshot_never_undoes_later_trades(cfg, mirror):
 
 
 def test_market_keys_warn_for_any_missing_key(cfg, mirror, monkeypatch):
-    for key in ("TIINGO_API_KEY", "FINNHUB_API_KEY", "FRED_API_KEY", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY"):
+    for key in ("TIINGO_API_KEY", "FINNHUB_API_KEY", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY"):
         monkeypatch.setenv(key, "k")
     monkeypatch.delenv("DESK_SEC_USER_AGENT", raising=False)
     seed_like_the_box(mirror)
