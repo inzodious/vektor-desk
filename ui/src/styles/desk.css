@@ -137,6 +137,9 @@ html.dark .subtabs a[aria-current='page'] { background: var(--mustard); color: #
 .chart .gridl { stroke: var(--grid); stroke-width: 1; }
 .chart .axis { stroke: var(--line-2); stroke-width: 1; }
 .chart .ref { stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 4 4; fill: none; }
+.chart .ref.half { stroke: var(--s1); stroke-dasharray: none; }
+.chart .ref-dot { fill: var(--card); stroke: var(--ink-3); stroke-width: 2.5; }
+.chart .ref-dot.half { stroke: var(--s1); }
 .chart .xh { stroke: var(--ink-3); stroke-width: 1; opacity: 0; }
 .chart.hover .xh { opacity: .6; }
 .chart .hit { fill: transparent; cursor: pointer; }
@@ -325,7 +328,7 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
   .c4.keep, .c8.keep { grid-column: span 12; }
 }
 @media (max-width: 860px) {
-  .topbar { padding: 8px 12px 6px; gap: 8px; }
+  .topbar { padding: 8px 12px 6px; gap: 8px; background: linear-gradient(var(--paper) 88%, transparent); }
   .topbar .nav { display: none; }
   .brand b { font-size: 20px; }
   .brand img { width: 30px; height: 30px; }

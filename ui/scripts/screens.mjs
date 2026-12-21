@@ -27,7 +27,7 @@ const SHOTS = [
     full: true,
     act: async (p) => {
       await settled(p);
-      await p.locator('[data-row="active"] [data-cell="halfway"]').click();
+      await p.locator('[data-pay="active"][data-spend="halfway"]').click();
       await p.locator('[data-add="crash"]').click();
       await p.getByTestId('whatif-more').locator('> summary').click();
       await p.getByTestId('whatif-keep').click();

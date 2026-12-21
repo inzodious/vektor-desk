@@ -256,11 +256,26 @@ test('spending less moves the age, the dots and what gets invested', async ({ pa
   await expect(page.getByTestId('whatif-gap')).toHaveText(/^1\.\d years sooner$/);
   await expect(sent).not.toHaveText(first);
   expect(await page.locator('.wi-field i').evaluateAll((l) => l.map((i) => i.style.getPropertyValue('--x')).join())).not.toBe(pile);
-  await expect(page.locator('[data-row="typical"] [data-cell="halfway"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-pay="typical"][data-spend="halfway"]')).toHaveAttribute('aria-pressed', 'true');
   await spend.getByRole('button', { name: /to now/ }).click();
   await expect(page.getByTestId('whatif-n')).toHaveText(before.toFixed(1));
   await expect(page.getByTestId('whatif-answer')).toContainText('If nothing changes');
   expect(errors).toEqual([]);
+});
+
+test('the balance chart runs on until half are there, and says whose numbers it uses', async ({ page }) => {
+  await page.goto('/what-if');
+  const chart = page.getByTestId('whatif-course');
+  await expect(chart).toHaveAttribute('data-half', /^\d+\.\d$/);
+  const now = (await age(page)).toFixed(1);
+  await expect(chart).toContainText(`Half there by ${now}`);
+  await expect(chart.locator('.ref-dot')).toHaveCount(1);
+  await expect(page.getByTestId('whatif-asof')).toHaveText(/^Your numbers from [A-Z][a-z]{2} \d+$/);
+  await page.getByTestId('lever-spend').getByRole('button', { name: /^Less/ }).click();
+  await expect.poll(() => age(page)).toBeLessThan(Number(now));
+  await expect(chart).not.toContainText(`Half there by ${now}`);
+  await chart.getByRole('button', { name: 'Table view' }).click();
+  await expect(chart.locator('tbody tr').first()).toContainText(', age ');
 });
 
 test('dragging a slider answers while he holds it and settles when he lets go', async ({ page }) => {
@@ -301,8 +316,8 @@ test('a life picked from the grid moves every slider with it', async ({ page }) 
   await page.goto('/what-if');
   const grid = page.getByTestId('whatif-compare');
   await expect(grid).toHaveAttribute('data-ready', 'yes', { timeout: 20000 });
-  await expect(grid.locator('[data-cell]')).toHaveCount(18);
-  const cell = grid.locator('[data-row="double"] [data-cell="less"]');
+  await expect(grid.locator('[data-pay]')).toHaveCount(18);
+  const cell = grid.locator('[data-pay="double"][data-spend="less"]');
   const said = await cell.innerText();
   await cell.click();
   await expect(page.getByTestId('whatif-n')).toHaveText(said);

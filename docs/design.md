@@ -101,7 +101,9 @@ The four pages (December 2026). Each answers one question and has something to p
 | Same answer everywhere | Today's path and its What if door use the same questions; the result is kept in the browser until the numbers or the model change |
 | Starting point | The file's own numbers with the card paid first, called "If nothing changes" |
 | 100 dots | One per hundredth of the lives, stacked by the half year they arrive, so a change is seen as dots moving |
-| Pick a life | Spending levels across, ways to earn down, the most likely age in each cell. Tapping one sets every slider |
+| How the money grows | Drawn by age in a frame that stays put while he drags, from today to nine years past the goal age, up to one and a half times the goal. The mark on the goal line is the age in the headline |
+| Pick a life | Each way to spend against each way to earn, the most likely age in each cell, the full width under both columns (ways to earn run down on a phone). Tapping one sets every slider |
+| Date | The day the household numbers were taken stands beside the page title |
 
 Workshop map, regrouped in November 2026 (review items U1 and U2). Old links redirect, keeping their query and hash.
 

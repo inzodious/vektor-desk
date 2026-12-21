@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import sent from '../fixtures/engine.what-if.json';
 import nopay from '../fixtures/engine.what-if.nopay.json';
 import empty from '../fixtures/engine.what-if.empty.json';
-import { EVENTS, ageAt, answer, brief, centred, dots, engineFor, gainOf, goalMonthOf, label, mixed, monthAt, monthsBetween, monthlyWords, newEvent, points, pushes, reach, readKept, realRaise, run, same, schedule, sizeWords, whatIf, writeKept } from './whatif.js';
+import { EVENTS, ageAt, answer, brief, centred, dots, engineFor, gainOf, goalMonthOf, label, mixed, monthAt, monthsBetween, monthlyWords, newEvent, nextStep, points, pushes, reach, readKept, realRaise, run, same, schedule, sizeWords, whatIf, writeKept } from './whatif.js';
 
 const m = whatIf(sent);
 const engine = engineFor(m, { paths: 2000 });
@@ -30,6 +30,14 @@ describe('months and ages', () => {
 });
 
 // ---------- the market ----------
+describe('one step of a slider', () => {
+  it('lands on even steps, also from a value in between', () => {
+    expect([nextStep(3000, 1000, 50, -1), nextStep(3000, 1000, 50, 1)]).toEqual([2950, 3050]);
+    expect([nextStep(3039, 1000, 50, -1), nextStep(3039, 1000, 50, 1)]).toEqual([3000, 3050]);
+    expect(nextStep(3.5, 0, 0.5, 1)).toBe(4);
+  });
+});
+
 describe('market months', () => {
   it('are moved to the yearly return he picks', () => {
     const g = centred(m.months, 6.5);

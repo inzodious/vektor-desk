@@ -237,10 +237,12 @@ html.dark .dk-toast { box-shadow: 0 0 0 1px var(--line-2), 0 18px 40px -16px #00
 .wi-key li { display: inline-flex; align-items: center; gap: 6px; }
 .wi-key i { width: 11px; }
 .wi-key b { color: var(--ink); }
-.wi-sum p small { font-size: 13px; color: var(--ink-2); }
-.wi-land { display: grid; gap: 10px; }
+.wi-sum p small, .wi-sum p small span { font-size: 13px; color: var(--ink-2); }
+.wi > .wi-compare { grid-column: 1 / -1; min-width: 0; }
+.wi-land, .wi-course { display: grid; gap: 10px; }
 .wi-land > p { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 14px; flex-wrap: wrap; margin: 0; }
-.wi-land > p b { font-family: var(--f-head); font-size: 18px; color: var(--ink); }
+.wi-course > p { margin: 0; }
+.wi-land > p b, .wi-course > p b { font-family: var(--f-head); font-size: 18px; color: var(--ink); }
 .wi-land > p small { font-size: 14px; color: var(--ink-2); }
 .wi-field { --cell: calc(100% / var(--n)); --dot: 15px; position: relative; height: calc(var(--dot) * var(--rows) + 30px); border-bottom: 0; }
 .wi-field::after { content: ''; position: absolute; left: 0; right: 0; bottom: 24px; border-top: 2px solid var(--line-2); }
@@ -274,6 +276,11 @@ html.dark .dk-toast { box-shadow: 0 0 0 1px var(--line-2), 0 18px 40px -16px #00
 .wi-grid thead th { text-align: center; vertical-align: bottom; padding: 0 4px 4px; }
 .wi-grid thead th:first-child { width: 34%; }
 .wi-grid thead small { display: block; font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.wi-grid th b { display: block; font-size: 15px; }
+.wi-grid thead th:first-child { padding-left: 0; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+.wi-grid tbody th small { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+.wi-grid.wide thead th:first-child { width: 150px; }
+.wi-grid.wide thead th { font-size: 13px; }
 .wi-grid td { padding: 0; }
 .wi-grid td button { display: grid; place-items: center; width: 100%; height: 46px; border: 2px solid transparent; border-radius: 12px; background: color-mix(in srgb, var(--teal) var(--t), var(--card-2)); font-family: var(--f-poster); font-size: 25px; line-height: 1; color: var(--ink); cursor: pointer; transition: background .25s, transform .12s; }
 .wi-grid td button:hover { transform: scale(1.04); }
@@ -443,7 +450,7 @@ div.mo-block { cursor: default; box-shadow: inset 0 0 0 1px var(--line-2); }
   .dk-toast { bottom: 92px; width: calc(100vw - 24px); justify-content: space-between; }
   .wi-l, .wi-r { display: contents; }
   .wi-sum { order: 1; } .wi-levers { order: 2; } .wi-out { order: 3; } .wi-helps { order: 4; } .wi-compare { order: 5; }
-  .wi-sum { top: 54px; z-index: 20; gap: 10px; padding: 8px 14px; }
+  .wi-sum { top: 49px; z-index: 20; gap: 10px; padding: 8px 14px; }
   .wi-n { font-size: 56px; }
   .wi-sum p span { font-size: 13px; }
   .wi-sum p strong { font-size: 17px; }
@@ -453,6 +460,7 @@ div.mo-block { cursor: default; box-shadow: inset 0 0 0 1px var(--line-2); }
   .wi-row-bar { display: none; }
   .wi-row.two { grid-template-columns: minmax(0, 1fr) 52px; }
   .wi-sum p small { font-size: 12px; }
+  .wi-sum p small span { display: none; }
   .wi-field { --dot: 10.5px; }
   .wi-facts { gap: 6px; }
   .wi-facts > div { padding: 8px 10px; }
@@ -461,6 +469,8 @@ div.mo-block { cursor: default; box-shadow: inset 0 0 0 1px var(--line-2); }
   .wi-facts small { font-size: 11.5px; }
   .wi-grid { border-spacing: 3px; }
   .wi-grid th { font-size: 12.5px; }
+  .wi-grid th b { font-size: 13.5px; }
+  .wi-grid thead small { font-size: 11.5px; }
   .wi-grid td button { height: 44px; font-size: 22px; border-radius: 10px; }
   .sl { grid-template-columns: 40px minmax(0, 1fr) 40px; }
   .sl-step { width: 40px; height: 40px; }

@@ -357,6 +357,11 @@ export function pushes(m, levers) {
   ].filter(Boolean);
 }
 
+export function nextStep(value, min, step, way) {
+  const at = Math.round(((value - min) / step) * 1000) / 1000;
+  return min + (way < 0 ? Math.ceil(at) - 1 : Math.floor(at) + 1) * step;
+}
+
 export const points = (share) => (share < 1 ? Math.min(99, Math.round(share * 100)) : 100);
 
 export function gainOf(m, levers, engine, push) {

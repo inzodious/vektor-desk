@@ -1,5 +1,5 @@
 import workerUrl from './house.worker.js?worker&url';
-import { LIVES } from './house.js';
+import { LIVES, PAST } from './house.js';
 
 const IDLE_MS = 180000;
 
@@ -8,13 +8,13 @@ function inWorker(data, lives, onReply) {
   const worker = new Worker(workerUrl, { type: 'module' });
   worker.onmessage = (e) => onReply(e.data);
   worker.onerror = () => onReply({ id: null, error: 'The simulator stopped.' });
-  worker.postMessage({ load: data, lives });
+  worker.postMessage({ load: data, lives, past: PAST });
   return { run: (job) => worker.postMessage(job), stop: () => worker.terminate() };
 }
 
 function onPage(data, lives, onReply) {
   let live = true;
-  const ready = import('../../../research/household/household.mjs').then(({ engineFor }) => engineFor(data, { paths: lives }));
+  const ready = import('../../../research/household/household.mjs').then(({ engineFor }) => engineFor(data, { paths: lives, past: PAST }));
   const run = (job) =>
     ready
       .then((engine) => ({ id: job.id, answer: engine.answer(job.over, job.count, job.age) }))

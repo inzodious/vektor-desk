@@ -5,14 +5,16 @@ import { Icon } from '../components/Icon.jsx';
 import { shortUsd } from '../lib/fi.js';
 import { count, usd } from '../lib/format.js';
 import { HELD_LIVES, KEEP_MAX, LIVES, POLICIES, ageText, ask, caseOf, facts, gap, gapWords, grid, label, lastMonth, movesWords, points, pushes, reach, readKept, same, setSpend, withCase, writeKept } from '../lib/house.js';
+import { useWidth } from '../lib/useWidth.js';
 import { useAnswer, useAnswers } from '../lib/useWhatIf.js';
-import { ageWords, monthAt } from '../lib/whatif.js';
+import { ageWords } from '../lib/whatif.js';
+import { Course } from './Course.jsx';
 import { Happens } from './Happens.jsx';
 import { Landing } from './Landing.jsx';
-import { Paths } from './Paths.jsx';
 import { Slider } from './Slider.jsx';
 
 const OWN = 'own';
+const WIDE = 960;
 const whole = (v) => Math.round(v * 100);
 
 // ---------- the answer in one line ----------
@@ -29,6 +31,7 @@ function Verdict({ m, a, now, levers, atNow, stale, onReset }) {
         <strong>for {shortUsd(levers.over.goal)}</strong>
         <small data-testid="whatif-odds">
           {points(a.share)} in 100 by {ageWords(levers.goalAge)}
+          <span>, {points(a.share + a.near)} by {ageWords(levers.goalAge + 2)}</span>
         </small>
       </p>
       {atNow ? (
@@ -92,14 +95,36 @@ function Helps({ m, levers, onTry }) {
   );
 }
 
-// ---------- spending across, pay down ----------
+// ---------- each way to spend against each way to earn ----------
+function Level({ s }) {
+  return (
+    <>
+      <b>{usd(s.over.spend_level)}</b>
+      <small>{s.name}</small>
+    </>
+  );
+}
+
 function Grid({ m, levers, kept, onLoad, onKeep, onDrop }) {
+  const [ref, width] = useWidth(globalThis.innerWidth || 600);
   const rows = useMemo(() => grid(m, levers), [m, levers]);
   const asks = [...rows.flatMap((r) => r.cells.map((c) => ({ id: `${r.key}|${c.key}`, ...ask(m, c.levers) }))), ...kept.map((k) => ({ id: k.id, ...ask(m, k.levers) }))];
   const { by, stale } = useAnswers(m, asks, { rank: 3, delay: 500 });
   const plain = useMemo(() => grid(m, m.base).flatMap((r) => r.cells), [m]);
   const known = [...kept, ...plain].some((k) => same(k.levers, levers));
+  const wide = width >= WIDE;
   const shade = (a) => (a?.mid ? Math.round(6 + 44 * Math.min(1, Math.max(0, 1 - (a.mid.age - levers.goalAge) / 8))) : 0);
+  const cell = (r, c) => {
+    const a = by[`${r.key}|${c.key}`];
+    const on = same(c.levers, levers);
+    return (
+      <td key={`${r.key}|${c.key}`}>
+        <button type="button" className={on ? 'on' : ''} style={{ '--t': `${shade(a)}%` }} data-pay={r.key} data-spend={c.key} aria-pressed={on} aria-label={`${r.name}, ${c.name}: ${a ? `age ${ageText(m, a.mid)}` : 'working it out'}`} onClick={() => onLoad(c.levers)}>
+          {a ? ageText(m, a.mid) : <span className="wi-dot3" />}
+        </button>
+      </td>
+    );
+  };
   return (
     <section className="card wi-compare" data-testid="whatif-compare" data-ready={asks.every((q) => by[q.id]) && !stale ? 'yes' : 'no'}>
       <div className="card-head">
@@ -112,39 +137,41 @@ function Grid({ m, levers, kept, onLoad, onKeep, onDrop }) {
         )}
       </div>
       {rows.length && m.spending.length ? (
-        <div className="wi-scroll">
-          <table className={`wi-grid${stale ? ' stale' : ''}`}>
+        <div className="wi-scroll" ref={ref}>
+          <table className={`wi-grid${stale ? ' stale' : ''}${wide ? ' wide' : ''}`}>
             <caption className="sr">The most likely age for each way to spend and earn</caption>
             <thead>
               <tr>
-                <th scope="col">
-                  <span className="sr">Your pay</span>
-                </th>
-                {m.spending.map((s) => (
-                  <th key={s.key} scope="col">
-                    {s.name}
-                    <small>{usd(s.over.spend_level)}</small>
-                  </th>
-                ))}
+                <th scope="col">Spend a month</th>
+                {wide
+                  ? rows.map((r) => (
+                      <th key={r.key} scope="col">
+                        {r.name}
+                      </th>
+                    ))
+                  : m.spending.map((s) => (
+                      <th key={s.key} scope="col">
+                        <Level s={s} />
+                      </th>
+                    ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.key} data-row={r.key}>
-                  <th scope="row">{r.name}</th>
-                  {r.cells.map((c) => {
-                    const a = by[`${r.key}|${c.key}`];
-                    const on = same(c.levers, levers);
-                    return (
-                      <td key={c.key}>
-                        <button type="button" className={on ? 'on' : ''} style={{ '--t': `${shade(a)}%` }} data-cell={c.key} aria-pressed={on} aria-label={`${r.name}, ${c.name}: ${a ? `age ${ageText(m, a.mid)}` : 'working it out'}`} onClick={() => onLoad(c.levers)}>
-                          {a ? ageText(m, a.mid) : <span className="wi-dot3" />}
-                        </button>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
+              {wide
+                ? m.spending.map((s, i) => (
+                    <tr key={s.key}>
+                      <th scope="row">
+                        <Level s={s} />
+                      </th>
+                      {rows.map((r) => cell(r, r.cells[i]))}
+                    </tr>
+                  ))
+                : rows.map((r) => (
+                    <tr key={r.key}>
+                      <th scope="row">{r.name}</th>
+                      {r.cells.map((c) => cell(r, c))}
+                    </tr>
+                  ))}
             </tbody>
           </table>
         </div>
@@ -188,8 +215,8 @@ function Levers({ m, levers, a, markets, change, onHold, onLoad }) {
       <Slider testid="lever-spend" name="Spend each month, besides rent" value={o.spend_level} words={usd(o.spend_level)} {...far.spend} marks={back(o.spend_level, b.spend_level, usd(b.spend_level))} onChange={(v) => onLoad(setSpend(m, levers, v))} onHold={onHold} />
       {o.policy === 2 ? null : <Slider testid="lever-transfer" name={o.policy === 0 ? 'Invest each month' : 'Invest each month, up to'} value={o.transfer} words={usd(o.transfer)} {...far.transfer} marks={back(o.transfer, b.transfer, usd(b.transfer))} onChange={(v) => put({ transfer: v })} onHold={onHold} />}
       <div className="wi-pick" data-testid="lever-policy">
-        <span>Send it</span>
-        <Combo label="How it goes out" options={POLICIES} value={o.policy} onChange={(v) => put({ policy: v })} />
+        <span>When to invest</span>
+        <Combo label="When to invest" options={POLICIES} value={o.policy} onChange={(v) => put({ policy: v })} />
       </div>
       {o.policy === 1 && a && a.sent < o.transfer * 0.95 ? (
         <p className="empty-hint" data-testid="whatif-room">
@@ -256,17 +283,16 @@ export function HousePlay({ m, markets }) {
             <section className="card wi-out">
               <Landing m={m} a={a} goalAge={levers.goalAge} />
               <Facts m={m} levers={levers} a={a} />
-              <Paths lines={a.lines} from={m.from} start={m.start} target={levers.over.goal} goalDay={monthAt(m.from, Math.trunc(levers.goalAge * 12) - m.data.age_months)} goalName={`Age ${ageWords(levers.goalAge)}`} />
+              <Course m={m} a={a} target={levers.over.goal} goalAge={levers.goalAge} />
               <About label="How this is worked out" testid="whatif-about">
                 <p>
                   {count(LIVES)} lives, month by month: your pay after tax, raises, job moves and gaps, rent, spending, the card and what you own. Markets are random twelve-month stretches of real history{m.span.length === 2 ? `, ${m.span[0]} to ${m.span[1]}` : ''}, shifted to the return you set.
                 </p>
-                <p data-testid="whatif-prices">Prices, rent and your spending rise about {m.inflation}% a year. The goal is in the dollars of the day you reach it.</p>
+                <p data-testid="whatif-prices">Prices, rent and your spending rise about {m.inflation}% a year. The goal is in the dollars of the day you reach it. A future counts from the first month it touches the goal, so the middle line crosses a little later.</p>
                 <p>How often you change jobs is a guess, not a measurement. It shows what could happen, not what will.</p>
               </About>
               {m.note ? <p className="empty-hint">{m.note}</p> : null}
             </section>
-            <Grid m={m} levers={rest} kept={kept} onLoad={setMoved} onKeep={() => save([...kept, { id: `k${Date.now()}`, levers }].slice(-KEEP_MAX))} onDrop={(id) => save(kept.filter((k) => k.id !== id))} />
           </>
         ) : error ? (
           <section className="card fr-empty" role="alert">
@@ -278,6 +304,7 @@ export function HousePlay({ m, markets }) {
           <div className="card wi-wait" aria-hidden="true" />
         )}
       </div>
+      {a ? <Grid m={m} levers={rest} kept={kept} onLoad={setMoved} onKeep={() => save([...kept, { id: `k${Date.now()}`, levers }].slice(-KEEP_MAX))} onDrop={(id) => save(kept.filter((k) => k.id !== id))} /> : null}
     </div>
   );
 }
