@@ -56,7 +56,6 @@ FIXES = (
 CODE_FIXES = {
     "no_alpaca_keys": {"label": "Add the Alpaca paper keys", "to": DATA},
     "no_finnhub_key": {"label": "Add the Finnhub key", "to": DATA},
-    "no_fred_key": {"label": "Add the FRED key", "to": DATA},
     "no_sec_contact": {"label": "Add the SEC contact", "to": DATA},
     "no_small_companies": None,
 }

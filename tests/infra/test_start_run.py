@@ -245,19 +245,19 @@ def test_the_scheduler_keeps_what_a_job_said_last_without_secrets(cfg):
 
 def test_a_skip_code_picks_the_fix_and_the_words_are_only_the_fallback():
     keys = {"to": "/settings/data"}
-    assert startrun.fix_for("Anything at all.", "no_fred_key") == keys | {"label": "Add the FRED key"}
+    assert startrun.fix_for("Anything at all.", "no_finnhub_key") == keys | {"label": "Add the Finnhub key"}
     assert startrun.fix_for("Anything at all.", "no_sec_contact") == keys | {"label": "Add the SEC contact"}
     assert startrun.fix_for("Reworded since.", "no_alpaca_keys") == keys | {"label": "Add the Alpaca paper keys"}
     assert startrun.fix_for("Reworded since.", "no_finnhub_key") == keys | {"label": "Add the Finnhub key"}
     assert startrun.fix_for("The list of small companies is not built yet. Alpaca supplies it.", "no_small_companies") is None
     assert startrun.fix_for("The Alpaca paper keys are not set.", "a_code_from_a_newer_build") == keys | {"label": "Add the Alpaca paper keys"}
     assert startrun.fix_for(NO_ALPACA) == keys | {"label": "Add the Alpaca paper keys"} and startrun.fix_for("Nothing to do.") is None
-    line = {"ok": True, "skipped": "The FRED key is not set. Add it in Settings, Data, Keys.", "skipped_code": "no_fred_key", "asked": 3}
+    line = {"ok": True, "skipped": "The Finnhub key is not set. Add it in Settings, Data, Keys.", "skipped_code": "no_finnhub_key", "asked": 3}
     said = jobrun.last_words(json.dumps(line))
-    assert said["skipped"] == line["skipped"] and said["skipped_code"] == "no_fred_key" and said["said"] == "ok: true; asked: 3"
-    for odd in ("No Fred Key", "x" * 41, 7, None, ""):
+    assert said["skipped"] == line["skipped"] and said["skipped_code"] == "no_finnhub_key" and said["said"] == "ok: true; asked: 3"
+    for odd in ("No Finnhub Key", "x" * 41, 7, None, ""):
         assert jobrun.last_words(json.dumps(line | {"skipped_code": odd}))["skipped_code"] is None
-    assert jobrun.last_words(json.dumps({"ok": True, "skipped_code": "no_fred_key"}))["skipped_code"] is None
+    assert jobrun.last_words(json.dumps({"ok": True, "skipped_code": "no_finnhub_key"}))["skipped_code"] is None
 
 
 def test_every_skip_code_the_engine_can_say_has_a_decided_fix():

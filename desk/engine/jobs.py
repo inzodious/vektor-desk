@@ -5,6 +5,7 @@ JOBS = [
     ("13 * * * *", "python -m desk.engine backfill"),
     {"schedule": "2-57/5 * * * *", "command": "python -m desk.engine restate", "title": "Catch the book up"},
     ("40 0 * * *", "python -m desk.engine research"),
+    {"schedule": "50 8,18 * * 1-5", "command": "python -m desk.engine economy", "heavy": False, "title": "Economy numbers"},
     ("10 2 * * 0", "python -m desk.engine lookthrough"),
     {"schedule": "55 0 * * *", "command": "python -m desk.engine lab-export", "heavy": False},
     {"schedule": "* 1-5 * * *", "command": "python -m desk.engine lab-offer", "heavy": False, "title": "Lab work to the worker"},

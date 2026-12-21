@@ -37,7 +37,6 @@ KNOWN = {
         Key("DESK_CLAUDE_TOKEN_EXPIRES", "settings.env", False, "When that token expires, YYYY-MM-DD"),
         Key("TIINGO_API_KEY", "desk.env", True, "Tiingo prices"),
         Key("FINNHUB_API_KEY", "desk.env", True, "Finnhub news and earnings"),
-        Key("FRED_API_KEY", "desk.env", True, "FRED rates and macro series"),
         Key("RAPIDAPI_KEY", "desk.env", True, "RapidAPI key: Alpha Vantage, FMP and YH Finance fill in when Tiingo can't"),
         Key("RESEND_API_KEY", "desk.env", True, "Resend key for the weekday Daily brief email"),
         Key("DESK_EMAIL_TO", "desk.env", True, "Where the Daily brief goes; empty means the Resend account's own address"),

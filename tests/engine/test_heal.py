@@ -16,7 +16,7 @@ from desk.scheduler import package_jobs
 from tests.engine.test_live_shapes import FRI, MON, MON_NIGHT, SAT_NOW, THU, THURSDAY, add_bars, seed_like_the_box
 
 NOW = datetime(2026, 11, 12, 15, 0, tzinfo=UTC)
-KEYS = ("TIINGO_API_KEY", "FINNHUB_API_KEY", "FRED_API_KEY", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY")
+KEYS = ("TIINGO_API_KEY", "FINNHUB_API_KEY", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY")
 NOT_PLAIN = re.compile(r"Fix:|\d{4}-\d{2}-\d{2}|`|[A-Z]{3,}_[A-Z_]{2,}|snapshot|[Mm]irror|N-PORT|data_health|backfill|python -m|\bjob\b")
 
 
@@ -141,7 +141,7 @@ def test_no_sentence_he_reads_has_a_date_code_a_table_or_a_method_in_it(cfg, mir
             assert c["say"].endswith(".") and len(c["say"]) <= 220, (name, c["say"])
             assert (c["kind"] in heal.KINDS) == (c["status"] != "ok") and (c["job"] is None or c["status"] != "ok"), name
     assert {n for n, c in bare.items() if c["kind"] == heal.NEEDS} >= {"market_keys", "shares", "marginal_rate", "closes", "research"}
-    assert bare["market_keys"]["say"] == "Six data sources are not set up, so parts of the desk are off. Add them in Settings, Data, Keys."
+    assert bare["market_keys"]["say"] == "Five data sources are not set up, so parts of the desk are off. Add them in Settings, Data, Keys."
     assert full["freshness"] == full["freshness"] | {"status": "fail", "kind": heal.BLOCKS, "job": heal.ACCOUNTS}
     assert full["freshness"]["say"] == "Your accounts were last read 61 hours ago, so these numbers are old. The desk is reading them again now."
     assert (full["research"]["kind"], full["research"]["job"]) == (heal.FIXES, heal.RESEARCH)

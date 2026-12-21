@@ -6,14 +6,13 @@ import time
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 
-from desk.engine import NO_FINNHUB, NO_FRED, NO_SEC, skip
+from desk.engine import NO_FINNHUB, NO_SEC, economy, skip
 from desk.engine.market import ProviderError, finnhub_key
 
 SEC_TICKERS = "https://www.sec.gov/files/company_tickers.json"
 SEC_SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 SEC_FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 SEC_ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{doc}"
-FRED_OBS = "https://api.stlouisfed.org/fred/series/observations"
 FINNHUB_EARNINGS = "https://finnhub.io/api/v1/calendar/earnings"
 FINNHUB_INSIDERS = "https://finnhub.io/api/v1/stock/insider-transactions"
 
@@ -21,16 +20,6 @@ SEC_GAP = 0.12
 FILING_YEARS = 2
 REFRESH_HOURS = 20
 TICKERS_DAYS = 7
-FRED_START = "2000-01-01"
-FRED_SERIES = {
-    "DGS3MO": "rf_3m",
-    "DGS2": "y2",
-    "DGS10": "y10",
-    "CPIAUCSL": "cpi",
-    "BAMLH0A0HYM2": "hy_spread",
-    "VIXCLS": "vix",
-    "DEXUSEU": "usd_per_eur",
-}
 CONCEPTS = {
     ("us-gaap", "Revenues"): "revenue",
     ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"): "revenue",
@@ -136,10 +125,6 @@ OPEN_MARKET = ("P", "S")
 
 def sec_agent() -> str:
     return os.environ.get("DESK_SEC_USER_AGENT", "").strip()
-
-
-def fred_key() -> str:
-    return os.environ.get("FRED_API_KEY", "").strip()
 
 
 def _stamp(now: datetime) -> str:
@@ -340,37 +325,6 @@ def run_edgar(conn: sqlite3.Connection, http, symbols: list[str], *, now: dateti
     return {"ok": not errors, "symbols": done, "missing": missing, "errors": errors}
 
 
-# ---- FRED ----
-
-
-def run_fred(conn: sqlite3.Connection, http, *, now: datetime) -> dict:
-    key = fred_key()
-    if not key:
-        return skip(NO_FRED)
-    done, errors = {}, []
-    for series in FRED_SERIES:
-        if _fresh(conn, "fred", series, now):
-            continue
-        last = conn.execute("SELECT max(date) FROM macro_daily WHERE series=?", (series,)).fetchone()[0]
-        start = (date.fromisoformat(last) - timedelta(days=45)).isoformat() if last else FRED_START
-        try:
-            body = _get(http, FRED_OBS, "FRED", params={"series_id": series, "api_key": key, "file_type": "json", "observation_start": start}) or {}
-        except ProviderError as e:
-            errors.append(f"{series}: {e}")
-            continue
-        rows = []
-        for o in body.get("observations") or []:
-            try:
-                rows.append((series, str(o["date"])[:10], float(o["value"])))
-            except (KeyError, TypeError, ValueError):
-                continue
-        with conn:
-            conn.executemany("INSERT OR REPLACE INTO macro_daily VALUES (?, ?, ?)", rows)
-            _log(conn, "fred", series, True, now)
-        done[series] = len(rows)
-    return {"ok": not errors, "series": done, "errors": errors}
-
-
 # ---- Finnhub earnings and insiders ----
 
 
@@ -494,28 +448,6 @@ def signals(conn: sqlite3.Connection, symbols: list[str], as_of: str, prev_as_of
     return out
 
 
-def macro(conn: sqlite3.Connection, as_of: str) -> list[tuple[str, str, float | None, str]]:
-    latest = {}
-    for series, name in FRED_SERIES.items():
-        r = conn.execute("SELECT date, value FROM macro_daily WHERE series=? AND date <= ? ORDER BY date DESC LIMIT 1", (series, as_of)).fetchone()
-        if r:
-            latest[name] = (r["date"], r["value"])
-    out = []
-    for name in ("rf_3m", "y2", "y10", "hy_spread", "vix"):
-        if name in latest:
-            out.append((f"macro.{name}", name, latest[name][1], "pts" if name == "vix" else "pct"))
-    if "y10" in latest and "y2" in latest:
-        out.append(("macro.curve_10y2y", "curve", latest["y10"][1] - latest["y2"][1], "pts"))
-    if "cpi" in latest:
-        d = date.fromisoformat(latest["cpi"][0])
-        old = conn.execute(
-            "SELECT value FROM macro_daily WHERE series='CPIAUCSL' AND date <= ? ORDER BY date DESC LIMIT 1", ((d - timedelta(days=360)).isoformat(),)
-        ).fetchone()
-        if old and old["value"]:
-            out.append(("macro.cpi_yoy", "cpi", (latest["cpi"][1] / old["value"] - 1) * 100, "pct"))
-    return out
-
-
 def run_all(conn: sqlite3.Connection, http, kinds: dict[str, str], *, now: datetime | None = None, sleep=time.sleep, extra=()) -> dict:
     now = now or datetime.now(UTC)
     symbols = research_symbols(conn, kinds)
@@ -523,6 +455,6 @@ def run_all(conn: sqlite3.Connection, http, kinds: dict[str, str], *, now: datet
         "ok": True,
         "symbols": symbols,
         "edgar": run_edgar(conn, http, sorted({*symbols, *extra}), now=now, sleep=sleep),
-        "fred": run_fred(conn, http, now=now),
+        "economy": economy.run(conn, http, now=now, sleep=sleep),
         "finnhub": run_finnhub_research(conn, http, symbols, now=now),
     }

@@ -3027,12 +3027,12 @@
    "engine_version": "0.1.0"
   },
   {
-   "metric_id": "macro.hy_spread",
+   "metric_id": "macro.credit_spread",
    "scope": "macro",
-   "scope_id": "hy_spread",
+   "scope_id": "credit_spread",
    "window": "now",
    "as_of": "2026-11-06",
-   "value": 3.74,
+   "value": 1.22,
    "unit": "pct",
    "n_obs": null,
    "quality": "ok",
@@ -3051,13 +3051,13 @@
    "engine_version": "0.1.0"
   },
   {
-   "metric_id": "macro.vix",
+   "metric_id": "macro.recession_odds",
    "scope": "macro",
-   "scope_id": "vix",
+   "scope_id": "recession_odds",
    "window": "now",
    "as_of": "2026-11-06",
-   "value": 17.65,
-   "unit": "pts",
+   "value": 19.6,
+   "unit": "pct",
    "n_obs": null,
    "quality": "ok",
    "engine_version": "0.1.0"

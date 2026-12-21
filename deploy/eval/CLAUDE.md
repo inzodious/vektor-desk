@@ -13,7 +13,7 @@ You are in `vektor-desk-eval` on Joshua's TrueNAS box, to evaluate and QA the li
 
 - Never change the live desk. Fixes go to GitHub as pull requests from a cloud thread; this box only reports.
 - Work on copies: `DESK_DATA_DIR=/data python -m desk.backup --out /work/data` makes consistent copies of every database. `DESK_DATA_DIR` is already `/work/data` here, so `python -m desk.engine daily` and other engine jobs then run on the copies.
-- There are no keys here. Jobs that call Firestore, Tiingo, Finnhub, SEC, FRED or Claude fail; that's expected.
+- There are no keys here. Jobs that call Firestore, Tiingo, Finnhub, SEC, the economy sources or Claude fail; that's expected.
 - This container can't reach the API, ntfy or the tailnet. Read the API's data straight from the copies.
 - Keep account numbers, balances and statements out of anything that leaves the box (GitHub, chat beyond the thread that asked). Quote metric names and relative gaps instead.
 

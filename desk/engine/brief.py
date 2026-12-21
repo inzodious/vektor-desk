@@ -34,6 +34,7 @@ SECTIONS: dict[str, dict[str, tuple[str, ...]]] = {
         "holdings": ("value.market@holding", "value.weight@holding"),
         "signals": ("sig.*",),
         "fundamentals": ("fund.*",),
+        "macro": ("macro.*",),
         "returns": ("ret.twr@portfolio",),
         "room": ("plan.single_stock", "plan.rules"),
     },
