@@ -142,7 +142,7 @@ Every non-ok detail ends with `Fix:` and the one step that clears it. That detai
 | A name where the desk knows one, else the ticker; a count when there are several | `heal.names`, `heal.count` |
 | Funds nothing prices (plan codes) are valued at the broker's price and are never a problem | They appear in `diagnosis` only. A fund that files no holdings no longer warns in the look-through check either |
 
-**The desk heals itself** (`desk/engine/heal.py`). After every 5-minute catch-up (`restate`), `heal.run` reads the latest checks and asks for the job of each one that is not ok, through the same request folder the Run buttons use (`jobrun.request_run`, client `desk`). App open or not; a dry run asks for nothing.
+**The desk heals itself** (`desk/engine/heal.py`). After every 5-minute catch-up (`restate`), `heal.run` reads the latest checks and asks for the job of each one that is not ok, through the same request folder the Run buttons use (`jobrun.request_run`, client `desk`). App open or not; a dry run asks for nothing. A catch-up that crashes is recorded as failed, so the repair check still runs after it; a new build tries it again at the next check instead of waiting out the hour.
 
 | Check | Job asked for | Cool-down |
 |---|---|---|
