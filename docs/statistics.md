@@ -102,7 +102,8 @@ Same-amount opposite moves between two of your accounts within 3 days are intern
 |---|---|
 | Expected cash | The earlier snapshot's cash (after any earlier adjustment) plus every cash move in the activity between the two |
 | Gap | Reported cash − expected cash |
-| Room | The debit already carried, plus buys in the window whose shares show up in the later snapshot. New buys count only when the Fidelity history covers the whole window, since only then is a missing deposit ruled out |
+| Money on its way | Sale or deposit money the activity lists before the broker's cash shows it. It is kept for up to 5 days and taken off the next gap first, so a sale that settles a day late never turns a paid buy into debt |
+| Room | The debit already carried, plus buys in the window whose shares show up in the later snapshot. New buys count only when the Fidelity history covers the whole window, since only then is a missing deposit ruled out. A carried debit ends when the broker shows cash and nothing was bought, because the broker pays a debit from cash first |
 | Adjustment | The smaller of gap and room, when over $1. The account's cash row is lowered by it and marked `modelled`; `reported_value` keeps what the snapshot said |
 | Ends | A deposit or sale in the activity pays it down. A snapshot that carries its own negative cash line is trusted as it stands |
 

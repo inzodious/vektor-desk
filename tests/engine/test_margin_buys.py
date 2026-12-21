@@ -65,6 +65,40 @@ def test_settled_cash_buys_and_unexplained_gaps_are_left_alone():
     assert settle(bare, {WED: [buy(WED, 360.0, 10)]}, COVER)[0]["debit"] == 360.0 and bare[1].rows[("ind", "CASH")]["shares"] == -360.0
 
 
+def sold(day, usd, account="ind"):
+    return {"date": day, "accountKey": account, "kind": "sell", "symbol": "VELA", "quantity": -2, "amount": usd, "core": False}
+
+
+def cash_of(a):
+    return a.rows[("ind", "SPAXX")]["shares"]
+
+
+def test_sale_money_that_arrives_a_day_late_does_not_turn_paid_buys_into_debt():
+    run = [anchor(MON, 10, 1000.0), anchor(WED, 20, 0.0), anchor(THU, 30, 500.0), anchor(FRI, 30, 500.0)]
+    activity = {WED: [cash_row(WED, "withdrawal", -1000.0), sold(WED, 2600.0), buy(WED, 1100.0, 10)], THU: [buy(THU, 1000.0, 10)]}
+    assert settle(run, activity, COVER) == [] and [cash_of(a) for a in run] == [1000.0, 0.0, 500.0, 500.0]
+
+
+def test_sale_money_only_covers_what_it_brings():
+    run = [anchor(MON, 10, 100.0), anchor(WED, 10, 100.0), anchor(THU, 20, 600.0), anchor(FRI, 20, 0.0)]
+    activity = {WED: [sold(WED, 500.0)], THU: [buy(THU, 900.0, 10)]}
+    notes = settle(run, activity, COVER)
+    assert [(n["date"], n["amount"], n["debit"]) for n in notes] == [(THU, 900.0, 300.0), (FRI, 300.0, 300.0)]
+
+
+def test_a_shortfall_with_no_sale_behind_it_is_not_carried_and_old_sale_money_is_forgotten():
+    run = [anchor(MON, 10, 500.0), anchor(WED, 10, 100.0), anchor(THU, 20, 500.0)]
+    assert settle(run, {THU: [buy(THU, 400.0, 10)]}, COVER)[0]["amount"] == 400.0
+    late = [anchor("2026-10-26", 10, 100.0), anchor("2026-10-27", 10, 100.0), anchor(WED, 20, 100.0)]
+    assert settle(late, {"2026-10-27": [sold("2026-10-27", 400.0)], WED: [buy(WED, 300.0, 10)]}, COVER)[0]["amount"] == 300.0
+
+
+def test_a_debt_ends_when_the_broker_shows_cash_with_nothing_bought():
+    run = [anchor(MON, 10, 0.0), anchor(WED, 20, 0.0), anchor(THU, 20, 0.0), anchor(FRI, 20, 80.0)]
+    notes = settle(run, {WED: [buy(WED, 360.0, 10)]}, COVER)
+    assert [(n["date"], n["debit"]) for n in notes] == [(WED, 360.0), (THU, 360.0)] and cash_of(run[3]) == 80.0
+
+
 # ---- Through the engine ----
 
 

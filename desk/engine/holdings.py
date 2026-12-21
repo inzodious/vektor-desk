@@ -17,6 +17,7 @@ SHARE_DUST = 1e-6
 STALE_MIN_ROWS = 1
 STALE_SHARE = 0.6
 SETTLE_TOLERANCE = 1.0
+ARRIVES_IN = 5
 LANDED_SHARE = 0.98
 LIST_ROLE = "public"
 CASH_SYMBOLS = {"SPAXX", "FDRXX", "FCASH", "CORE", "CASH", "FZFXX", "SPRXX"}
@@ -183,13 +184,14 @@ def apply_activity(held: dict[tuple[str, str], dict], rows: list[dict], price=No
 # ---- Unsettled and margin-funded buys ----
 
 
-def _cash_moved(rows: list[dict], account: str) -> float:
+def _cash_moved(rows: list[dict], account: str, only_in: bool = False) -> float:
     moved = 0.0
     for r in rows:
         if str(r.get("accountKey") or "account") != account:
             continue
         if _moves_cash(r, str(r.get("symbol") or "").upper()):
-            moved += _num(r.get("amount")) or 0.0
+            usd = _num(r.get("amount")) or 0.0
+            moved += max(0.0, usd) if only_in else usd
     return moved
 
 
@@ -214,19 +216,31 @@ def _landed_buys(rows: list[dict], account: str, before: dict, after: dict) -> f
 
 
 def settle(anchor_list: list[Anchor], activity: dict[str, list[dict]], cover: dict[str, tuple[str, str]]) -> list[dict]:
-    notes = []
+    notes: list[dict] = []
+    coming: dict[str, tuple[float, str]] = {}
     act_dates = sorted(activity)
     for prev, cur in zip(anchor_list, anchor_list[1:], strict=False):
         window = [r for d in act_dates[bisect_right(act_dates, prev.date) : bisect_right(act_dates, cur.date)] for r in activity[d]]
         for account in sorted({k[0] for k in cur.rows}):
+            late, since = coming.pop(account, (0.0, cur.date))
             cash = [(k, v) for k, v in cur.rows.items() if k[0] == account and v["is_cash"]]
             if any(v["shares"] < 0 for _, v in cash):
                 continue
             before = sum(v["shares"] for k, v in prev.rows.items() if k[0] == account and v["is_cash"])
-            gap = sum(v["shares"] for _, v in cash) - (before + _cash_moved(window, account))
+            shown = sum(v["shares"] for _, v in cash)
+            gap = shown - (before + _cash_moved(window, account))
+            if (date.fromisoformat(cur.date) - date.fromisoformat(since)).days > ARRIVES_IN:
+                late = 0.0
+            arrived = min(late, max(0.0, gap))
+            gap, late = gap - arrived, late - arrived
+            if gap < -SETTLE_TOLERANCE:
+                late, since = late + min(-gap, _cash_moved(window, account, only_in=True)), cur.date
+            if late > SETTLE_TOLERANCE:
+                coming[account] = (late, since)
             span = cover.get(account)
             covered = span is not None and span[0] <= prev.date and cur.date <= span[1]
-            room = max(0.0, -before) + (_landed_buys(window, account, prev.rows, cur.rows) if covered else 0.0)
+            landed = _landed_buys(window, account, prev.rows, cur.rows) if covered else 0.0
+            room = landed + (max(0.0, -before) if landed or shown <= SETTLE_TOLERANCE else 0.0)
             owed = min(gap, room)
             if owed <= SETTLE_TOLERANCE:
                 continue
