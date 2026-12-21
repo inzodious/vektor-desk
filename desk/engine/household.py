@@ -26,6 +26,7 @@ big_trim_at big_trim_to big_dead big_plan big_sold_cost loss_cf big_basis_x cg d
 lump_month lump
 """.split()
 )
+EVENTS = {"crash_month": -1.0, "crash_pct": 0.35, "cost_month": -1.0, "cost": 0.0}
 LISTS = {"opening": SLEEVES, "beta": SLEEVES, "vol": SLEEVES, "split": OPEN_SLEEVES, "first_rent": 3, "first_util": 3}
 WEEKS = ("weekly_now", "weekly_before")
 MIN_WEEKS = 8
@@ -73,7 +74,7 @@ def check(body: object) -> dict:
     if lacks:
         raise HouseholdError(f"values lacks {', '.join(lacks)}.")
     plain = {k: _number(values[k].get("value") if isinstance(values[k], dict) else values[k], f"values.{k}") for k in KEYS}
-    out = {"written": _day(body.get("written"), "written"), "first_check": _day(body.get("first_check"), "first_check"), "values": plain}
+    out = {"written": _day(body.get("written"), "written"), "first_check": _day(body.get("first_check"), "first_check"), "values": EVENTS | plain}
     out |= {k: _numbers(body, k, n) for k, n in LISTS.items()} | {k: _numbers(body, k, least=MIN_WEEKS) for k in WEEKS}
     if abs(sum(out["split"]) - 1) > 0.001 or min(out["split"]) < 0:
         raise HouseholdError("split must add up to 1.")
@@ -90,7 +91,7 @@ def _cases(raw: object, kind: str) -> list[dict]:
         if not isinstance(case, dict):
             raise HouseholdError(f"cases.{kind}.{key} must be an object.")
         name = case.get("name") if isinstance(case.get("name"), str) else str(key).replace("_", " ")
-        odd = [k for k in case if k != "name" and k not in KEYS]
+        odd = [k for k in case if k != "name" and k not in KEYS and k not in EVENTS]
         if odd:
             raise HouseholdError(f"cases.{kind}.{key} has unknown values: {', '.join(odd)}.")
         out.append({"key": str(key), "name": name[:80], "over": {k: _number(v, f"cases.{kind}.{key}.{k}") for k, v in case.items() if k != "name"}})
@@ -112,6 +113,22 @@ def save(cfg: Config, body: object, *, now: datetime | None = None) -> dict:
     finally:
         conn.close()
     return {"ok": True, "version": version, "saved_at": stamp, "written": clean["written"]}
+
+
+def undo(cfg: Config) -> dict | None:
+    if not cfg.desk_db.exists():
+        return None
+    conn = connect(cfg.desk_db)
+    try:
+        newest = load(conn)
+        if newest is None:
+            return None
+        with conn:
+            conn.execute(f"DELETE FROM {TABLE} WHERE version=?", (newest["version"],))
+        left = load(conn)
+    finally:
+        conn.close()
+    return {"ok": True, "removed": newest["version"], "serving": left and {k: left[k] for k in ("version", "saved_at", "written")}}
 
 
 def load(conn: sqlite3.Connection) -> dict | None:
@@ -168,7 +185,7 @@ def build(kept: dict | None, plan: dict | None, history: list[tuple[str, float, 
         "old": _even(kept["weekly_before"]),
         "checks": checks,
         "first": kept["first_rent"] + kept["first_util"],
-        "params": kept["values"] | ({"goal": goal["target"]} if goal["target"] else {}),
+        "params": EVENTS | kept["values"] | ({"goal": goal["target"]} if goal["target"] else {}),
         "mark": goal["mark"],
         "age_months": goal["age_months"],
     }

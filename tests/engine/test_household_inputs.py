@@ -45,7 +45,14 @@ def body(**over):
 
 
 def test_the_desk_asks_for_every_number_the_model_reads():
-    assert set(household.KEYS) == set(defaults())
+    assert set(household.KEYS) | set(household.EVENTS) == set(defaults())
+    assert {k: defaults()[k] for k in household.EVENTS} == household.EVENTS
+
+
+def test_a_file_from_before_the_events_still_loads():
+    old = body(values={k: v for k, v in body()["values"].items() if k not in household.EVENTS})
+    out = household.build(KEPT | household.check(old), plan(), market(), TODAY)
+    assert {k: out["data"]["params"][k] for k in household.EVENTS} == household.EVENTS
 
 
 def test_the_page_gets_the_numbers_its_loop_takes():
@@ -125,11 +132,23 @@ def test_the_route_stores_the_file_and_keeps_the_last_ones(cfg, app_client):
     assert out["data"]["us"] == whatif.market(market(), 3.0, household.SINCE)["months"]
 
 
+def test_a_load_can_be_taken_back(cfg, app_client):
+    client = app_client(packages=["engine"])
+    url = "/api/engine/household"
+    assert client.delete(url).status_code == 404
+    client.put(url, json=body())
+    client.put(url, json=body(written="2026-12-21"))
+    first, second = client.delete(url).json(), client.delete(url).json()
+    assert (first["removed"], first["serving"]["version"], first["serving"]["written"]) == (2, 1, "2026-12-20")
+    assert (second["removed"], second["serving"]) == (1, None)
+    assert client.delete(url).status_code == 404 and client.get(url).json()["note"] == household.NOT_LOADED
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_the_browser_version_lives_the_same_lives_as_the_model():
     ran = subprocess.run(["node", str(LAB / "parity.mjs")], capture_output=True, text=True, timeout=120, check=False)
     assert ran.returncode == 0, ran.stdout + ran.stderr
-    assert json.loads(ran.stdout) == {"scenes": 7, "wrong": 0, "first": []}
+    assert json.loads(ran.stdout) == {"scenes": 8, "wrong": 0, "first": []}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")

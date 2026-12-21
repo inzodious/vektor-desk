@@ -346,6 +346,12 @@ def household_put(request: Request, body: Annotated[dict, Body()]) -> JSONRespon
         return JSONResponse({"detail": str(e)}, status_code=400)
 
 
+@router.delete("/api/engine/household")
+def household_undo(request: Request) -> JSONResponse:
+    gone = household.undo(get_cfg(request))
+    return _json(gone) if gone else JSONResponse({"detail": household.NOT_LOADED}, status_code=404)
+
+
 @router.get("/api/engine/gates")
 def gates_view(request: Request) -> JSONResponse:
     return _json(scorecard.view(get_cfg(request)))

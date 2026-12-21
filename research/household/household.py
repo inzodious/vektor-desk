@@ -90,6 +90,10 @@ DEFAULTS = {
     "goal": 1e6,
     "lump_month": -1.0,
     "lump": 0.0,
+    "crash_month": -1.0,
+    "crash_pct": 0.35,
+    "cost_month": -1.0,
+    "cost": 0.0,
 }
 NAMES = list(DEFAULTS)
 P = {n: i for i, n in enumerate(NAMES)}
@@ -172,6 +176,10 @@ P = {n: i for i, n in enumerate(NAMES)}
     P_GOAL,
     P_LUMP_M,
     P_LUMP,
+    P_CRASH_M,
+    P_CRASH_PCT,
+    P_COST_M,
+    P_COST,
 ) = range(len(DEFAULTS))
 SLEEVES = ["US funds", "SCHD", "FTEC", "FTIHX", "BRK.B", "Companies", "Big stock", "Themes", "401(k) S&P", "401(k) tech", "HSA"]
 OPENING = np.array([12000.0, 0.0, 2000.0, 2000.0, 1000.0, 1000.0, 5000.0, 2000.0, 3000.0, 1000.0, 1000.0])
@@ -417,6 +425,10 @@ def one(path, p, seeds, us, geo, pool_now, pool_old, checks, opening, split, bet
             if k < 8:
                 r -= p[P_DRAG] / 12
             b[k] *= 1 + r + alpha[k] / 12
+        if m == int(p[P_CRASH_M]):
+            mkt *= 1 - p[P_CRASH_PCT]
+            for k in range(11):
+                b[k] *= (1 - p[P_CRASH_PCT]) ** bt[k]
 
         # job
         event = False
@@ -508,6 +520,8 @@ def one(path, p, seeds, us, geo, pool_now, pool_old, checks, opening, split, bet
             spend += (1 - p[P_SAVE]) * extra
         if not working:
             spend = spend * 0.8 + p[P_COBRA] * idx
+        if m == int(p[P_COST_M]):
+            spend += p[P_COST] * idx
 
         # cash
         planned_transfer = p[P_TRANSFER] * (idx if p[P_T_IDX] > 0 else 1.0) + p[P_SAVE] * extra + redirect

@@ -232,6 +232,10 @@ function live(i, p, d, luck, set, r, watch) {
       b[k] *= (1 + g) * own - (k < 8 ? drag : 0)
     }
     noiseAt += loud.length
+    if (m === Math.trunc(p.crash_month)) {
+      mkt *= 1 - p.crash_pct
+      for (let k = 0; k < SLEEVES; k++) b[k] *= (1 - p.crash_pct) ** beta[k]
+    }
 
     // ---- Job ----
     const luckAt = (i * months + m) * 3
@@ -309,6 +313,7 @@ function live(i, p, d, luck, set, r, watch) {
     let spend = ((p.spend_level * spendMult * weeks[i * months + m]) / (52.1786 / 12)) * idx
     if (extra > 0) spend += (1 - p.save_share) * extra
     if (!working) spend = spend * 0.8 + p.cobra * idx
+    if (m === Math.trunc(p.cost_month)) spend += p.cost * idx
 
     // ---- The card and the transfer ----
     const planned = Math.max(0, p.transfer * (p.transfer_index > 0 ? idx : 1) + p.save_share * extra + redirect)

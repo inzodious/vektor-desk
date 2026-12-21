@@ -924,6 +924,7 @@ Code: `desk.engine.household`, served by `GET /api/engine/household`. The desk k
 | Step | How |
 |---|---|
 | Load | `PUT /api/engine/household` with the simulator's `inputs.json`. Every number the model reads must be there (`KEYS`), or it is refused with the reason. The last 10 files are kept; `sources` and other notes are dropped |
+| Take back | `DELETE /api/engine/household` removes the newest file and serves the one before: `{ok, removed, serving}`. 404 when none is loaded |
 | Read | `GET /api/engine/household`: `{status, note, as_of, version, starts, market, cases {spending, income: [{key, name, over}]}, data}` |
 | Run | `const engine = engineFor(data)` once (from `research/household/household.mjs`), then `engine.answer({...spending.over, ...income.over, policy, transfer, real_ret})` on every move. A name the model does not know is refused |
 | From the plan | Target, birth date and goal age. `data.mark` is the goal's month counted from `starts`, `data.age_months` his age in months at `starts` |
@@ -944,6 +945,10 @@ Code: `desk.engine.household`, served by `GET /api/engine/household`. The desk k
 | Income jumps | `jump_month`, `jump_pct` |
 | Out of work | `force_layoff_month`, `force_layoff_len` (months), beside the everyday chance `layoff` |
 | Bonus or windfall | `lump_month`, `lump` (today's dollars) |
+| Market crash | `crash_month`, `crash_pct` (0.35 is a 35% fall). A holding falls by its own link to the market, and layoffs get likelier until it recovers |
+| Big expense | `cost_month`, `cost` (today's dollars). Paid from checking, then the card, the emergency fund and last the investments |
+
+A month of -1 means the event does not happen. A file need not carry the crash and expense settings.
 
 | `answer` | Meaning |
 |---|---|
@@ -1455,7 +1460,7 @@ Every slice also carries `triggers` for its day. A proposal's `numbers_used[].fi
 | `GET /api/engine/revenue-floors` | Each revenue floor in the plan against the filed quarter (see Flight plan) |
 | `GET /api/engine/fi-plan` | His balance against the plan's scenario lines, the base case's band, which line he tracks and the monthly re-run (see Flight plan) |
 | `GET /api/engine/what-if` | Everything the What if page needs to run its own loop in the browser (see What if) |
-| `GET`, `PUT /api/engine/household` | The household model's numbers for the page's sliders; load a new file (see Household model for the What if page) |
+| `GET`, `PUT`, `DELETE /api/engine/household` | The household model's numbers for the page's sliders; load a new file; take the newest one back (see Household model for the What if page) |
 | `GET /api/lab/strategies`, `/api/lab/strategies/{id}` | Strategy list, status, feature catalog and grammar; one strategy's tear sheet, verdict and paper trades |
 | `GET /api/lab/library` | The strategy library: one row per built-in experiment with its kind, out-of-sample verdict, benchmark, trial count and luck band |
 | `GET /api/lab/daily` | The newest night of the daily forward track: `night`, `tracked`, `days`, `through`, `retested`, `tried`, `leader`, `beyond_luck`, `verdict`, `words`, `left_out`, `rows[]`. Also `desk.engine.lab.daily(cfg)` |
