@@ -234,6 +234,19 @@ def test_fifo_for_stocks_with_terms(cfg):
     assert len(left) == 1 and left[0]["shares"] == 5 and left[0]["cost"] == 150 and left[0]["method"] == "fifo"
 
 
+def test_shares_sold_from_before_the_history_leave_later_lots_whole(cfg):
+    rows = [
+        txn(IND_NUM, "2025-01-10", "Buy", symbol="OLDY", qty=3, net=30, price=10),
+        txn(IND_NUM, "2025-02-10", "Sell", symbol="OLDY", qty=-5, net=60, price=12, dw="D"),
+        txn(IND_NUM, "2025-03-10", "Sell", symbol="OLDY", qty=-4, net=48, price=12, dw="D"),
+        txn(IND_NUM, "2025-06-10", "Buy", symbol="OLDY", qty=7, net=70, price=10),
+    ]
+    book = book_for(cfg, rows)
+    assert book.oversold == {(IND, "OLDY"): (6.0, "2025-03-10")} and book.notes == {}
+    assert [(lot["acquired"], lot["shares"], lot["cost"]) for lot in lots_of(book, "OLDY")] == [("2025-06-10", 7, 70)]
+    assert [r["cost"] for r in sales_of(book, "OLDY")] == [30, None, None]
+
+
 def test_average_cost_for_mutual_funds(cfg):
     book = book_for(cfg, history_rows())
     sale = sales_of(book, "FXAIX")[0]
@@ -269,7 +282,7 @@ def test_shares_sold_before_the_history_have_unknown_basis(cfg):
     book = book_for(cfg, history_rows())
     old = sales_of(book, "OLDY")[0]
     assert old["cost"] is None and old["gain"] is None
-    assert "before 2025-01-01" in book.notes[(IND, "OLDY")]
+    assert book.oversold[(IND, "OLDY")] == (old["shares"], old["sold"]) and (IND, "OLDY") not in book.notes
     year = realized(book.realized, 2026)
     assert year["unknown"] == 1 and year["modelled"] == year["rows"]
     assert year["st"] == pytest.approx(50 + 30 - 410 - 400) and year["lt"] == pytest.approx(200) and year["wash_disallowed"] == 200
