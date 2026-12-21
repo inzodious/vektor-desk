@@ -1237,7 +1237,7 @@ def _yardstick(wf: dict) -> dict:
         "verdict": None,
         "yardstick": True,
         "gap_pts": wf["excess_pts"],
-        "line": "The yardstick most rows here are measured against. No plan of your own is loaded, so it is measured against itself.",
+        "line": "The yardstick most rows here are measured against, so it has no lead or lag of its own.",
         "out_of_sample": {key: wf.get(key) for key in ("start", "end", "ann_return_pct", "sharpe", "mdd_pct")} | {"excess_pts": None},
     }
 

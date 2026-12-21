@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -432,6 +433,20 @@ def test_a_failed_catch_up_waits_an_hour_before_it_tries_the_same_closes_again(c
     with conn:
         conn.execute("UPDATE engine_runs SET finished_at='2026-01-01T00:00:00+00:00' WHERE job='restate'")
     conn.close()
+    assert run_restate(cfg)["to"] == WED
+
+
+def test_a_crashed_catch_up_is_recorded_so_repair_still_asks_and_a_new_build_tries_at_once(cfg, mirror, monkeypatch):
+    behind_book(cfg, mirror, monkeypatch)
+    asked = []
+    monkeypatch.setattr("desk.engine.__main__.heal.run", lambda c: asked.append(1) or {"asked": ["engine-daily"]})
+    monkeypatch.setenv("DESK_BUILD", "one")
+    with monkeypatch.context() as m:
+        m.setattr("desk.engine.__main__.run_core", lambda c: (_ for _ in ()).throw(sqlite3.IntegrityError("one row twice")))
+        crashed = run_restate(cfg)
+        assert not crashed["ok"] and "one row twice" in crashed["error"] and crashed["heal"] == {"asked": ["engine-daily"]} and asked == [1]
+    assert "failed" in run_restate(cfg)["skipped"] and asked == [1, 1]
+    monkeypatch.setenv("DESK_BUILD", "two")
     assert run_restate(cfg)["to"] == WED
 
 
