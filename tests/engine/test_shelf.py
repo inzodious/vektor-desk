@@ -558,7 +558,7 @@ def test_the_sp500_row_reads_as_the_yardstick_when_there_is_no_plan_to_compare_i
     view = shelf.view(cfg)
     first, other = view["rows"]
     assert first["id"] == "lib-buy-hold-sp500" and first["status"] == "tested" and first["yardstick"] and first["verdict"] is None
-    assert first["line"] == "The yardstick most rows here are measured against. No plan of your own is loaded, so it is measured against itself."
+    assert first["line"] == "The yardstick most rows here are measured against, so it has no lead or lag of its own."
     assert first["out_of_sample"]["excess_pts"] is None and first["out_of_sample"]["ann_return_pct"] is not None
     assert view["counts"]["tested"] == 2 and view["counts"]["yardstick"] == 1 and view["counts"]["fell_short"] == (other["verdict"] == "fell_short")
     assert other["yardstick"] is False and abs(first["gap_pts"]) < 0.05
