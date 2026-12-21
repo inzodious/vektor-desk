@@ -40,7 +40,7 @@ def test_every_service_is_capped_and_the_desk_stays_within_its_share_of_the_nas(
     services = yaml.safe_load((DEPLOY / "compose.yaml").read_text())["services"]
     limits = {name: mib(s["mem_limit"]) for name, s in services.items()}
     assert set(limits) == set(services) and sum(limits.values()) <= BUDGET_MIB
-    assert limits == {"tailscale": 256, "caddy": 128, "api": 1024, "cron": 2048, "ntfy": 192, "lab": 2048, "eval": 2048}
+    assert limits == {"tailscale": 256, "caddy": 256, "api": 1024, "cron": 2048, "ntfy": 192, "lab": 2048, "eval": 2048}
     for name, s in services.items():
         assert s["logging"] == {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}, name
         heap = re.search(r"--max-old-space-size=(\d+)", str((s.get("environment") or {}).get("NODE_OPTIONS", "")))
