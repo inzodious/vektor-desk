@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import sent from '../fixtures/engine.what-if.json';
 import nopay from '../fixtures/engine.what-if.nopay.json';
 import empty from '../fixtures/engine.what-if.empty.json';
-import { EVENTS, ageAt, answer, brief, centred, dots, engineFor, gainOf, goalMonthOf, label, mixed, monthAt, monthsBetween, monthlyWords, newEvent, points, pushes, reach, readKept, run, same, schedule, sizeWords, whatIf, writeKept } from './whatif.js';
+import { EVENTS, ageAt, answer, brief, centred, dots, engineFor, gainOf, goalMonthOf, label, mixed, monthAt, monthsBetween, monthlyWords, newEvent, points, pushes, reach, readKept, realRaise, run, same, schedule, sizeWords, whatIf, writeKept } from './whatif.js';
 
 const m = whatIf(sent);
 const engine = engineFor(m, { paths: 2000 });
 const flat = (over = {}) => whatIf({ ...sent, inflation_pct: 0, pay: null, levers: null, deposits: { monthly: 1000, from: '2026-12-01' }, ...over });
+
+it('takes inflation out of a raise', () => {
+  expect([realRaise(10, 3), realRaise(3, 3), realRaise(2, 3)]).toEqual([6.8, 0, -1]);
+});
 
 // ---------- the calendar ----------
 describe('months and ages', () => {

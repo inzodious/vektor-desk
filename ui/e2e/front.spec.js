@@ -196,6 +196,12 @@ test('what helps most can be tried, kept and compared', async ({ page }) => {
   await expect(page.locator('[data-event="jump"]')).toContainText('+80%');
 });
 
+test('the fold says how inflation is treated', async ({ page }) => {
+  await page.goto('/what-if');
+  await page.getByTestId('whatif-about').locator('> summary').click();
+  await expect(page.getByTestId('whatif-prices')).toHaveText('Prices rise 3% a year here, and your monthly amount rises with them. Raises are before inflation, so 8% is 4.9% after it.');
+});
+
 test('What if leaves pay out when the desk does not know it, and waits plainly without a plan', async ({ page }) => {
   await page.goto('/what-if?scenario=nopay');
   await expect(page.getByTestId('lever-monthly')).toBeVisible();

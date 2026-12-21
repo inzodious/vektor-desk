@@ -148,6 +148,9 @@ export function sizeWords(e) {
   return `${k.sign}${shortUsd(e.size)}`;
 }
 
+// ---------- a raise with inflation taken out ----------
+export const realRaise = (raise, inflation) => Math.round(((1 + raise / 100) / (1 + inflation / 100) - 1) * 1000) / 10;
+
 // ---------- what goes in each month, in today's dollars ----------
 export function schedule(m, levers, months) {
   const cash = new Float64Array(months);

@@ -5,7 +5,7 @@ import { LineChart } from '../components/LineChart.jsx';
 import { monthYear, shortUsd } from '../lib/fi.js';
 import { count, usd } from '../lib/format.js';
 import { useWhatIf } from '../lib/useWhatIf.js';
-import { EVENTS, KEEP_MAX, PATHS, SLOW_MS, ageWords, answer, brief, dots, gainOf, label, lastMonth, monthAt, monthsBetween, newEvent, points, pushes, reach, readKept, same, sizeWords, writeKept } from '../lib/whatif.js';
+import { EVENTS, KEEP_MAX, PATHS, SLOW_MS, ageWords, answer, brief, dots, gainOf, label, lastMonth, monthAt, monthsBetween, newEvent, points, pushes, reach, readKept, realRaise, same, sizeWords, writeKept } from '../lib/whatif.js';
 import { Slider } from '../whatif/Slider.jsx';
 
 const DOT_WORD = { on: 'On time', near: 'Within 2 years', late: 'Later' };
@@ -313,7 +313,10 @@ function Play({ m, engine }) {
           <Paths a={a} m={m} levers={calm} />
           <About label="How this is worked out" testid="whatif-about">
             <p>
-              {count(PATHS)} futures, each built from random twelve-month stretches of real market history{m.span.length === 2 ? `, ${m.span[0]} to ${m.span[1]}` : ''}, shifted to the return you set. Your deposits keep up with inflation, and the goal is in the dollars of that day.
+              {count(PATHS)} futures, each built from random twelve-month stretches of real market history{m.span.length === 2 ? `, ${m.span[0]} to ${m.span[1]}` : ''}, shifted to the return you set. The goal is in the dollars of that day.
+            </p>
+            <p data-testid="whatif-prices">
+              Prices rise {m.inflation}% a year here, and your monthly amount rises with them.{m.pay.gross && levers.raise ? ` Raises are before inflation, so ${levers.raise}% is ${realRaise(levers.raise, m.inflation)}% after it.` : ''}
             </p>
             <p>It starts from {usd(m.start)}. It shows what could happen, not what will.</p>
           </About>
