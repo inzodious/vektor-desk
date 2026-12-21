@@ -172,7 +172,8 @@ def _desk_form(ticker: str) -> str:
 
 def sec_ciks(conn: sqlite3.Connection, http, agent: str, now: datetime, sleep=time.sleep) -> dict[str, int]:
     newest = conn.execute("SELECT max(fetched_at) FROM sec_tickers").fetchone()[0]
-    if not newest or newest < _stamp(now - timedelta(days=TICKERS_DAYS)):
+    old_form = any(re.fullmatch(r"[A-Z]{1,4}-[A-Z]", r[0]) for r in conn.execute("SELECT symbol FROM sec_tickers WHERE symbol LIKE '%-_'"))
+    if not newest or old_form or newest < _stamp(now - timedelta(days=TICKERS_DAYS)):
         body = _get(http, SEC_TICKERS, "SEC", headers={"User-Agent": agent}) or {}
         sleep(SEC_GAP)
         rows = [(_desk_form(str(v["ticker"])), int(v["cik_str"]), str(v.get("title") or ""), _stamp(now)) for v in body.values() if v.get("ticker")]

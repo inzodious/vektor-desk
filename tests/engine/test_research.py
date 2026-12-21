@@ -239,5 +239,7 @@ def test_sec_class_shares_are_kept_in_the_desk_form(desk_db):
         def get(self, url, params=None, headers=None, timeout=None):
             return Res(200, body)
 
+    with desk_db:
+        desk_db.execute("INSERT INTO sec_tickers VALUES ('BRK-B', 1067983, 'BERKSHIRE HATHAWAY INC', '2026-12-20T00:00:00+00:00')")
     ciks = research.sec_ciks(desk_db, One(), "vektor-desk test", datetime(2026, 12, 21, tzinfo=UTC), sleep=lambda s: None)
     assert ciks == {"BRK.B": 1067983, "ACME": 1234}
