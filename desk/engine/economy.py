@@ -16,6 +16,7 @@ PROVIDER = "economy"
 REFRESH_HOURS = 20
 DAY_HOURS = 4
 GAP = 0.25
+LATE_DAYS = 3
 ET = ZoneInfo("America/New_York")
 
 TREASURY = (
@@ -44,6 +45,14 @@ FX = ("DEXUSEU",)
 MONTHLY = {*LABOR.values(), *CREDIT}
 YIELDS_FROM, LABOR_FROM, POLICY_FROM, FX_FROM = 1990, 1987, "2000-07-03", "01/01/2000"
 LABOR_SPAN = 10
+WORDS = {
+    "yields": "Treasury yields",
+    "labor": "prices and jobs",
+    "policy": "the Fed's rate",
+    "euro": "the euro rate",
+    "credit": "the credit spread and recession odds",
+}
+LABOR_LIMIT = "Labor Statistics has given out its free asks for today"
 RETIRED = ("BAMLH0A0HYM2", "VIXCLS")
 RETIRED_METRICS = ("macro.hy_spread", "macro.vix")
 
@@ -164,7 +173,8 @@ def labor(http, first: int, last: int, *, sleep=time.sleep) -> list[tuple[str, s
             raise ProviderError(f"Labor Statistics {res.status_code}")
         body = res.json()
         if body.get("status") != "REQUEST_SUCCEEDED":
-            raise ProviderError(f"Labor Statistics said {'; '.join(map(str, body.get('message') or ['no']))[:160]}")
+            said = "; ".join(map(str, body.get("message") or ["no"]))
+            raise ProviderError(LABOR_LIMIT if "daily threshold" in said else f"Labor Statistics said {said[:160]}")
         for s in (body.get("Results") or {}).get("series") or []:
             name = LABOR.get(s.get("seriesID"))
             for o in s.get("data") or []:
@@ -218,6 +228,17 @@ def _loaded(conn: sqlite3.Connection, name: str, since: str = "") -> bool:
     return conn.execute("SELECT 1 FROM api_calls WHERE provider=? AND symbol=? AND ok=1 AND at >= ? LIMIT 1", (PROVIDER, name, since)).fetchone() is not None
 
 
+def _missed(conn: sqlite3.Connection, name: str, now: datetime) -> str:
+    with conn:
+        conn.execute("INSERT INTO api_calls (provider, at, symbol, ok) VALUES (?, ?, ?, 0)", (PROVIDER, now.isoformat(timespec="seconds"), name))
+    q = "SELECT coalesce(max(CASE WHEN ok=1 THEN at END), min(at)) FROM api_calls WHERE provider=? AND symbol=?"
+    return conn.execute(q, (PROVIDER, name)).fetchone()[0]
+
+
+def _listed(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
 def _last(conn: sqlite3.Connection, series: str) -> str | None:
     return conn.execute("SELECT max(date) FROM macro_daily WHERE series=?", (series,)).fetchone()[0]
 
@@ -261,7 +282,7 @@ def run(conn: sqlite3.Connection, http, *, now: datetime | None = None, hours: f
         "euro": (FX, lambda first: euro(http, today if first else None), False),
         "credit": (CREDIT, lambda first: credit(http), True),
     }
-    done, errors = {}, []
+    done, missed, late = {}, {}, []
     for name, (owns, load, whole) in loads.items():
         if _loaded(conn, name, cut):
             continue
@@ -269,12 +290,23 @@ def run(conn: sqlite3.Connection, http, *, now: datetime | None = None, hours: f
         try:
             done[name] = _keep(conn, name, owns, load(first), whole=whole or first, first=first, now=now)
         except (ProviderError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-            errors.append(f"{name}: {e}")
+            missed[name] = f"{e}" or type(e).__name__
+            if _missed(conn, name, now) < (now - timedelta(days=LATE_DAYS)).isoformat(timespec="seconds"):
+                late.append(name)
     retire(conn)
     body = view(conn, today.isoformat())
+    why = "; ".join(dict.fromkeys(missed.values()))
+    waiting = f"Waiting for {_listed([WORDS[n] for n in missed])}: {why}. The next run asks again." if missed else None
+    if waiting and body["status"] != "ok":
+        body["note"] = waiting
     with conn:
         conn.execute("INSERT OR REPLACE INTO engine_views VALUES (?, ?, ?)", (NAME, today.isoformat(), json.dumps(body)))
-    return {"ok": not errors, "loaded": done, "badge": body["badge"], "errors": errors}
+    out = {"ok": True, "loaded": ", ".join(done) or "nothing new", "badge": body["badge"], "missed": ", ".join(missed) or "none"}
+    if late:
+        return out | {"ok": False, "error": f"No {_listed([WORDS[n] for n in late])} for more than {LATE_DAYS} days: {why}."}
+    if len(missed) > 1 and not done:
+        return out | {"ok": False, "error": waiting}
+    return out | ({"detail": waiting} if waiting else {})
 
 
 def retire(conn: sqlite3.Connection) -> None:
