@@ -9,11 +9,12 @@ import { board } from '../lib/board.js';
 import { dayWords } from '../lib/charts.js';
 import { AHEAD_SHOWN } from '../lib/deck.js';
 import { pct, usd } from '../lib/format.js';
-import { baseLine, crossing, goalWords, journey, stopsTo } from '../lib/journey.js';
+import { baseLine, crossing, goalWords, journey } from '../lib/journey.js';
 import { useMetrics, val } from '../lib/metrics.js';
 import { movesEvery } from '../lib/moves.js';
-import { useWhatIf } from '../lib/useWhatIf.js';
-import { ageWords, brief, points } from '../lib/whatif.js';
+import { useWay } from '../lib/useWhatIf.js';
+import { oneAge } from '../lib/house.js';
+import { ageWords, points } from '../lib/whatif.js';
 import { EmptyState } from '../start/EmptyState.jsx';
 import { FIRST_RUN } from '../lib/start.js';
 import { Deck } from '../today/Deck.jsx';
@@ -22,17 +23,17 @@ import { useDeck } from '../today/context.js';
 
 // ---------- where he is on the way ----------
 function useJourney(value) {
-  const { m, engine, loading } = useWhatIf();
-  const fallback = useApi(!loading && m?.state !== 'ok' ? '/api/engine/fi-plan' : null);
-  const target = m?.state === 'ok' ? m.base.target : (fallback.data?.target ?? null);
-  const age = m?.state === 'ok' ? m.base.goalAge : (fallback.data?.goal_age ?? null);
-  const plan = useMemo(() => (engine ? brief(m, m.base, engine, stopsTo(m.base.target)) : null), [m, engine]);
+  const way = useWay();
+  const known = way.target != null;
+  const fallback = useApi(way.state === 'none' ? '/api/engine/fi-plan' : null);
+  const target = known ? way.target : (fallback.data?.target ?? null);
+  const age = known ? way.goalAge : (fallback.data?.goal_age ?? null);
+  const { stops } = way;
   const j = useMemo(() => {
     const line = baseLine(fallback.data);
-    return journey({ value, target, when: (at) => (plan ? plan.stops[at] : crossing(line, at)) });
-  }, [value, target, plan, fallback.data]);
-  const share = plan ? points(plan.share) : null;
-  return { j, target, age, share };
+    return journey({ value, target, when: (at) => (known ? stops?.[at] : crossing(line, at)) });
+  }, [value, target, known, stops, fallback.data]);
+  return { j, target, age, way };
 }
 
 // ---------- coming up ----------
@@ -98,7 +99,13 @@ function Door({ to, icon, name, big, line }) {
   );
 }
 
-function Doors({ share, target, age }) {
+function whatIfDoor(way, target, age) {
+  if (way.state !== 'ok') return { big: 'Move the sliders', line: 'See what gets you there sooner' };
+  if (way.kind === 'plan') return { big: `${points(way.share)} in 100`, line: `futures make ${goalWords(target, ageWords(age))}` };
+  return { big: way.age ? `Age ${oneAge(way.age)}` : 'Move the sliders', line: `for ${goalWords(target)} if nothing changes. Move it closer` };
+}
+
+function Doors({ way, target, age }) {
   const m = useMetrics('bm.excess');
   const spx = val(m.get('bm.excess', { scope: 'shadow', scopeId: 'sp500_shadow', window: 'YTD' }));
   const ideas = useApi('/api/engine/strategy-board');
@@ -106,7 +113,7 @@ function Doors({ share, target, age }) {
   return (
     <nav className="ways" aria-label="Go further">
       <Door to="/money" icon="money" name="Money" big={spx == null ? 'What you own' : usd(spx, { sign: true })} line={spx == null ? 'Every holding, tap to look closer' : 'against the S&P 500 this year'} />
-      <Door to="/what-if" icon="whatif" name="What if" big={share == null ? 'Move the sliders' : `${share} in 100`} line={share == null ? 'See what gets you there sooner' : `futures make ${goalWords(target, ageWords(age))}`} />
+      <Door to="/what-if" icon="whatif" name="What if" {...whatIfDoor(way, target, age)} />
       <Door to="/ideas" icon="ideas" name="Ideas" big={top ? top.name.replace(/\s*\(.*\)$/, '') : 'Names worth a look'} line={top ? 'leads the list. Try an amount' : 'Try an amount before you buy'} />
     </nav>
   );
@@ -122,7 +129,7 @@ export default function Today() {
   const live = ctx.live;
   const head = clock?.headline || (live ? { value: live.value, change: live.day_change, pct: live.day_change_pct, when: 'today' } : null);
   const has = Boolean(live?.rows?.length);
-  const { j, target, age, share } = useJourney(has ? head?.value : null);
+  const { j, target, age, way } = useJourney(has ? head?.value : null);
   const moves = useApi('/api/agents/moves', { every: movesEvery });
   const day = clock?.shown || live?.day || null;
   const goal = target && age ? ` ${goalWords(target, ageWords(age)).replace(/^\S+ /, '')}` : '';
@@ -149,7 +156,7 @@ export default function Today() {
           ) : null}
         </div>
         {j ? (
-          <FlightPath j={j} goal={goal} />
+          <FlightPath j={j} goal={goal} waiting={way.state === 'loading' || way.state === 'counting'} />
         ) : has || ctx.loading ? (
           <div className="fpath wait" aria-hidden="true" />
         ) : ctx.error && !live ? (
@@ -176,7 +183,7 @@ export default function Today() {
               document.querySelector('[data-testid="deck"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
             }}
           />
-          <Doors share={share} target={target} age={age} />
+          <Doors way={way} target={target} age={age} />
         </div>
       </div>
       <WhyMovedDrawer open={why} onClose={() => setWhy(false)} api={moves} />

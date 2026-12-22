@@ -1,0 +1,39 @@
+import { useMemo } from 'react';
+import { LineChart } from '../components/LineChart.jsx';
+import { monthYear, shortUsd } from '../lib/fi.js';
+import { usd } from '../lib/format.js';
+import { ageText, course, oneAge } from '../lib/house.js';
+import { useWidth } from '../lib/useWidth.js';
+import { ageWords } from '../lib/whatif.js';
+
+// ---------- a lucky, a middle and an unlucky balance, by age, until half are there ----------
+export function Course({ m, a, target, goalAge }) {
+  const [ref, width] = useWidth();
+  const v = useMemo(() => course(m, a, target, goalAge), [m, a, target, goalAge]);
+  const said = (d) => `${monthYear(d)}, age ${oneAge(v.ages[v.x.indexOf(d)])}`;
+  return (
+    <div className="wi-course" ref={ref} data-testid="whatif-course" data-half={v.half == null ? '' : ageText(m, a.mid)}>
+      <p>
+        <b>How the money grows</b>
+      </p>
+      <LineChart
+        label="Balance by age in a lucky, a middle and an unlucky future"
+        height={width < 520 ? 260 : 360}
+        x={v.x}
+        frame={v.frame}
+        series={[
+          { name: 'Lucky 1 in 10', short: 'Lucky', color: 'var(--s5)', values: v.lucky, dash: true },
+          { name: 'Middle', color: 'var(--s1)', values: v.middle, width: 3 },
+          { name: 'Unlucky 1 in 10', short: 'Unlucky', color: 'var(--s4)', values: v.unlucky, dash: true },
+        ]}
+        refs={[{ y: target, label: shortUsd(target), start: true }]}
+        vrefs={[{ i: v.goal, label: `Goal ${ageWords(goalAge)}` }, ...(v.half == null ? [] : [{ i: v.half, label: `Half there by ${ageText(m, a.mid)}`, tone: 'half', low: true, dot: target }])]}
+        ticksX={() => v.ticks}
+        tipHeadFmt={said}
+        fmtY={shortUsd}
+        fmtTip={(n) => usd(n)}
+        endLabels
+      />
+    </div>
+  );
+}

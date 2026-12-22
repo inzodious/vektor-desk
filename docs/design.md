@@ -78,19 +78,38 @@ Only the TrueNAS app card puts it on a navy `#2B2D42` rounded tile (radius 21.5%
 
 | Piece | Behaviour |
 |---|---|
-| **Pill nav** | Bridge, Results, Portfolio, Strategies, Decisions, Research. Decisions carries a coral count of waiting items |
-| **Phone dock** | The same six at 390px, short labels ("Decide"), fixed to the bottom |
-| **Gear** | Settings sits behind a gear button in the top bar tools, not in the menu |
+| **Pill nav** | Today, Money, What if, Ideas, plus one Workshop door. Today carries a coral count of things that need him |
+| **Phone dock** | The same five at 390px, fixed to the bottom |
+| **Workshop** | Every other page, listed by bench with a search box. Its pages share a second bar: back to the Workshop, the six areas, the market clock, the Console robot and the Settings gear |
 | **Hero band** | Kicker, poster title, one headline number, subtabs, one or two actions; a small poster window on the right (art per area) |
 | **Subtabs** | Results: Day, Week, Month, Year. Portfolio: Holdings, Stock plans, Risk, Tax. Strategies: Race, Mixes, My habits. Decisions: Queue, Journal, Flight record. Research: Dossiers, Sources, Watchlist, Calendar, Compare, Boards. Settings: Desk, Crew, Data, Box, Risk check, First run |
 | **Slicer row** | Sticky under the top bar. Combo boxes only (Account, Period, Versus, plus page filters), then data freshness and, in mockups, "Sample data". One row scopes everything on the page |
 | **Top bar tools** | Symbol search (`/`), market clock with a live pulse, Console (the robot), theme toggle, Settings gear |
 
-Menu map, regrouped in November 2026 (review items U1 and U2). Old links redirect, keeping their query and hash.
+The four pages (December 2026). Each answers one question and has something to press or move.
+
+| Page | Route | Question | What he can do |
+|---|---|---|---|
+| Today | `/` | What needs me? | One card at a time: Done, Yes, Skip or Tomorrow, with six seconds to undo. The flight path shows when each stop is reached |
+| Money | `/money` | What do I own? | Tap a holding; race it against the S&P 500 |
+| What if | `/what-if` | What moves the date? | Drag spending, job moves, the transfer and events. Runs on his own household (`GET /api/engine/household`) in a worker; until those numbers are loaded it runs on the plan (`GET /api/engine/what-if`) |
+| Ideas | `/ideas` | What could I buy? | Try an amount on a name and see it checked against his rules |
+
+| What if part | Rule |
+|---|---|
+| Model | `research/household/household.mjs`, imported, never copied. 4,000 lives at rest, 1,000 while a slider is held |
+| Same answer everywhere | Today's path and its What if door use the same questions; the result is kept in the browser until the numbers or the model change |
+| Starting point | The file's own numbers with the card paid first, called "If nothing changes" |
+| 100 dots | One per hundredth of the lives, stacked by the half year they arrive, so a change is seen as dots moving |
+| How the money grows | Drawn by age in a frame that stays put while he drags, from today to nine years past the goal age, up to one and a half times the goal. The mark on the goal line is the age in the headline |
+| Pick a life | Each way to spend against each way to earn, the most likely age in each cell, the full width under both columns (ways to earn run down on a phone). Tapping one sets every slider |
+| Date | The day the household numbers were taken stands beside the page title |
+
+Workshop map, regrouped in November 2026 (review items U1 and U2). Old links redirect, keeping their query and hash.
 
 | Area | Route | Holds | Old route |
 |---|---|---|---|
-| Bridge | `/` | Today's run, what changed, steps due | `/` |
+| Bridge | `/bridge` | Today's run, what changed, steps due | `/` |
 | Results | `/results/day`, `week`, `month`, `year` | The period review and debrief | Bridge hero button |
 | Portfolio | `/portfolio`, `/stocks`, `/risk`, `/tax` | Holdings board, drift, funds, rules, deposits, FI path; stock plans; risk; tax calendar | `/plan`, `/plan/stocks`, `/lab/risk` |
 | Strategies | `/strategies`, `/mixes`, `/habits`, `/habits/replay`, `/:id` | The paper race and strategy list; mixes; patterns, rule tests and the replay; strategy detail | `/lab/strategies`, `/lab/mixes`, `/lab/patterns` |

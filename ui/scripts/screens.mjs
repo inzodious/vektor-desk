@@ -8,12 +8,17 @@ const only = process.argv[3] ? process.argv[3].split(',') : null;
 const WIDTHS = [1920, 1440, 390];
 const THEMES = ['light', 'dark'];
 const MONDAY = new Date('2026-11-09T16:42:00Z');
+const settled = async (p) => {
+  await p.locator('[data-testid="whatif-compare"][data-ready="yes"]').waitFor({ timeout: 60000 });
+  await p.evaluate(() => window.scrollTo(0, 0));
+  await p.waitForTimeout(400);
+};
 const SHOTS = [
   { name: 'today', path: '/', fixtures: true, clock: MONDAY, full: true },
   { name: 'today-steps', path: '/?scenario=given', fixtures: true, clock: MONDAY, full: true },
   { name: 'today-clear', path: '/?scenario=empty', fixtures: true, clock: MONDAY, full: true },
   { name: 'money', path: '/money', fixtures: true, clock: MONDAY, full: true },
-  { name: 'what-if', path: '/what-if', fixtures: true, clock: MONDAY, full: true },
+  { name: 'what-if', path: '/what-if', fixtures: true, clock: MONDAY, full: true, act: settled },
   {
     name: 'what-if-moved',
     path: '/what-if',
@@ -21,12 +26,16 @@ const SHOTS = [
     clock: MONDAY,
     full: true,
     act: async (p) => {
-      await p.locator('[data-row="D"] .wi-row').click();
+      await settled(p);
+      await p.locator('[data-pay="active"][data-spend="halfway"]').click();
       await p.locator('[data-add="crash"]').click();
+      await p.getByTestId('whatif-more').locator('> summary').click();
       await p.getByTestId('whatif-keep').click();
       await p.waitForTimeout(900);
+      await settled(p);
     },
   },
+  { name: 'what-if-plan', path: '/what-if?scenario=plan', fixtures: true, clock: MONDAY, full: true },
   { name: 'ideas', path: '/ideas', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.locator('[data-idea="QUAL"]').click() },
   { name: 'ideas-wait', path: '/ideas?scenario=wait', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.locator('[data-idea="QUAL"]').click() },
   { name: 'ideas-economy', path: '/ideas', fixtures: true, clock: MONDAY, full: true, act: async (p) => p.getByTestId('economy').locator('summary').click() },

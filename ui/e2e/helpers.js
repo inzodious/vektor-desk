@@ -8,6 +8,7 @@ export const ROUTES = [
   { path: '/money?scenario=long', h1: 'Money' },
   { path: '/money?scenario=fresh', h1: 'Money' },
   { path: '/what-if', h1: 'What if' },
+  { path: '/what-if?scenario=plan', h1: 'What if' },
   { path: '/what-if?scenario=nopay', h1: 'What if' },
   { path: '/what-if?scenario=empty', h1: 'What if' },
   { path: '/ideas', h1: 'Ideas' },
