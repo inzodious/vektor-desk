@@ -1734,7 +1734,7 @@ A long test says how a rule would have done. The forward track says how it has d
 | Scoring | The entry is at the open of the first forward day; scoring starts at that day's close, for the row and its benchmark alike. `days` is the number of scored trading days, `excess_pts` is the row's return less its benchmark's over them, in points, not a yearly rate |
 | Noise | `gate.measure` with every tracked row as one family, so the bar (`band_pts`, at least 1 point) rises with the number of rows. `score` is the excess in units of the row's own noise |
 | Leader | The row with the highest `score` among rows ahead of their benchmark. A leader under 60 scored days or under its band is not beyond luck (`beyond_luck` false) |
-| Lag | French-data rows trail by a month or two because that data does. Each row carries `since` and `through` |
+| Lag | French-data rows trail by a month or two because that data does, so such a row stands still until the next file. Each row and the leader carry `since` and `through`. When the leader's track ends more than 7 days before the newest row's, the sentence names that day ("ahead of the US market as of Oct 30") in place of the count of days |
 | Stored | `ledger.db`: `forward_tracks` (per row: days, values, benchmark; rewritten each night) and `forward_nights` (one summary per data day, kept) |
 
 | `verdict` | When | `words` |

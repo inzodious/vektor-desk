@@ -1308,6 +1308,22 @@ def test_the_daily_sentence_never_calls_a_short_or_lucky_lead_proof():
             said = forward.summary([r | {"days": days} for r in wide], held)
             assert said["leader"]["id"] == e["id"] and said["verdict"] != "stick" and len(said["words"]) <= forward.WORDS_MAX
     assert len(forward.summary([row(e["id"], 1234, -1.0, 5.0, -1.0) for e in tracked], set())["words"]) <= forward.WORDS_MAX
+    lagging = [r | {"through": "2025-04-30"} if r["id"] == "a" else r for r in (row("a", 80, 9.0, 5.0, 3.5), row("b", 120, 1.0, 5.0))]
+    old = forward.summary(lagging, {"a"})
+    assert old["through"] == "2025-06-30" and old["leader"]["through"] == "2025-04-30"
+    assert old["words"].startswith("Strategy a is 9.0 points ahead of the S&P 500 as of Apr 30, more than luck allows across 2")
+    assert early["leader"]["through"] == "2025-06-30"
+    nearly = forward.summary([r | {"through": "2025-06-27"} if r["id"] == "a" else r for r in lagging], {"a"})
+    assert "after 80 days, more" in nearly["words"]
+    for e in tracked:
+        late = [
+            row(x["id"], 1234, 123.4, 5.0, 3.5 if x is e else 1.0)
+            | {"title": x["title"], "benchmark": x["benchmark"], "through": "2025-04-30" if x is e else "2025-06-30"}
+            for x in tracked
+        ]
+        for held in (set(), {e["id"]}):
+            said = forward.summary(late, held)
+            assert "as of Apr 30, " in said["words"] and len(said["words"]) <= forward.WORDS_MAX
     behind = forward.summary([row("a", 70, -2.0, 5.0, -1.0)], set())
     assert behind["leader"] is None and behind["verdict"] == "stick"
     assert forward.summary([], set())["words"] == forward.NOT_YET
