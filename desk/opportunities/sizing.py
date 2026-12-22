@@ -16,6 +16,7 @@ CAP_LAMPS = ("concentration", "plan_rules")
 SHORT = "The buying account cannot pay for this from its own ready cash today."
 LIMIT_PLAN = "flight plan"
 LIMIT_ACCOUNT = "buying account"
+LIMIT_BUFFER = "cash buffer"
 FAILS = (pf.PreflightError, sqlite3.Error, ValueError, KeyError, TypeError, OSError, *PROFILE_ERRORS)
 
 
@@ -81,6 +82,7 @@ class Book:
     today: str = ""
     here: float = 0.0
     flight: dict | None = None
+    keep: float = 0.0
 
 
 def _least(*values) -> float | None:
@@ -107,6 +109,16 @@ def _flight(cfg: Config, today: str) -> dict | None:
         return None
 
 
+def buffer(flight: dict | None) -> float:
+    plan = (flight or {}).get("plan")
+    buckets = plan.get("buckets") if isinstance(plan, dict) else None
+    for b in buckets if isinstance(buckets, list) else ():
+        if isinstance(b, dict) and b.get("key") == "cash":
+            keep = b.get("keep_usd")
+            return float(keep) if isinstance(keep, int | float) and not isinstance(keep, bool) and keep > 0 else 0.0
+    return 0.0
+
+
 def _figure(numbers: dict | None, key: str) -> float | None:
     v = (numbers or {}).get(key)
     return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
@@ -131,6 +143,8 @@ def load(
     free = max(0.0, ready) if ready is not None else here
     today = now.astimezone(ZoneInfo(cfg.timezone)).date().isoformat() if now.tzinfo else now.date().isoformat()
     amount, when = ctx.next_deposit
+    fv = _flight(cfg, today)
+    keep = buffer(fv)
     mine = profile(cfg)
     rule_caps = [
         (r.get("params") or {}).get("max_pct") for r in ctx.rules if r.get("kind") == "single_stock_band" and r.get("enabled", True) and not r.get("symbols")
@@ -141,11 +155,11 @@ def load(
         total=before["total"],
         account=account,
         free=free,
-        spendable=0.0 if debit > 0 else min(free, here),
+        spendable=0.0 if debit > 0 else max(0.0, min(free, here) - keep),
         debit=debit,
         deposit_usd=float(amount) if amount else None,
         deposit_on=when,
-        usable_deposit=max(0.0, float(amount) - debit) if amount else 0.0,
+        usable_deposit=max(0.0, float(amount) - debit - max(0.0, keep - here)) if amount else 0.0,
         profile=mine,
         conv=convictions(ctx.rules),
         stock_cap=_least(_least(*rule_caps) if _least(*rule_caps) is not None else ctx.satellite_cap, mine.get("single_stock_max_pct")),
@@ -153,7 +167,8 @@ def load(
         no_buy=_no_buy(cfg, now),
         today=today,
         here=here,
-        flight=_flight(cfg, today),
+        flight=fv,
+        keep=keep,
     )
 
 
@@ -169,13 +184,24 @@ def new_money_starts(book: Book) -> str | None:
 
 
 def cash_view(book: Book | None) -> dict:
-    keys = ("free_usd", "account", "buying_account_usd", "spendable_usd", "margin_debit_usd", "next_deposit_usd", "next_deposit_on", "new_money_starts")
+    keys = (
+        "free_usd",
+        "account",
+        "buying_account_usd",
+        "keep_usd",
+        "spendable_usd",
+        "margin_debit_usd",
+        "next_deposit_usd",
+        "next_deposit_on",
+        "new_money_starts",
+    )
     if book is None:
         return dict.fromkeys(keys) | {"note": CASH_NOTE}
     return {
         "free_usd": round(book.free, 2),
         "account": book.account,
         "buying_account_usd": round(book.here, 2),
+        "keep_usd": round(book.keep, 2) if book.keep else None,
         "spendable_usd": round(book.spendable, 2),
         "margin_debit_usd": round(book.debit, 2),
         "next_deposit_usd": book.deposit_usd,
@@ -219,6 +245,10 @@ def _window(book: Book, symbol: str) -> str | None:
     if (start and start > book.today) or (until and until < book.today):
         return None
     return until or "the window ends"
+
+
+def kept(book: Book) -> str:
+    return f"Your flight plan keeps {usd(book.keep)} of cash as a buffer, and the buying account holds {usd(book.here)}."
 
 
 def plan_says_no(book: Book, symbol: str) -> str | None:
@@ -279,7 +309,8 @@ def size(book: Book | None, symbol: str, kind: str, price: float | None) -> dict
         amount, funding = min(want, book.spendable), "cash"
         note = f"{base}, paid from free cash."
         if book.spendable < want:
-            limited, note = "free cash", f"Cut to the {usd(book.spendable)} of ready cash in the buying account."
+            where = f"above your plan's {usd(book.keep)} buffer" if book.keep else "in the buying account"
+            limited, note = "free cash", f"Cut to the {usd(book.spendable)} of ready cash {where}."
     elif book.usable_deposit >= MIN_TICKET:
         amount, funding = min(want, book.usable_deposit), "deposit"
         after = " after it clears the margin debit" if book.debit > 0 else ""
@@ -288,6 +319,8 @@ def size(book: Book | None, symbol: str, kind: str, price: float | None) -> dict
             limited = "next deposit"
     else:
         ceiling = f"The caps leave room for {usd(room_usd)}" if room_usd is not None else f"A starter slice would be {usd(want)}"
+        if book.debit <= 0 and book.keep and min(book.free, book.here) >= MIN_TICKET:
+            return _blank(f"{kept(book)} {ceiling} once there is cash above the buffer. Never on margin.", room_usd=room_usd, limited_by=LIMIT_BUFFER)
         if book.debit <= 0 and book.free >= MIN_TICKET:
             return _blank(f"{elsewhere(book)} {ceiling} once cash is there. Never on margin.", room_usd=room_usd, limited_by=LIMIT_ACCOUNT)
         why = "the margin debit comes first" if book.debit > 0 else "nothing is free to spend"
