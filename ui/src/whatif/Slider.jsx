@@ -7,6 +7,9 @@ const tidy = (v) => Math.round(v * 1000) / 1000;
 export function Slider({ name, value, words, min, max, step, marks = [], onChange, onHold, testid, small = false }) {
   const id = useId();
   const at = (v) => Math.min(1, Math.max(0, (v - min) / (max - min || 1))).toFixed(4);
+  const spots = marks.map((m) => Number(at(m.at)));
+  const low = spots[1] < spots[0] ? 1 : 0;
+  const pair = spots.length === 2 && spots[low] > 0.25 && Math.abs(spots[0] - spots[1]) < 0.4;
   const set = (v) => onChange(tidy(Math.min(max, Math.max(min, v))));
   return (
     <div className={`sl${small ? ' small' : ''}`} data-testid={testid}>
@@ -30,8 +33,8 @@ export function Slider({ name, value, words, min, max, step, marks = [], onChang
           onPointerCancel={() => onHold?.(false)}
           onBlur={() => onHold?.(false)}
         />
-        {marks.map((m) => (
-          <button key={m.name} type="button" className="sl-mark" style={{ '--at': at(m.at) }} title={`${m.name}: ${m.words}`} aria-label={`Set ${name} to ${m.name}, ${m.words}`} onClick={() => set(m.at)}>
+        {marks.map((m, i) => (
+          <button key={m.name} type="button" className={`sl-mark${pair ? (i === low ? ' lo' : ' hi') : ''}`} style={{ '--at': at(m.at) }} title={`${m.name}: ${m.words}`} aria-label={`Set ${name} to ${m.name}, ${m.words}`} onClick={() => set(m.at)}>
             <span>{m.name}</span>
           </button>
         ))}

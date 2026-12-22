@@ -154,7 +154,7 @@ function Compare({ m, engine, levers, kept, onLoad, onKeep, onDrop }) {
         <span className="tag lilac">Side by side</span>
         <button className="btn sm" type="button" onClick={onKeep} disabled={known || kept.length >= KEEP_MAX} data-testid="whatif-keep">
           <Icon name="pin" />
-          {known ? 'Already here' : kept.length >= KEEP_MAX ? 'List is full' : 'Keep this one'}
+          {known ? 'Already here' : kept.length >= KEEP_MAX ? 'List is full' : 'Save this mix'}
         </button>
       </div>
       <ul>

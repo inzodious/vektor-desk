@@ -80,6 +80,14 @@ export function ask(m, levers) {
   return { over: settings(m, levers), age: levers.goalAge };
 }
 
+// ---------- the same lives, watched to the last month, for the slow ones ----------
+export const pastView = (a) => !a.mid || a.mid.month > a.lines[a.lines.length - 1].month;
+
+export function askFar(m, levers, a) {
+  const q = ask(m, levers);
+  return pastView(a) ? { ...q, age: Math.max(q.age, (END - PAST + m.data.age_months) / 12) } : q;
+}
+
 const flat = (levers) => JSON.stringify([Object.entries(levers.over).sort(([a], [b]) => (a < b ? -1 : 1)), levers.goalAge, levers.events.map((e) => [e.kind, e.on, e.size]).sort()]);
 export const same = (a, b) => flat(a) === flat(b);
 

@@ -278,6 +278,18 @@ test('the balance chart runs on until half are there, and says whose numbers it 
   await expect(chart.locator('tbody tr').first()).toContainText(', age ');
 });
 
+test('a slow life still shows where half are there', async ({ page }) => {
+  await page.goto('/what-if');
+  const chart = page.getByTestId('whatif-course');
+  await expect(chart).toHaveAttribute('data-half', /^\d+\.\d$/);
+  const spend = page.getByTestId('lever-spend').getByRole('slider');
+  await spend.focus();
+  for (let i = 0; i < 24; i += 1) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => age(page)).toBeGreaterThan(54.5);
+  await expect(chart).toHaveAttribute('data-half', (await age(page)).toFixed(1));
+  await expect(chart.locator('.ref-dot')).toHaveCount(1);
+});
+
 test('dragging a slider answers while he holds it and settles when he lets go', async ({ page }) => {
   await page.goto('/what-if');
   await expect(page.getByTestId('whatif-n')).toBeVisible();
