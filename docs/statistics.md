@@ -376,15 +376,17 @@ Tables: `sec_tickers`, `filings` (last two years, with archive links), `fundamen
 
 A top-up asks for the current year of yields, 10 years of labor data (they revise it) and the last weeks of the rest. The bond spread file is replaced whole, since the Fed revises all of it. One source failing leaves its old rows and the other sources alone.
 
+**Labor Statistics asks.** The labor history from 1987 to November 2026 ships with the Desk (`desk/engine/economy_labor.json`, retrieved 2026-12-21, public data) and is written once when the table has no unemployment rows. So a first load needs one ask, the same as any refresh: all six series over 10 years. That is 3 asks on a weekday and 1 on a weekend day, of the 25 free ones.
+
 | A source fails | The job says |
 |---|---|
-| For up to 3 days | Finishes, with `detail`: what it is waiting for, why, and that the next run asks again. Before the first full load the route's `note` says the same |
+| For up to 3 days | Finishes, with `detail`: what it is waiting for, why, and that the next run asks again. The route's `note` says the same while a gauge is missing |
 | For more than 3 days since its last good load (or its first try) | Fails, with the reason in `error` |
 | Several at once and nothing loads | Fails at once, with the reasons in `error` |
 
 Labor Statistics counts its 25 free asks a day by internet address, so the box shares them with every computer in the house. Test against saved answers, never the live service.
 
-**`GET /api/engine/economy`.** `{status (ok, not_ready), note, as_of, badge, tone (good, watch, plain), recession_odds_pct, line, rows [{key, name, value, unit (pct, pts, count), as_of, line, state (ok, watch, stress)}], changed [{name, for, value, before, unit, seen_on}], next [{date, name, url}], record, sources}`. `changed` is what was first published in the last 14 days. `next` is the next three jobs reports, inflation reports and Fed decisions, from a fixed list of 2027 dates in the module; add 2028's when they are published.
+**`GET /api/engine/economy`.** `{status (ok, not_ready), note, as_of, badge, tone (good, watch, plain), recession_odds_pct, line, waiting_for, rows [{key, name, value, unit (pct, pts, count), as_of, line, state (ok, watch, stress)}], changed [{name, for, value, before, unit, seen_on}], next [{date, name, url}], record, sources}`. `changed` is what was first published in the last 14 days. `next` is the next three jobs reports, inflation reports and Fed decisions, from a fixed list of 2027 dates in the module; add 2028's when they are published.
 
 | Gauge | Watch | Stress | Basis |
 |---|---|---|---|
@@ -396,6 +398,8 @@ Labor Statistics counts its 25 free asks a day by internet address, so the box s
 | 10-year minus 3-month yield | Below 0 | | |
 
 Stress when unemployment or recession odds reach stress, or any two gauges do. Watch when any gauge is past a line. Steady otherwise.
+
+The read needs three of the six gauges. With some missing it shows the ones that are in, `waiting_for` and `note` name the rest, a Steady badge turns `plain` instead of `good`, and `line` leaves out the past record, which was judged on all six. Under three it answers `not_ready`.
 
 **What the badge has been worth** (`record`, recomputed at each load; US market from the French files, February 1990 to October 2025, each month judged on the figures for the month before):
 

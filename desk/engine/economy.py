@@ -6,6 +6,7 @@ import sqlite3
 import time
 from bisect import bisect_right
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from statistics import mean
 from zoneinfo import ZoneInfo
 
@@ -43,8 +44,9 @@ POLICY = ("EFFR", "DFEDTARL", "DFEDTARU")
 CREDIT = ("GZ_SPREAD", "RECESSION_ODDS")
 FX = ("DEXUSEU",)
 MONTHLY = {*LABOR.values(), *CREDIT}
-YIELDS_FROM, LABOR_FROM, POLICY_FROM, FX_FROM = 1990, 1987, "2000-07-03", "01/01/2000"
+YIELDS_FROM, POLICY_FROM, FX_FROM = 1990, "2000-07-03", "01/01/2000"
 LABOR_SPAN = 10
+LABOR_SAVED = Path(__file__).with_name("economy_labor.json")
 WORDS = {
     "yields": "Treasury yields",
     "labor": "prices and jobs",
@@ -53,12 +55,18 @@ WORDS = {
     "credit": "the credit spread and recession odds",
 }
 LABOR_LIMIT = "Labor Statistics has given out its free asks for today"
+ALWAYS, FIRST, NEVER = "always", "first", "never"
 RETIRED = ("BAMLH0A0HYM2", "VIXCLS")
 RETIRED_METRICS = ("macro.hy_spread", "macro.vix")
 
 SOURCES = [
     {"name": "US Treasury", "what": "Treasury yields", "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates"},
-    {"name": "Bureau of Labor Statistics", "what": "Prices, jobs and pay", "url": "https://www.bls.gov/developers/"},
+    {
+        "name": "Bureau of Labor Statistics",
+        "what": "Prices, jobs and pay",
+        "url": "https://www.bls.gov/developers/",
+        "notice": "BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.",
+    },
     {
         "name": "New York Fed",
         "what": "The Fed's rate",
@@ -98,7 +106,15 @@ CREDIT_WATCH, CREDIT_STRESS = 75.0, 90.0
 CREDIT_MONTHS = 120
 INFLATION_WATCH = 4.0
 FED_GOAL = 2.0
-GAUGES = ("jobs", "recession_odds", "credit", "inflation", "payrolls", "curve")
+GAUGES = {
+    "jobs": "unemployment",
+    "recession_odds": "recession odds",
+    "credit": "the corporate bond spread",
+    "inflation": "inflation",
+    "payrolls": "jobs added",
+    "curve": "the yield curve",
+}
+ENOUGH = 3
 STEADY, WATCH, STRESS = "Steady", "Watch", "Stress"
 TONES = {STEADY: "good", WATCH: "watch", STRESS: "watch"}
 RECORD_FROM = "1990-02"
@@ -112,6 +128,7 @@ EMPTY = {
     "tone": "plain",
     "recession_odds_pct": None,
     "line": None,
+    "waiting_for": [],
     "rows": [],
     "changed": [],
     "next": [],
@@ -162,27 +179,29 @@ def treasury(http, years: list[int], *, sleep=time.sleep) -> list[tuple[str, str
     return out
 
 
-def labor(http, first: int, last: int, *, sleep=time.sleep) -> list[tuple[str, str, float]]:
+def labor(http, year: int) -> list[tuple[str, str, float]]:
     out: list[tuple[str, str, float]] = []
-    for k, start in enumerate(range(first, last + 1, LABOR_SPAN)):
-        if k:
-            sleep(GAP)
-        ask = {"seriesid": list(LABOR), "startyear": str(start), "endyear": str(min(start + LABOR_SPAN - 1, last))}
-        res = http.post(BLS, json=ask, timeout=90)
-        if res.status_code != 200:
-            raise ProviderError(f"Labor Statistics {res.status_code}")
-        body = res.json()
-        if body.get("status") != "REQUEST_SUCCEEDED":
-            said = "; ".join(map(str, body.get("message") or ["no"]))
-            raise ProviderError(LABOR_LIMIT if "daily threshold" in said else f"Labor Statistics said {said[:160]}")
-        for s in (body.get("Results") or {}).get("series") or []:
-            name = LABOR.get(s.get("seriesID"))
-            for o in s.get("data") or []:
-                month = str(o.get("period") or "")
-                v = _number(o.get("value"))
-                if name and v is not None and month[:1] == "M" and "01" <= month[1:] <= "12":
-                    out.append((name, f"{o['year']}-{month[1:]}-01", v))
+    ask = {"seriesid": list(LABOR), "startyear": str(year - LABOR_SPAN + 1), "endyear": str(year)}
+    res = http.post(BLS, json=ask, timeout=90)
+    if res.status_code != 200:
+        raise ProviderError(f"Labor Statistics {res.status_code}")
+    body = res.json()
+    if body.get("status") != "REQUEST_SUCCEEDED":
+        said = "; ".join(map(str, body.get("message") or ["no"]))
+        raise ProviderError(LABOR_LIMIT if "daily threshold" in said else f"Labor Statistics said {said[:160]}")
+    for s in (body.get("Results") or {}).get("series") or []:
+        name = LABOR.get(s.get("seriesID"))
+        for o in s.get("data") or []:
+            month = str(o.get("period") or "")
+            v = _number(o.get("value"))
+            if name and v is not None and month[:1] == "M" and "01" <= month[1:] <= "12":
+                out.append((name, f"{o['year']}-{month[1:]}-01", v))
     return out
+
+
+def saved_labor() -> list[tuple[str, str, float]]:
+    series = json.loads(LABOR_SAVED.read_text())["series"]
+    return [(name, f"{shift(s['from'], k)}-01", float(v)) for name, s in series.items() for k, v in enumerate(s["values"]) if v is not None]
 
 
 def policy(http, start: str, end: str) -> list[tuple[str, str, float]]:
@@ -222,6 +241,14 @@ def credit(http) -> list[tuple[str, str, float]]:
 
 
 # ---- Store ----
+
+
+def plant(conn: sqlite3.Connection) -> None:
+    if _last(conn, "UNRATE"):
+        return
+    with conn:
+        conn.execute(f"DELETE FROM macro_daily WHERE series IN ({','.join('?' * len(LABOR))})", tuple(LABOR.values()))
+        conn.executemany("INSERT INTO macro_daily VALUES (?, ?, ?)", saved_labor())
 
 
 def _loaded(conn: sqlite3.Connection, name: str, since: str = "") -> bool:
@@ -268,27 +295,25 @@ def run(conn: sqlite3.Connection, http, *, now: datetime | None = None, hours: f
         start = YIELDS_FROM if first else int((_last(conn, "DGS10") or today.isoformat())[:4])
         return treasury(http, list(range(start, today.year + 1)), sleep=sleep)
 
-    def jobs_and_prices(first: bool):
-        return labor(http, LABOR_FROM if first else today.year - LABOR_SPAN + 1, today.year, sleep=sleep)
-
     def fed_rate(first: bool):
         start = POLICY_FROM if first else (date.fromisoformat(_last(conn, "EFFR") or today.isoformat()) - timedelta(days=14)).isoformat()
         return policy(http, start, today.isoformat())
 
     loads = {
-        "yields": (tuple(YIELDS.values()), yields, False),
-        "labor": (tuple(LABOR.values()), jobs_and_prices, False),
-        "policy": (POLICY, fed_rate, False),
-        "euro": (FX, lambda first: euro(http, today if first else None), False),
-        "credit": (CREDIT, lambda first: credit(http), True),
+        "yields": (tuple(YIELDS.values()), yields, FIRST),
+        "labor": (tuple(LABOR.values()), lambda first: labor(http, today.year), NEVER),
+        "policy": (POLICY, fed_rate, FIRST),
+        "euro": (FX, lambda first: euro(http, today if first else None), FIRST),
+        "credit": (CREDIT, lambda first: credit(http), ALWAYS),
     }
+    plant(conn)
     done, missed, late = {}, {}, []
-    for name, (owns, load, whole) in loads.items():
+    for name, (owns, load, replaces) in loads.items():
         if _loaded(conn, name, cut):
             continue
         first = not _loaded(conn, name)
         try:
-            done[name] = _keep(conn, name, owns, load(first), whole=whole or first, first=first, now=now)
+            done[name] = _keep(conn, name, owns, load(first), whole=replaces == ALWAYS or (replaces == FIRST and first), first=first, now=now)
         except (ProviderError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             missed[name] = f"{e}" or type(e).__name__
             if _missed(conn, name, now) < (now - timedelta(days=LATE_DAYS)).isoformat(timespec="seconds"):
@@ -299,11 +324,13 @@ def run(conn: sqlite3.Connection, http, *, now: datetime | None = None, hours: f
     waiting = f"Waiting for {_listed([WORDS[n] for n in missed])}: {why}. The next run asks again." if missed else None
     if waiting and body["status"] != "ok":
         body["note"] = waiting
+    elif waiting and body["waiting_for"]:
+        body["note"] += f" {waiting}"
     with conn:
         conn.execute("INSERT OR REPLACE INTO engine_views VALUES (?, ?, ?)", (NAME, today.isoformat(), json.dumps(body)))
     out = {"ok": True, "loaded": ", ".join(done) or "nothing new", "badge": body["badge"], "missed": ", ".join(missed) or "none"}
     if late:
-        return out | {"ok": False, "error": f"No {_listed([WORDS[n] for n in late])} for more than {LATE_DAYS} days: {why}."}
+        return out | {"ok": False, "error": f"No new {_listed([WORDS[n] for n in late])} for more than {LATE_DAYS} days: {why}."}
     if len(missed) > 1 and not done:
         return out | {"ok": False, "error": waiting}
     return out | ({"detail": waiting} if waiting else {})
@@ -569,14 +596,18 @@ def ahead(day: str, n: int = 3) -> list[dict]:
 def view(conn: sqlite3.Connection, day: str) -> dict:
     b = book(conn, day)
     got = readings(b, day)
-    if not {"recession_odds", "jobs", "curve"} <= set(got):
+    if len(got) < ENOUGH:
         return EMPTY | {"next": ahead(day)}
     levels = {k: level(k, v[1]) for k, v in got.items()}
+    missing = [words for k, words in GAUGES.items() if k not in got]
     badge, table, past = judge(levels), rows(b, day, got), record(conn, b, day)
     off = [r["name"] for r in table if levels.get(r["key"])]
     note = f"Past its line: {', '.join(off)}." if off else f"None of the {len(levels)} gauges is past its line."
     line = note
-    if past and past["badges"][badge]["higher_pct"] is not None:
+    if missing:
+        line = f"{note[:-1]}, read from {len(got)} of {len(GAUGES)} gauges." if off else f"None of the {len(got)} gauges that are in is past its line."
+        note = f"Not in yet: {_listed(missing)}."
+    elif past and past["badges"][badge]["higher_pct"] is not None:
         line = (
             f"US stocks were higher a year later after {past['badges'][badge]['higher_pct']}% of {badge} months since {past['since']}, "
             f"against {past['all']['higher_pct']}% of all months."
@@ -584,11 +615,12 @@ def view(conn: sqlite3.Connection, day: str) -> dict:
     return {
         "status": "ok",
         "note": note,
-        "as_of": got["curve"][0],
+        "as_of": max(r["as_of"] for r in table),
         "badge": badge,
-        "tone": TONES[badge],
-        "recession_odds_pct": round(got["recession_odds"][1]),
+        "tone": "plain" if missing and badge == STEADY else TONES[badge],
+        "recession_odds_pct": round(got["recession_odds"][1]) if "recession_odds" in got else None,
         "line": line,
+        "waiting_for": missing,
         "rows": table,
         "changed": changed(conn, b, day),
         "next": ahead(day),
