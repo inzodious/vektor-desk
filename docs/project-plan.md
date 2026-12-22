@@ -117,6 +117,10 @@ Shared seams, so nobody edits another owner's code:
 | 2026-12-16 | The desk's memory total goes from 2,560 MiB to 8 GiB (Joshua: memory keeps falling short) |
 | 2026-12-16 | Orders and transfers are placed by Joshua. The desk and its threads prepare, check and remind; nothing places a trade |
 | 2026-12-16 | A holding is judged by his own dollars against the same dollars in the S&P 500 fund; a forecast is shown as a forecast, not a recommendation |
+| 2026-12-21 | The Desk opens on four pages (Today, Money, What if, Ideas); everything else sits behind Workshop and nothing is deleted (Joshua: unusable, simplify) |
+| 2026-12-21 | What if runs on his own household numbers, kept on the box and never in the repo |
+| 2026-12-21 | Gate 5 compares like with like: today's trailing P/E against its own 5-year average (the advisor's rule) |
+| 2026-12-21 | On a busy day the lead calls merge slots, so the box can build between them |
 | 2026-11-07 | Free services only beyond what is already paid for |
 | 2026-11-07 | Design borrows Escape Vektor's look with a single investing focus |
 | 2026-11-07 | Engine is Python; Preflight is engine code that agents call and Design renders |

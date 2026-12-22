@@ -4,6 +4,38 @@ Notable changes to Vektor Desk. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 1.8.0 - 2026-12-21
+
+Four simple pages. Joshua, 2026-12-21: "The design of this entire app needs simplification and enhancement as it is unusable today."
+
+### Added
+
+- The Desk opens on four pages. Today is one stack of actions with one button each, Money shows what you own against the S&P 500, What if moves the odds of your goal as you slide, and Ideas lets you try an amount before you commit. Every other page is behind Workshop ([#367])
+- What if runs on your own household: drag spending, job moves and what you invest, and a hundred futures slide to the age they reach the goal; pick a life from the grid to set every slider at once ([#366], [#368], [#369], [#372], [#373], [#376])
+- The household model runs in the browser, held to the Python version life by life; its numbers are kept on the desk, can be taken back, and take a market crash and a big expense ([#368], [#369])
+- Economy data comes from Treasury, Labor Statistics and the Fed, with an economy read and recession odds ([#364])
+- Seven gates lists candidate filing lines per figure, prices euro filers in dollars and names the version that scored each company ([#358], [#366])
+
+### Changed
+
+- Seven gates tests today's trailing P/E against its own 5-year average, prices each year on the day of its share count so a split cannot distort it, counts more capital spending lines, and fails on an auditor change or withdrawn statements ([#359], [#371])
+- Buying opportunities size from the cash in the account that buys and follow your flight plan; a $0 size says the real reason ([#363])
+- The next deposit comes from the flight plan when one is loaded ([#366])
+- The sector momentum finding is withdrawn: it has no edge on the real sector funds ([#361], [#366])
+- Auto-deploy builds at most 20 minutes after the first unbuilt merge, even on a busy day; caddy's memory limit is 256 MB ([#370])
+- The desk's nightly copy records the nights it steps aside for the box backup; the eval session row says since when and why it is waiting ([#362])
+
+### Fixed
+
+- The daily numbers, which had stopped on Dec 18 because one loss was recorded twice ([#360])
+- A false margin debit that came from a 401(k) payroll contribution; a sale that settles a day late no longer looks like borrowing ([#366])
+- The 5-minute catch-up records a crash, so the desk's own repair still runs ([#366])
+- Berkshire buys match the Berkshire holding, and its SEC lookups use BRK.B ([#362], [#365], [#366])
+- The desk no longer asks for a lot export over sales made before the history starts ([#371])
+- The buy and hold row no longer says a plan is missing ([#366])
+- A day is final once every holding has its official close, even if an unheld fund's close is late ([#374])
+- The economy numbers run waits for a source that is over its daily limit and says why, instead of failing ([#375])
+
 ## 1.7.0 - 2026-12-16
 
 The desk is now built around one person's flight plan. Joshua, 2026-12-16: "this needs to be tailored to me and only me".
@@ -824,3 +856,23 @@ Planning: concept, architecture, statistics, agents and design plans, roadmap an
 [#354]: https://github.com/inzodious/vektor-desk/pull/354
 [#355]: https://github.com/inzodious/vektor-desk/pull/355
 [#356]: https://github.com/inzodious/vektor-desk/pull/356
+[#357]: https://github.com/inzodious/vektor-desk/pull/357
+[#358]: https://github.com/inzodious/vektor-desk/pull/358
+[#359]: https://github.com/inzodious/vektor-desk/pull/359
+[#360]: https://github.com/inzodious/vektor-desk/pull/360
+[#361]: https://github.com/inzodious/vektor-desk/pull/361
+[#362]: https://github.com/inzodious/vektor-desk/pull/362
+[#363]: https://github.com/inzodious/vektor-desk/pull/363
+[#364]: https://github.com/inzodious/vektor-desk/pull/364
+[#365]: https://github.com/inzodious/vektor-desk/pull/365
+[#366]: https://github.com/inzodious/vektor-desk/pull/366
+[#367]: https://github.com/inzodious/vektor-desk/pull/367
+[#368]: https://github.com/inzodious/vektor-desk/pull/368
+[#369]: https://github.com/inzodious/vektor-desk/pull/369
+[#370]: https://github.com/inzodious/vektor-desk/pull/370
+[#371]: https://github.com/inzodious/vektor-desk/pull/371
+[#372]: https://github.com/inzodious/vektor-desk/pull/372
+[#373]: https://github.com/inzodious/vektor-desk/pull/373
+[#374]: https://github.com/inzodious/vektor-desk/pull/374
+[#375]: https://github.com/inzodious/vektor-desk/pull/375
+[#376]: https://github.com/inzodious/vektor-desk/pull/376

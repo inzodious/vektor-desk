@@ -304,6 +304,21 @@ Joshua, 2026-12-16: daily training and testing, emails with his action items, an
 | Memory to 8 GiB, banner for old caps, eval retries | Infra | ✅ (#337, #354); applied by hand paste, Apply compose has never worked on this box |
 | Why Apply compose is killed | Infra | logging in (#339, #341); cause still open |
 
+## Four simple pages ✅
+
+Joshua, 2026-12-21: the Desk is unusable, too much going on, nothing feels interactive. Shipped as 1.8.0 on 2026-12-21.
+
+| Item | Owner | Status |
+|---|---|---|
+| Today, Money, What if, Ideas; everything else behind Workshop | Design | ✅ (#367) |
+| What if on his own household, in the browser | Statistics, Design | ✅ (#366, #368, #369, #372, #373, #376) |
+| Opportunities follow the flight plan and the buying account | Opportunities | ✅ (#363) |
+| Economy data from its publishers, with a read | Infra | ✅ (#364) |
+| Seven gates on live filings: like-for-like price test, split-safe, euro filers | Statistics | ✅ (#358, #359, #366, #371) |
+| Faults from the December 21 box read: daily numbers, false margin debit, Berkshire spelling, old sales | Statistics, Infra | ✅ (#360, #362, #365, #366, #371, #374, #375) |
+| Deploy ceiling of 20 minutes, caddy 256 MB | Infra | merged (#370); needs Update box script and the compose paste on the box |
+| The same simplification on Escape Vektor | Design | next, in fin-dashboard |
+
 ## Next: Advisor foundation
 
 There is no single target plan. Each strategy is measured against his risk profile and the others (2026-11-08). Brief: owners and contracts per item.
