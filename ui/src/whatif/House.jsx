@@ -132,7 +132,7 @@ function Grid({ m, levers, kept, onLoad, onKeep, onDrop }) {
         {known ? null : (
           <button className="btn sm" type="button" onClick={onKeep} disabled={kept.length >= KEEP_MAX} data-testid="whatif-keep">
             <Icon name="pin" />
-            {kept.length >= KEEP_MAX ? 'List is full' : 'Keep this one'}
+            {kept.length >= KEEP_MAX ? 'List is full' : 'Save this mix'}
           </button>
         )}
       </div>
@@ -283,7 +283,7 @@ export function HousePlay({ m, markets }) {
             <section className="card wi-out">
               <Landing m={m} a={a} goalAge={levers.goalAge} />
               <Facts m={m} levers={levers} a={a} />
-              <Course m={m} a={a} target={levers.over.goal} goalAge={levers.goalAge} />
+              <Course m={m} a={a} levers={levers} count={lives} />
               <About label="How this is worked out" testid="whatif-about">
                 <p>
                   {count(LIVES)} lives, month by month: your pay after tax, raises, job moves and gaps, rent, spending, the card and what you own. Markets are random twelve-month stretches of real history{m.span.length === 2 ? `, ${m.span[0]} to ${m.span[1]}` : ''}, shifted to the return you set.

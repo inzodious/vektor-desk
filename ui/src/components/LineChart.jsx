@@ -51,7 +51,12 @@ export function LineChart({ series, x, height = 240, fmtY = (v) => v, fmtTip, re
 
   if (!n) return <p className="empty-hint">Nothing to chart yet.</p>;
   const { ticks, X, Y } = geo;
-  const flip = (r) => (r.low ? W - R - X(r.i) < 116 : X(r.i) > W / 2);
+  const flip = (r) => {
+    const lines = vrefs.filter((v) => v !== r).map((v) => X(v.i));
+    const left = X(r.i) - Math.max(L, ...lines.filter((v) => v <= X(r.i)));
+    const right = Math.min(W - R, ...lines.filter((v) => v > X(r.i))) - X(r.i);
+    return (right < r.label.length * 6.4 + 8 && left > right) || (!r.low && X(r.i) > W / 2);
+  };
   const seen = (v) => v != null && (!frame || (v >= ticks[0] && v <= ticks[ticks.length - 1]));
   const fmt = fmtTip || fmtY;
 

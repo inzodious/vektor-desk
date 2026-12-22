@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import sent from '../fixtures/engine.household.json';
 import waits from '../fixtures/engine.household.plan.json';
 import { engineFor } from '../../../research/household/household.mjs';
-import { PAST, ageText, ask, briefAsks, briefOf, caseOf, course, facts, gap, gapWords, grid, house, label, landing, lastAge, movesWords, pushes, reach, readKept, same, setSpend, settings, told, withCase, writeKept } from './house.js';
+import { PAST, ageText, ask, askFar, briefAsks, briefOf, caseOf, course, facts, gap, gapWords, grid, house, label, landing, lastAge, movesWords, pastView, pushes, reach, readKept, same, setSpend, settings, told, withCase, writeKept } from './house.js';
 import { newEvent } from './whatif.js';
 
 const m = house(sent);
@@ -158,6 +158,18 @@ describe('the balance by age', () => {
     expect(w.ages).toEqual(v.ages);
     const deep = { ...plain, lines: plain.lines.map((l) => ({ ...l, p10: -200000 })) };
     expect(course(m, deep, 700000, 45).frame).toEqual([-200000, 1050000]);
+  });
+
+  it('watches the same lives to the last month when they are slow', () => {
+    const slow = over({ spend_level: 4000, move_rate: 0 });
+    const a = run(slow);
+    expect(pastView(a)).toBe(true);
+    const q = askFar(m, slow, a);
+    const far = told(m, engine.answer(q.over, 600, q.age));
+    expect(far.lines.at(-1).month).toBe(239);
+    expect(far.lines.slice(0, a.lines.length)).toEqual(a.lines);
+    expect(far.mid).toEqual(a.mid);
+    expect(askFar(m, over({ spend_level: 2100 }), run(over({ spend_level: 2100 })))).toEqual(ask(m, over({ spend_level: 2100 })));
   });
 
   it('leaves the half-way mark out when it falls outside the picture', () => {

@@ -268,14 +268,26 @@ test('the balance chart runs on until half are there, and says whose numbers it 
   const chart = page.getByTestId('whatif-course');
   await expect(chart).toHaveAttribute('data-half', /^\d+\.\d$/);
   const now = (await age(page)).toFixed(1);
-  await expect(chart).toContainText(`Half there by ${now}`);
+  await expect(chart).toContainText(new RegExp(`Half (there )?by ${now}`));
   await expect(chart.locator('.ref-dot')).toHaveCount(1);
   await expect(page.getByTestId('whatif-asof')).toHaveText(/^Your numbers from [A-Z][a-z]{2} \d+$/);
   await page.getByTestId('lever-spend').getByRole('button', { name: /^Less/ }).click();
   await expect.poll(() => age(page)).toBeLessThan(Number(now));
-  await expect(chart).not.toContainText(`Half there by ${now}`);
+  await expect(chart).not.toContainText(new RegExp(`Half (there )?by ${now}`));
   await chart.getByRole('button', { name: 'Table view' }).click();
   await expect(chart.locator('tbody tr').first()).toContainText(', age ');
+});
+
+test('a slow life still shows where half are there', async ({ page }) => {
+  await page.goto('/what-if');
+  const chart = page.getByTestId('whatif-course');
+  await expect(chart).toHaveAttribute('data-half', /^\d+\.\d$/);
+  const spend = page.getByTestId('lever-spend').getByRole('slider');
+  await spend.focus();
+  for (let i = 0; i < 24; i += 1) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => age(page)).toBeGreaterThan(54.5);
+  await expect(chart).toHaveAttribute('data-half', (await age(page)).toFixed(1));
+  await expect(chart.locator('.ref-dot')).toHaveCount(1);
 });
 
 test('dragging a slider answers while he holds it and settles when he lets go', async ({ page }) => {
