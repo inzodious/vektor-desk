@@ -216,10 +216,11 @@ def load(cfg: Config | None, mirror: sqlite3.Connection | None, desk: sqlite3.Co
         filings=_rows(desk, "filing_signals", "SELECT symbol, filed_at, form, event_type, direction FROM filing_signals ORDER BY filed_at"),
         earnings=_rows(desk, "earnings", "SELECT symbol, date, eps_actual, eps_estimate FROM earnings ORDER BY date"),
     )
-    if days and asof.provisional_symbols(desk, days[-1]):
-        data.provisional[days[-1]] = asof.prices(desk, days[-1])["carried"]
-    elif days and asof.waiting(desk, days[-1]):
-        data.waiting[days[-1]] = asof.waiting(desk, days[-1])
+    priced = asof.prices(desk, days[-1]) if days else {"quoted": 0, "waiting": []}
+    if priced["quoted"]:
+        data.provisional[days[-1]] = priced["carried"]
+    elif priced["waiting"]:
+        data.waiting[days[-1]] = priced["waiting"]
     dip = catalog.Dip()
     for day in data.tr.dates.get(catalog.BENCHMARK, []):
         data.dip_days.append(day)
