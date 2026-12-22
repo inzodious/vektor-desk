@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from bisect import bisect_right
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from desk.config import Config
@@ -17,6 +17,7 @@ PROOF_DAYS = 126
 SINCE_DEFAULT = timedelta(hours=24)
 STICK, WATCH, SWITCH = "stick", "watch", "switch"
 WORDS_MAX = 200
+LAG_DAYS = 7
 BENCH_SAY = {shelf.SPY: "the S&P 500", shelf.PLAN: "your plan's mix", shelf.MARKET: "the US market", shelf.SMALL: "small caps"}
 BENCH_SAY |= {shelf.ALL_FIVE: "holding all five themes"}
 NOT_YET = "The daily track has no trading days yet; it starts the day after a strategy is tested. Stick with the plan."
@@ -150,6 +151,11 @@ def _strategies(n: int) -> str:
     return "1 strategy" if n == 1 else f"{n} strategies"
 
 
+def _span(top: dict, newest: str) -> str:
+    d = date.fromisoformat(top["through"])
+    return f"as of {d:%b} {d.day}" if (date.fromisoformat(newest) - d).days > LAG_DAYS else f"after {top['days']} days"
+
+
 def summary(rows: list[dict], held_up: set[str]) -> dict:
     scored = [r for r in rows if r["days"]]
     tracked = len(scored)
@@ -165,13 +171,12 @@ def summary(rows: list[dict], held_up: set[str]) -> dict:
     if not ahead:
         return out | {"words": quiet}
     top = max(ahead, key=lambda r: (r["score"], r["id"]))
-    out["leader"] = {k: top[k] for k in ("id", "title", "benchmark", "excess_pts", "since", "days")}
+    out["leader"] = {k: top[k] for k in ("id", "title", "benchmark", "excess_pts", "since", "through", "days")}
     if top["days"] < gate.MIN_OBS or top["band_pts"] is None or top["excess_pts"] < top["band_pts"]:
         return out | {"words": quiet}
     out["beyond_luck"] = True
-    lead = (
-        f"{top['title']} is {top['excess_pts']:.1f} points ahead of {_bench(top['benchmark'])} after {top['days']} days, more than luck allows across {tracked}"
-    )
+    ahead_by = f"{top['excess_pts']:.1f} points ahead of {_bench(top['benchmark'])} {_span(top, through)}"
+    lead = f"{top['title']} is {ahead_by}, more than luck allows across {tracked}"
     if top["days"] < PROOF_DAYS:
         return out | {"verdict": WATCH, "words": f"{lead}, but under six months in. Watch it; no change yet."}
     if top["id"] not in held_up:
