@@ -309,7 +309,8 @@ def run_research(cfg: Config, http=None) -> dict:
 
     def work(desk) -> dict:
         out = run_research_all(desk, http or http_session(), kinds, extra=wanted)
-        return out | {"gates": scorecard.run(desk, cfg)}
+        said = out["economy"].get("error") or out["economy"].get("detail")
+        return out | {"gates": scorecard.run(desk, cfg)} | ({"detail": said} if said else {})
 
     return _with_desk(cfg, "research", work)
 

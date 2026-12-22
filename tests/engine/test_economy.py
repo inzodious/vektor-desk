@@ -1,11 +1,12 @@
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from desk import jobrun
 from desk.db import connect
 from desk.engine import economy, schema
-from desk.engine.__main__ import run_economy, run_holdings
+from desk.engine.__main__ import run_economy, run_holdings, run_research
 from tests.engine.test_preflight import seed
 
 NOW = datetime(2026, 11, 6, 23, 30, tzinfo=UTC)
@@ -108,7 +109,7 @@ def test_first_load_replaces_what_fred_left_and_keeps_the_names(conn):
             conn.execute("INSERT INTO metric_values VALUES (?, 'macro', 'x', 'now', '2026-11-03', 1.0, 'pct', NULL, 'ok', 'x')", (metric,))
     http = Public(gaps=("2025-10",))
     got = load(conn, http)
-    assert got["ok"] and set(got["loaded"]) == {"yields", "labor", "policy", "euro", "credit"} and got["badge"] == "Steady"
+    assert got == {"ok": True, "loaded": "yields, labor, policy, euro, credit", "badge": "Steady", "missed": "none"}
     have = spans(conn)
     assert "VIXCLS" not in have and "BAMLH0A0HYM2" not in have and have["DGS10"] == ("1990-11-04", "2026-11-05")
     assert have["DEXUSEU"] == ("2026-11-05", "2026-11-05") and have["CPIAUCSL"] == ("1987-01-01", "2026-10-01")
@@ -117,7 +118,7 @@ def test_first_load_replaces_what_fred_left_and_keeps_the_names(conn):
     assert dict(conn.execute("SELECT date, value FROM macro_daily WHERE series='DFEDTARU'")) == {"2005-11-04": 4.0, "2026-11-05": 4.25}
     assert conn.execute("SELECT count(*) FROM economy_prints").fetchone()[0] == 0
     calls = len(http.calls)
-    assert load(conn, http)["loaded"] == {} and len(http.calls) == calls
+    assert load(conn, http)["loaded"] == "nothing new" and len(http.calls) == calls
 
 
 def test_no_call_goes_to_fred_or_carries_a_key(conn, monkeypatch):
@@ -146,18 +147,18 @@ def test_one_source_down_leaves_the_rest_and_the_old_rows(conn):
     http = Public()
     http.down = {"treasury.gov", "bls.gov"}
     got = load(conn, http)
-    assert not got["ok"] and set(got["loaded"]) == {"policy", "euro", "credit"} and got["badge"] is None
-    assert any("503" in e for e in got["errors"]) and any("daily threshold" in e for e in got["errors"])
+    assert got["ok"] and got["loaded"] == "policy, euro, credit" and got["missed"] == "yields, labor" and got["badge"] is None
+    assert got["detail"] == f"Waiting for Treasury yields and prices and jobs: Treasury 503; {economy.LABOR_LIMIT}. The next run asks again."
     assert spans(conn)["DGS10"] == ("1999-01-04", "1999-01-04") and economy.view(conn, "2026-11-06")["status"] == "not_ready"
     http.down = set()
-    assert set(load(conn, http)["loaded"]) == {"yields", "labor"} and spans(conn)["DGS10"][0] == "1990-11-04"
+    assert load(conn, http)["loaded"] == "yields, labor" and spans(conn)["DGS10"][0] == "1990-11-04"
 
 
 def test_a_page_instead_of_a_table_is_an_error_not_an_empty_load(conn, monkeypatch):
     http = Public()
     monkeypatch.setattr(http, "get", lambda url, **k: Res("<!doctype html><p>Sorry</p>"))
     got = load(conn, http)
-    assert not got["ok"] and set(got["loaded"]) == {"labor"} and len(got["errors"]) == 4
+    assert got["loaded"] == "labor" and got["missed"] == "yields, policy, euro, credit" and "something other than the yield table" in got["detail"]
 
 
 def test_new_year_before_the_new_table_exists(conn):
@@ -165,6 +166,40 @@ def test_new_year_before_the_new_table_exists(conn):
     http = Public()
     got = load(conn, http, now=datetime(2027, 1, 1, 14, 0, tzinfo=UTC))
     assert "yields" in got["loaded"] and [c[0].split("csv/")[1][:4] for c in http.calls if "treasury" in c[0]] == ["2026", "2027"]
+
+
+def test_the_days_free_asks_running_out_waits_and_says_so(conn):
+    http = Public()
+    http.down = {"bls.gov"}
+    first = load(conn, http)
+    assert first["ok"] and first["missed"] == "labor" and "error" not in first and economy.LABOR_LIMIT in first["detail"]
+    note = json.loads(conn.execute("SELECT body FROM engine_views WHERE name='economy'").fetchone()[0])["note"]
+    assert note == first["detail"] == f"Waiting for prices and jobs: {economy.LABOR_LIMIT}. The next run asks again."
+    again = load(conn, http, now=NOW + timedelta(hours=1), hours=4)
+    assert again["ok"] and again["loaded"] == "nothing new" and again["detail"] == note
+    late = load(conn, http, now=NOW + timedelta(days=4))
+    assert not late["ok"] and late["error"] == f"No prices and jobs for more than 3 days: {economy.LABOR_LIMIT}." and "detail" not in late
+    http.down = set()
+    fixed = load(conn, http, now=NOW + timedelta(days=4, hours=1))
+    assert fixed["ok"] and fixed["loaded"] == "labor" and fixed["badge"] == "Steady" and "detail" not in fixed
+
+
+def test_a_source_that_worked_before_gets_three_days_from_its_last_good_load(conn):
+    http = Public()
+    load(conn, http)
+    http.down = {"bls.gov"}
+    assert load(conn, http, now=NOW + timedelta(days=2))["ok"]
+    got = load(conn, http, now=NOW + timedelta(days=3, hours=1))
+    assert not got["ok"] and got["badge"] == "Steady" and got["error"].startswith("No prices and jobs for more than 3 days")
+
+
+def test_nothing_answering_fails_at_once_with_the_reason_in_the_result_line(conn):
+    http = Public()
+    http.down = {"treasury.gov", "bls.gov", "newyorkfed", "federalreserve"}
+    got = load(conn, http)
+    assert not got["ok"] and "Treasury 503" in got["error"]
+    said = jobrun.last_words(json.dumps(got))
+    assert said["error"].startswith("Waiting for Treasury yields, prices and jobs") and "missed: yields, labor, policy, euro, credit" in said["said"]
 
 
 # ---- Reading ----
@@ -236,12 +271,19 @@ def test_release_dates_are_real_dates_in_order():
 # ---- Job and route ----
 
 
-def test_job_route_and_filtered_series(cfg, mirror, app_client):
+def test_job_route_and_filtered_series(cfg, mirror, app_client, monkeypatch):
     client = app_client(packages=["engine"])
     assert client.get("/api/engine/economy").json()["status"] == "not_ready"
     seed(mirror)
     run_holdings(cfg)
-    assert run_economy(cfg, Public())["ok"]
+    monkeypatch.setattr(economy, "GAP", 0)
+    dry = Public()
+    dry.down = {"bls.gov"}
+    night = run_research(cfg, dry)
+    waiting = client.get("/api/engine/economy").json()
+    assert night["ok"] and night["detail"] == waiting["note"] and waiting["status"] == "not_ready"
+    assert waiting["note"].startswith("Waiting for prices and jobs")
+    assert run_economy(cfg, Public())["loaded"] == "labor"
     body = client.get("/api/engine/economy").json()
     assert body["status"] == "ok" and body["badge"] == "Steady"
     some = client.get("/api/engine/macro", params={"series": "dgs10, UNRATE", "start": "2026-01-01"}).json()["series"]
