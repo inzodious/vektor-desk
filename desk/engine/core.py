@@ -971,7 +971,7 @@ def _closes_check(desk, rows, as_of: str) -> Check:
         asked = {r["symbol"]: r for r in desk.execute("SELECT symbol, priority, last_bar, fetched_at, error FROM market_symbols WHERE error IS NOT NULL")}
         no_source = {s for s, r in asked.items() if r["error"].startswith(NO_PRICES)}
     snap = {h["symbol"] for h in rows if h["source"] == "snapshot"}
-    quoted = provisional_symbols(desk, as_of)
+    quoted = provisional_symbols(desk, as_of) & set(held)
     missing = [s for s in held if s not in newest and s not in no_source and s not in quoted]
     session = last_trading_day(date.fromisoformat(as_of)).isoformat()
     stale = [s for s in held if s in newest and newest[s] < session and s not in snap and s not in quoted]

@@ -569,6 +569,23 @@ def test_a_late_fund_close_reruns_the_day_once_and_then_it_is_final(cfg, mirror,
     assert "skipped" in run_restate(cfg)
 
 
+def test_a_quote_on_something_not_held_never_keeps_the_day_provisional(cfg, mirror, monkeypatch):
+    evening_book(cfg, mirror, monkeypatch)
+    assert book(cfg, et(WED, 18, 0))["provisional"] and "provisional" in day_pack(cfg, WED)
+    bars(cfg, [("ACME", WED, 23.0), ("FXAIX", WED, 204.0)])
+    at(monkeypatch, et(THU, 1, 12))
+    assert run_restate(cfg)["ok"]
+    conn = connect(cfg.desk_db, readonly=True)
+    left = asof.provisional_symbols(conn, WED)
+    health = dict(conn.execute("SELECT check_name, detail FROM data_health WHERE as_of=?", (WED,)).fetchall())
+    conn.close()
+    final = book(cfg, et(THU, 6, 30))
+    assert left == {"SPY"}
+    assert final["prices"] == {"official": 2, "quoted": 0, "carried": ["PLAN1"], "waiting": []}
+    assert not final["provisional"] and final["status"] == "final" and final["words"] == "Wed Nov 11, at the close."
+    assert "provisional" not in day_pack(cfg, WED) and "closing quotes" not in health["closes"]
+
+
 def test_names_keeps_a_long_list_short():
     assert asof.names(["A"]) == "A" and asof.names(["A", "B"]) == "A and B"
     assert asof.names(["A", "B", "C", "D", "E"]) == "A, B, C and 2 more"

@@ -327,7 +327,7 @@ def view(conn: sqlite3.Connection | None, *, now: datetime | None = None) -> dic
     )
     at = run["finished_at"] if run and run["finished_at"] else None
     priced = prices(conn, day)
-    quoted = bool(provisional_symbols(conn, day))
+    quoted = bool(priced["quoted"])
     provisional = quoted or bool(priced["waiting"])
     want = max(last_session(now), day)
     behind = None
