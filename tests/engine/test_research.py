@@ -7,7 +7,7 @@ from desk.engine import brief, core, economy, triggers
 from desk.engine.__main__ import run_holdings, run_research
 from desk.engine.research import signals
 from desk.engine.source import open_mirror
-from tests.engine.test_economy import Public
+from tests.engine.test_economy import Public, saved
 from tests.engine.test_preflight import seed
 
 NOW = datetime(2026, 11, 4, 23, 0, tzinfo=UTC)
@@ -132,6 +132,7 @@ def keys(monkeypatch):
     monkeypatch.setenv("FINNHUB_API_KEY", "k")
     monkeypatch.setattr("desk.engine.research.SEC_GAP", 0)
     monkeypatch.setattr("desk.engine.economy.GAP", 0)
+    monkeypatch.setattr("desk.engine.economy.saved_labor", saved)
 
 
 def fetched(cfg, mirror):

@@ -9,6 +9,7 @@ from desk.engine import economy, schema
 from desk.engine.__main__ import run_economy, run_holdings, run_research
 from tests.engine.test_preflight import seed
 
+WAITING = f"Waiting for prices and jobs: {economy.LABOR_LIMIT}. The next run asks again."
 NOW = datetime(2026, 11, 6, 23, 30, tzinfo=UTC)
 LATER = datetime(2026, 12, 4, 13, 50, tzinfo=UTC)
 YIELD_HEAD = 'Date,"1 Mo","3 Mo","2 Yr","5 Yr","10 Yr","30 Yr"\n'
@@ -23,6 +24,15 @@ def months(first: str, last: str) -> list[str]:
     while out[-1] < last:
         out.append(economy.shift(out[-1], 1))
     return out
+
+
+def grown(sid: str, m: str) -> float:
+    base = {"CUSR0000SA0": 100.0, "CUSR0000SA0L1E": 100.0, "CES0500000003": 20.0, "CES0000000001": 100000.0, "JTS000000000000000JOL": 7000.0}
+    return base[sid] * 1.0025 ** (int(m[:4]) * 12 + int(m[5:]) - 1987 * 12)
+
+
+def saved() -> list[tuple[str, str, float]]:
+    return [(name, f"{m}-01", 4.0 if name == "UNRATE" else grown(sid, m)) for sid, name in economy.LABOR.items() for m in months("1987-01", "2026-09")]
 
 
 class Res:
@@ -69,16 +79,19 @@ class Public:
             return Res({"status": "REQUEST_NOT_PROCESSED", "message": ["daily threshold reached"], "Results": {}})
         assert int(json["endyear"]) - int(json["startyear"]) < 10 and len(json["seriesid"]) <= 25
         span = [m for m in months("1987-01", self.last) if json["startyear"] <= m[:4] <= json["endyear"]]
-        base = {"CUSR0000SA0": 100.0, "CUSR0000SA0L1E": 100.0, "CES0500000003": 20.0, "CES0000000001": 100000.0, "JTS000000000000000JOL": 7000.0}
         series = []
         for sid in json["seriesid"]:
             data = [{"year": m[:4], "period": "M13", "value": "9"} for m in span[:1]]
             for m in span:
-                k = int(m[:4]) * 12 + int(m[5:]) - 1987 * 12
-                v = self.jobless(m) if sid == "LNS14000000" else base[sid] * 1.0025**k
+                v = self.jobless(m) if sid == "LNS14000000" else grown(sid, m)
                 data.append({"year": m[:4], "period": f"M{m[5:]}", "value": "-" if m in self.gaps else f"{v:.4f}"})
             series.append({"seriesID": sid, "data": data[::-1]})
         return Res({"status": "REQUEST_SUCCEEDED", "message": [], "Results": {"series": series}})
+
+
+@pytest.fixture(autouse=True)
+def synthetic_history(monkeypatch):
+    monkeypatch.setattr(economy, "saved_labor", saved)
 
 
 @pytest.fixture
@@ -113,7 +126,6 @@ def test_first_load_replaces_what_fred_left_and_keeps_the_names(conn):
     have = spans(conn)
     assert "VIXCLS" not in have and "BAMLH0A0HYM2" not in have and have["DGS10"] == ("1990-11-04", "2026-11-05")
     assert have["DEXUSEU"] == ("2026-11-05", "2026-11-05") and have["CPIAUCSL"] == ("1987-01-01", "2026-10-01")
-    assert conn.execute("SELECT count(*) FROM macro_daily WHERE date='2025-10-01' AND series='UNRATE'").fetchone()[0] == 0
     assert conn.execute("SELECT count(*) FROM metric_values").fetchone()[0] == 0
     assert dict(conn.execute("SELECT date, value FROM macro_daily WHERE series='DFEDTARU'")) == {"2005-11-04": 4.0, "2026-11-05": 4.25}
     assert conn.execute("SELECT count(*) FROM economy_prints").fetchone()[0] == 0
@@ -147,9 +159,11 @@ def test_one_source_down_leaves_the_rest_and_the_old_rows(conn):
     http = Public()
     http.down = {"treasury.gov", "bls.gov"}
     got = load(conn, http)
-    assert got["ok"] and got["loaded"] == "policy, euro, credit" and got["missed"] == "yields, labor" and got["badge"] is None
+    assert got["ok"] and got["loaded"] == "policy, euro, credit" and got["missed"] == "yields, labor" and got["badge"] == "Steady"
     assert got["detail"] == f"Waiting for Treasury yields and prices and jobs: Treasury 503; {economy.LABOR_LIMIT}. The next run asks again."
-    assert spans(conn)["DGS10"] == ("1999-01-04", "1999-01-04") and economy.view(conn, "2026-11-06")["status"] == "not_ready"
+    v = json.loads(conn.execute("SELECT body FROM engine_views WHERE name='economy'").fetchone()[0])
+    assert spans(conn)["DGS10"] == ("1999-01-04", "1999-01-04") and (v["status"], v["tone"], v["waiting_for"]) == ("ok", "plain", ["the yield curve"])
+    assert v["line"] == "None of the 5 gauges that are in is past its line." and v["note"] == f"Not in yet: the yield curve. {got['detail']}"
     http.down = set()
     assert load(conn, http)["loaded"] == "yields, labor" and spans(conn)["DGS10"][0] == "1990-11-04"
 
@@ -168,20 +182,65 @@ def test_new_year_before_the_new_table_exists(conn):
     assert "yields" in got["loaded"] and [c[0].split("csv/")[1][:4] for c in http.calls if "treasury" in c[0]] == ["2026", "2027"]
 
 
-def test_the_days_free_asks_running_out_waits_and_says_so(conn):
+def test_labor_history_ships_with_the_desk_so_one_ask_is_enough(conn):
+    with conn:
+        conn.executemany("INSERT INTO macro_daily VALUES ('CPIAUCSL', ?, 9.9)", [("2000-01-01",), ("1986-01-01",)])
     http = Public()
     http.down = {"bls.gov"}
-    first = load(conn, http)
-    assert first["ok"] and first["missed"] == "labor" and "error" not in first and economy.LABOR_LIMIT in first["detail"]
-    note = json.loads(conn.execute("SELECT body FROM engine_views WHERE name='economy'").fetchone()[0])["note"]
-    assert note == first["detail"] == f"Waiting for prices and jobs: {economy.LABOR_LIMIT}. The next run asks again."
+    got = load(conn, http)
+    asks = [c for c in http.calls if "bls.gov" in c[0]]
+    assert len(asks) == 1 and asks[0][1]["startyear"] == "2017" and asks[0][1]["endyear"] == "2026"
+    assert got == {"ok": True, "loaded": "yields, policy, euro, credit", "badge": "Steady", "missed": "labor", "detail": WAITING}
+    v = economy.view(conn, "2026-11-06")
+    assert v["status"] == "ok" and v["waiting_for"] == [] and {"jobs", "payrolls", "inflation"} <= {r["key"] for r in v["rows"]}
+    assert spans(conn)["CPIAUCSL"] == ("1987-01-01", "2026-09-01")
+    http.down = set()
+    assert load(conn, http)["loaded"] == "labor" and spans(conn)["CPIAUCSL"] == ("1987-01-01", "2026-10-01")
+    assert conn.execute("SELECT count(*) FROM economy_prints").fetchone()[0] == 0 and len([c for c in http.calls if "bls.gov" in c[0]]) == 2
+
+
+def test_the_days_free_asks_running_out_waits_and_then_fails_after_three_days(conn):
+    http = Public()
+    http.down = {"bls.gov"}
+    assert load(conn, http)["ok"]
     again = load(conn, http, now=NOW + timedelta(hours=1), hours=4)
-    assert again["ok"] and again["loaded"] == "nothing new" and again["detail"] == note
+    assert again["ok"] and again["loaded"] == "nothing new" and again["detail"] == WAITING
     late = load(conn, http, now=NOW + timedelta(days=4))
-    assert not late["ok"] and late["error"] == f"No prices and jobs for more than 3 days: {economy.LABOR_LIMIT}." and "detail" not in late
+    assert not late["ok"] and late["error"] == f"No new prices and jobs for more than 3 days: {economy.LABOR_LIMIT}." and "detail" not in late
     http.down = set()
     fixed = load(conn, http, now=NOW + timedelta(days=4, hours=1))
-    assert fixed["ok"] and fixed["loaded"] == "labor" and fixed["badge"] == "Steady" and "detail" not in fixed
+    assert fixed["ok"] and fixed["loaded"] == "labor" and "detail" not in fixed
+
+
+def test_too_few_gauges_is_not_ready_and_the_note_says_what_it_waits_for(conn, monkeypatch):
+    monkeypatch.setattr(economy, "saved_labor", list)
+    http = Public()
+    http.down = {"bls.gov", "feds-notes"}
+    got = load(conn, http)
+    v = json.loads(conn.execute("SELECT body FROM engine_views WHERE name='economy'").fetchone()[0])
+    assert v["status"] == "not_ready" and v["badge"] is None and v["rows"] == [] and v["note"] == got["detail"]
+
+
+def test_known_gauges_show_when_labor_is_missing(conn, monkeypatch):
+    monkeypatch.setattr(economy, "saved_labor", lambda: [r for r in saved() if r[0] == "CPIAUCSL"])
+    http = Public(odds=lambda m: 0.35)
+    http.down = {"bls.gov"}
+    load(conn, http)
+    v = json.loads(conn.execute("SELECT body FROM engine_views WHERE name='economy'").fetchone()[0])
+    assert (v["status"], v["badge"], v["tone"], v["recession_odds_pct"]) == ("ok", "Watch", "watch", 35)
+    assert {r["key"] for r in v["rows"]} == {"recession_odds", "policy_rate", "y10", "curve", "inflation", "credit"}
+    assert v["waiting_for"] == ["unemployment", "jobs added"] and v["line"] == "Past its line: Recession odds, read from 4 of 6 gauges."
+    assert v["note"] == f"Not in yet: unemployment and jobs added. {WAITING}"
+
+
+def test_the_saved_history_is_real_labor_data_in_order():
+    body = json.loads(economy.LABOR_SAVED.read_text())
+    assert set(body["series"]) == set(economy.LABOR.values()) and date.fromisoformat(body["retrieved"]) and "Labor Statistics" in body["source"]
+    for name, s in body["series"].items():
+        known = [v for v in s["values"] if v is not None]
+        last = economy.shift(s["from"], len(s["values"]) - 1)
+        assert last >= "2026-10" and len(s["values"]) - len(known) <= 1 and min(known) > 0, name
+    assert all(3 <= v <= 15 for v in body["series"]["UNRATE"]["values"] if v is not None)
 
 
 def test_a_source_that_worked_before_gets_three_days_from_its_last_good_load(conn):
@@ -190,7 +249,7 @@ def test_a_source_that_worked_before_gets_three_days_from_its_last_good_load(con
     http.down = {"bls.gov"}
     assert load(conn, http, now=NOW + timedelta(days=2))["ok"]
     got = load(conn, http, now=NOW + timedelta(days=3, hours=1))
-    assert not got["ok"] and got["badge"] == "Steady" and got["error"].startswith("No prices and jobs for more than 3 days")
+    assert not got["ok"] and got["badge"] == "Steady" and got["error"].startswith("No new prices and jobs for more than 3 days")
 
 
 def test_nothing_answering_fails_at_once_with_the_reason_in_the_result_line(conn):
@@ -242,7 +301,8 @@ def test_judge_needs_two_stress_gauges_unless_jobs_or_odds_say_so():
     assert economy.judge({"jobs": 2}) == "Stress" and economy.judge({"recession_odds": 2}) == "Stress" and economy.judge({"curve": 0}) == "Steady"
 
 
-def test_missing_months_do_not_break_the_yearly_or_the_jobs_gauge(conn):
+def test_missing_months_do_not_break_the_yearly_or_the_jobs_gauge(conn, monkeypatch):
+    monkeypatch.setattr(economy, "saved_labor", lambda: [r for r in saved() if r[1] != "2025-10-01"])
     load(conn, Public(last="2026-10", gaps=("2025-10",)))
     b = economy.book(conn, "2026-11-06")
     assert economy.yearly(b, "CPIAUCSL", "2026-10")[0] == "2026-09" and economy.sahm(b, "2026-10") == 0
@@ -278,12 +338,12 @@ def test_job_route_and_filtered_series(cfg, mirror, app_client, monkeypatch):
     run_holdings(cfg)
     monkeypatch.setattr(economy, "GAP", 0)
     dry = Public()
-    dry.down = {"bls.gov"}
+    dry.down = {"bls.gov", "treasury.gov"}
     night = run_research(cfg, dry)
-    waiting = client.get("/api/engine/economy").json()
-    assert night["ok"] and night["detail"] == waiting["note"] and waiting["status"] == "not_ready"
-    assert waiting["note"].startswith("Waiting for prices and jobs")
-    assert run_economy(cfg, Public())["loaded"] == "labor"
+    assert night["ok"] and night["detail"].startswith("Waiting for Treasury yields and prices and jobs")
+    early = client.get("/api/engine/economy").json()
+    assert early["status"] == "ok" and early["waiting_for"] == ["the yield curve"] and early["note"].endswith(night["detail"])
+    assert run_economy(cfg, Public())["loaded"] == "yields, labor"
     body = client.get("/api/engine/economy").json()
     assert body["status"] == "ok" and body["badge"] == "Steady"
     some = client.get("/api/engine/macro", params={"series": "dgs10, UNRATE", "start": "2026-01-01"}).json()["series"]
