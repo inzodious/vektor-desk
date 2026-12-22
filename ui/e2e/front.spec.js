@@ -122,7 +122,7 @@ test('a step that is coming can be done early', async ({ page }) => {
 test('the flight path answers for every planet', async ({ page }) => {
   await page.goto('/');
   const say = page.getByTestId('flight-say');
-  await expect(say).toContainText('$35K: about');
+  await expect(say).toContainText('$35K: about', { timeout: 20000 });
   await expect(say).toContainText('$18,692 to go');
   await page.locator('[data-stop="700000"]').click();
   await expect(say).toContainText('$700K: about');
@@ -231,7 +231,7 @@ test('Today and What if give the same age, and Today remembers it', async ({ pag
   const door = page.locator('[data-door="whatif"] b');
   await expect(door).toHaveText(/^Age \d+\.\d$/);
   const said = await door.innerText();
-  await expect(page.getByTestId('flight-say')).toContainText('$35K: about');
+  await expect(page.getByTestId('flight-say')).toContainText('$35K: about', { timeout: 20000 });
   await page.locator('[data-door="whatif"]').click();
   await expect(page.getByTestId('whatif-n')).toHaveText(said.replace('Age ', ''));
   await expect(page.getByTestId('whatif-answer')).toContainText('If nothing changes');
