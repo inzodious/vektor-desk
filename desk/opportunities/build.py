@@ -627,6 +627,8 @@ def not_queued(c: dict, label: str, book: sizing.Book | None) -> str | None:
         if book.debit > 0:
             tail = f" The {day_words(book.deposit_on)} deposit clears it and covers this." if funding == "deposit" else ""
             return f"Pay the margin debit first: {usd(book.debit)} is open, so no buy goes to the queue.{tail}"
+        if c["size"].get("limited_by") == sizing.LIMIT_BUFFER:
+            return f"{sizing.kept(book)} Nothing above the buffer is ready today."
         apart = book.here + 0.5 < book.free
         if funding == "deposit":
             have = f"the buying account holds: {usd(book.here)}" if apart else f"there is: {usd(book.free)}"

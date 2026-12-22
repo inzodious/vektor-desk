@@ -590,11 +590,14 @@ def test_cash_ready_elsewhere_never_sizes_a_buy_the_buying_account_cannot_pay_fo
     assert 200 < r["size"]["usd"] <= 300 and r["size"]["funding"] == "cash" and r["size"]["limited_by"] == "starter slice"
 
 
-def flight_plan(cfg, starts, split=("QUAL",), steps=()):
+def flight_plan(cfg, starts, split=("QUAL",), steps=(), keep=None):
     from desk.decisions import flightplan, given
 
     money = {"starts": starts, "split": dict.fromkeys(split, 50)}
-    flightplan.save(cfg, {"plan": "Synthetic", "written": "2026-11-01", "checkpoints": [], "new_money": money})
+    plan = {"plan": "Synthetic", "written": "2026-11-01", "checkpoints": [], "new_money": money}
+    if keep is not None:
+        plan["buckets"] = [{"key": "cash", "name": "Cash", "keep_usd": keep, "rule": "A buffer."}]
+    flightplan.save(cfg, plan)
     if steps:
         given.load(cfg, {"plan": "Synthetic", "written": "2026-11-01", "steps": list(steps)}, now=NOW)
 
@@ -617,6 +620,27 @@ def test_the_flight_plan_decides_what_new_money_may_buy_and_the_size_says_its_re
     q, m = row(out, "QUAL"), row(out, "MSFT")
     assert q["stance"] == "buy" and q["size"]["funding"] == "cash" and q["size"]["usd"] > 0 and q["size"]["blocked"] is None
     assert m["size"]["blocked"] == "Your flight plan sends new money only to QUAL." and m["group"] == "not_now"
+
+
+def test_the_plan_s_cash_buffer_is_never_spendable_and_the_size_says_so(cfg, rules):
+    conn = seed(cfg)
+    signal(conn, "QUAL", case="buy")
+    flight_plan(cfg, "2026-11-02", keep=700)
+    out = ob.build(cfg, now=NOW)
+    r, cash = row(out, "QUAL"), out["cash"]
+    assert (cash["free_usd"], cash["buying_account_usd"], cash["keep_usd"], cash["spendable_usd"]) == (600.0, 600.0, 700.0, 0.0)
+    held = "Your flight plan keeps $700 of cash as a buffer, and the buying account holds $600."
+    assert r["size"]["usd"] == 0 and r["size"]["limited_by"] == "cash buffer" and r["size"]["blocked"] is None and r["stance"] == "buy"
+    assert r["size"]["note"].startswith(held) and r["size"]["note"].endswith("once there is cash above the buffer. Never on margin.")
+    assert r["not_queued"] == f"{held} Nothing above the buffer is ready today."
+    flight_plan(cfg, "2026-11-02", keep=500)
+    out = ob.build(cfg, now=NOW)
+    r = row(out, "QUAL")
+    assert out["cash"]["spendable_usd"] == 100.0 and r["size"]["usd"] == 100.0 and r["size"]["funding"] == "cash"
+    assert r["size"]["note"] == "Cut to the $100 of ready cash above your plan's $500 buffer."
+    flight_plan(cfg, "2026-11-02")
+    assert ob.build(cfg, now=NOW)["cash"]["keep_usd"] is None
+    assert sizing.buffer({"plan": {"buckets": [{"key": "cash", "keep_usd": "lots"}, "junk"]}}) == 0 and sizing.buffer(None) == 0
 
 
 def test_a_step_in_the_plan_that_buys_the_name_now_lets_it_through_before_new_money_starts(cfg, rules):
