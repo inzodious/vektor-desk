@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import sent from '../fixtures/engine.household.json';
 import waits from '../fixtures/engine.household.plan.json';
 import { engineFor } from '../../../research/household/household.mjs';
-import { ageText, ask, briefAsks, briefOf, caseOf, facts, gap, gapWords, grid, house, label, landing, lastAge, movesWords, pushes, reach, readKept, same, setSpend, settings, told, withCase, writeKept } from './house.js';
+import { PAST, ageText, ask, briefAsks, briefOf, caseOf, course, facts, gap, gapWords, grid, house, label, landing, lastAge, movesWords, pushes, reach, readKept, same, setSpend, settings, told, withCase, writeKept } from './house.js';
 import { newEvent } from './whatif.js';
 
 const m = house(sent);
-const engine = engineFor(m.data, { paths: 600 });
+const engine = engineFor(m.data, { paths: 600, past: PAST });
 const run = (levers) => {
   const q = ask(m, levers);
   return told(m, engine.answer(q.over, 600, q.age));
@@ -134,6 +134,39 @@ describe('landing', () => {
   });
 });
 
+// ---------- the balance by age ----------
+describe('the balance by age', () => {
+  const at = (v, i) => v.ages[0] + i * 0.5;
+
+  it('runs on past the goal until half the futures are there', () => {
+    const quick = over({ spend_level: 2100 });
+    const a = run(quick);
+    const v = course(m, a, quick.over.goal, quick.goalAge);
+    expect(at(v, v.half)).toBeCloseTo(a.mid.age, 1);
+    expect(at(v, v.goal)).toBeCloseTo(45, 0);
+    expect(v.half).toBeLessThan(v.x.length - 1);
+    expect(v.middle[Math.floor(v.half)]).toBeGreaterThan(quick.over.goal * 0.7);
+    v.ticks.forEach((t) => expect(at(v, t.i)).toBeCloseTo(Number(t.label), 6));
+  });
+
+  it('keeps one frame while the money moves, and only opens it for real debt', () => {
+    const plain = run(m.base);
+    const v = course(m, plain, 700000, 45);
+    const w = course(m, run(over({ spend_level: 2100 })), 700000, 45);
+    expect(v.frame).toEqual([0, 1050000]);
+    expect(w.frame).toEqual(v.frame);
+    expect(w.ages).toEqual(v.ages);
+    const deep = { ...plain, lines: plain.lines.map((l) => ({ ...l, p10: -200000 })) };
+    expect(course(m, deep, 700000, 45).frame).toEqual([-200000, 1050000]);
+  });
+
+  it('leaves the half-way mark out when it falls outside the picture', () => {
+    const a = run(m.base);
+    expect(course(m, { ...a, mid: null }, 700000, 45).half).toBe(null);
+    expect(course(m, { ...a, mid: { month: 239, age: 60 } }, 700000, 45).half).toBe(null);
+  });
+});
+
 // ---------- words ----------
 describe('words', () => {
   it('count months and years the way he would', () => {
@@ -156,7 +189,7 @@ describe('words', () => {
     expect(facts(m, m.base, a).map((f) => [f.name, f.value, f.more])).toEqual([
       ['Invested a month', '$1,220', 'on average'],
       ['Worth at 45', '$294K', 'after the card'],
-      ['Card carried', '18 of 91', 'months, $2,477 interest'],
+      ['With card debt', '18 months', 'of 91, $2,477 interest'],
     ]);
     expect(facts(m, m.base, { ...a, carried: 0.2 })[2]).toMatchObject({ value: 'Never', more: 'paid in full' });
   });

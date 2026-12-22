@@ -7,6 +7,7 @@ import { EVENTS, ageWords, monthAt, monthlyWords, monthsBetween, points, sizeWor
 export const LIVES = 4000;
 export const HELD_LIVES = 1000;
 export const YEARS = 20;
+export const PAST = 108;
 const END = YEARS * 12;
 const LATER = 24;
 const SAME_CASE = 0.03;
@@ -116,6 +117,7 @@ export function told(m, a) {
   return { ...a, early: when(a.early), mid: when(a.mid), late: when(a.late), lines: a.lines.map((l) => ({ ...l, date: monthAt(m.from, l.month) })) };
 }
 
+const agesAt = (m, month) => (m.data.age_months + 0.5 + month) / 12;
 export const lastAge = (m) => Math.floor((m.data.age_months + END) / 12);
 export const oneAge = (age) => (Math.round(age * 10) / 10).toFixed(1);
 export const ageText = (m, when) => (when ? oneAge(when.age) : `${lastAge(m)}+`);
@@ -150,6 +152,31 @@ export function landing(m, a, goalAge, { before = 3, after = 11 } = {}) {
     return { x, y, kind };
   });
   return { dots, lo, hi, last, top: Math.max(...high), goal: (goalAge - lo) * 2 };
+}
+
+// ---------- the balance by age, in a frame that stays put while he drags ----------
+export function course(m, a, target, goalAge) {
+  const gapMonths = a.lines.length > 1 ? a.lines[1].month - a.lines[0].month : 6;
+  const first = a.lines[0].month - gapMonths;
+  const spot = (month) => (month - first) / gapMonths;
+  const last = a.lines.length;
+  const ages = [first, ...a.lines.map((l) => l.month)].map((month) => agesAt(m, month));
+  const ticks = [];
+  for (let age = Math.ceil(ages[0] / 2) * 2; age <= ages[last]; age += 2) ticks.push({ i: spot(age * 12 - m.data.age_months - 0.5), label: String(age) });
+  const half = a.mid ? spot(a.mid.month) : null;
+  const pick = (k) => [m.start, ...a.lines.map((l) => l[k])];
+  const low = Math.min(...pick('p10'));
+  return {
+    x: [m.from, ...a.lines.map((l) => l.date)],
+    ages,
+    ticks,
+    lucky: pick('p90'),
+    middle: pick('p50'),
+    unlucky: pick('p10'),
+    goal: spot(Math.trunc(goalAge * 12) - m.data.age_months),
+    half: half != null && half <= last ? half : null,
+    frame: [low < -0.1 * target ? low : 0, target * 1.5],
+  };
 }
 
 // ---------- words ----------
@@ -205,7 +232,7 @@ export function pushes(m, levers) {
     o.policy === 0 ? { key: 'policy', text: 'Pay the card before you invest', to: to({ policy: 1 }) } : null,
     o.policy !== 2 ? { key: 'send', text: 'Invest $500 more a month', to: to({ transfer: o.transfer + 500 }) } : null,
     o.save_share < 1 ? { key: 'saved', text: 'Invest all of each raise', to: to({ save_share: 1 }) } : null,
-    bonus ? null : { key: 'bonus', text: 'Put in $10K a year from now', to: { ...levers, events: [...levers.events, { kind: 'bonus', on: monthAt(m.from, 12), size: 10000 }] } },
+    bonus ? null : { key: 'bonus', text: 'Add a one-time $10K in a year', to: { ...levers, events: [...levers.events, { kind: 'bonus', on: monthAt(m.from, 12), size: 10000 }] } },
   ].filter(Boolean);
 }
 
@@ -275,7 +302,7 @@ export function facts(m, levers, a) {
   return [
     { key: 'sent', name: 'Invested a month', value: usd(Math.round(a.sent / 10) * 10), more: 'on average' },
     { key: 'worth', name: `Worth at ${ageWords(levers.goalAge)}`, value: shortUsd(a.net), more: 'after the card' },
-    { key: 'card', name: 'Card carried', value: carried ? `${carried} of ${months}` : 'Never', more: carried ? `months, ${usd(Math.round(a.interest))} interest` : 'paid in full' },
+    { key: 'card', name: 'With card debt', value: carried ? `${carried} ${carried === 1 ? 'month' : 'months'}` : 'Never', more: carried ? `of ${months}, ${usd(Math.round(a.interest))} interest` : 'paid in full' },
   ];
 }
 

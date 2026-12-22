@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Icon } from '../components/Icon.jsx';
+import { nextStep } from '../lib/whatif.js';
 
 const tidy = (v) => Math.round(v * 1000) / 1000;
 
@@ -11,7 +12,7 @@ export function Slider({ name, value, words, min, max, step, marks = [], onChang
     <div className={`sl${small ? ' small' : ''}`} data-testid={testid}>
       <label htmlFor={id}>{name}</label>
       <output htmlFor={id}>{words}</output>
-      <button type="button" className="sl-step" aria-label={`Less: ${name}`} disabled={value <= min} onClick={() => set(value - step)}>
+      <button type="button" className="sl-step" aria-label={`Less: ${name}`} disabled={value <= min} onClick={() => set(nextStep(value, min, step, -1))}>
         <Icon name="minus" />
       </button>
       <span className="sl-run" style={{ '--at': at(value) }}>
@@ -35,7 +36,7 @@ export function Slider({ name, value, words, min, max, step, marks = [], onChang
           </button>
         ))}
       </span>
-      <button type="button" className="sl-step" aria-label={`More: ${name}`} disabled={value >= max} onClick={() => set(value + step)}>
+      <button type="button" className="sl-step" aria-label={`More: ${name}`} disabled={value >= max} onClick={() => set(nextStep(value, min, step, 1))}>
         <Icon name="plus" />
       </button>
     </div>

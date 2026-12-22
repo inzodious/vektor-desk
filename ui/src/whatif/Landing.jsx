@@ -1,7 +1,6 @@
 import { ageWords } from '../lib/whatif.js';
 import { ageText, landing } from '../lib/house.js';
 
-const WORD = { on: 'By then', near: 'Within 2 years after', late: 'Later' };
 const ROWS = 13;
 
 // ---------- a hundred futures, dropped on the age they arrive ----------
@@ -10,6 +9,7 @@ export function Landing({ m, a, goalAge }) {
   const n = v.last + 1;
   const squeeze = Math.min(1, (ROWS - 1) / Math.max(1, v.top - 1));
   const by = (k) => v.dots.filter((d) => d.kind === k).length;
+  const word = { on: `By ${ageWords(goalAge)}`, near: `${ageWords(goalAge)} to ${ageWords(goalAge + 2)}`, late: 'Later' };
   const ticks = Array.from({ length: Math.floor((v.hi - v.lo) / 2) + 1 }, (_, i) => v.lo + i * 2).filter((age) => age < v.hi - 1);
   return (
     <div className="wi-land" data-testid="whatif-landing">
@@ -37,7 +37,7 @@ export function Landing({ m, a, goalAge }) {
         {['on', 'near', 'late'].map((k) => (
           <li key={k}>
             <i className={k} />
-            {k === 'on' ? `By ${ageWords(goalAge)}` : WORD[k]} <b>{by(k)}</b>
+            {word[k]} <b>{by(k)}</b>
           </li>
         ))}
       </ul>

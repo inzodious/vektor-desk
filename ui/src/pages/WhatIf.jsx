@@ -1,4 +1,5 @@
 import { Icon } from '../components/Icon.jsx';
+import { dayLabel } from '../lib/charts.js';
 import { useWhatIf } from '../lib/useWhatIf.js';
 import { HousePlay } from '../whatif/House.jsx';
 import { PlanPlay } from '../whatif/Plan.jsx';
@@ -10,7 +11,10 @@ export default function WhatIf() {
     <div className="fr">
       <header className="fr-head">
         <h1>What if</h1>
-        <p>Move anything. The odds move with you.</p>
+        <p>
+          Move anything. The odds move with you.
+          {h?.state === 'ok' && h.asOf ? <small data-testid="whatif-asof">Your numbers from {dayLabel(h.asOf)}</small> : null}
+        </p>
       </header>
       {h?.state === 'ok' ? (
         <HousePlay key={h.sig} m={h} markets={m?.state === 'ok' ? m.cases : []} />
