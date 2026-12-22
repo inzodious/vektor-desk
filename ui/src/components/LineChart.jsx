@@ -51,6 +51,7 @@ export function LineChart({ series, x, height = 240, fmtY = (v) => v, fmtTip, re
 
   if (!n) return <p className="empty-hint">Nothing to chart yet.</p>;
   const { ticks, X, Y } = geo;
+  const flip = (r) => (r.low ? W - R - X(r.i) < 116 : X(r.i) > W / 2);
   const seen = (v) => v != null && (!frame || (v >= ticks[0] && v <= ticks[ticks.length - 1]));
   const fmt = fmtTip || fmtY;
 
@@ -143,7 +144,7 @@ export function LineChart({ series, x, height = 240, fmtY = (v) => v, fmtTip, re
             <g key={r.label}>
               <line className={r.tone ? `ref ${r.tone}` : 'ref'} x1={X(r.i)} x2={X(r.i)} y1={T} y2={H - B} />
               {r.dot == null ? null : <circle className={`ref-dot ${r.tone || ''}`} cx={X(r.i)} cy={Y(r.dot)} r="6" />}
-              <text x={X(r.i) + (X(r.i) > W / 2 ? -6 : 6)} y={r.low ? H - B - 9 : T + 12} textAnchor={X(r.i) > W / 2 ? 'end' : 'start'} className="lbl ref-lbl" style={{ fontWeight: 600 }}>
+              <text x={X(r.i) + (flip(r) ? -6 : 6)} y={r.low ? H - B - 9 : T + 12} textAnchor={flip(r) ? 'end' : 'start'} className="lbl ref-lbl" style={{ fontWeight: 600 }}>
                 {r.label}
               </text>
             </g>

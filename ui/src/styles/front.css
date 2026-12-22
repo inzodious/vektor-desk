@@ -199,6 +199,7 @@ html.dark .dk-toast { box-shadow: 0 0 0 1px var(--line-2), 0 18px 40px -16px #00
 .wi { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .wi-l, .wi-r { display: grid; gap: 14px; min-width: 0; }
 .wi-l > *, .wi-r > * { min-width: 0; }
+.wi-r { align-self: stretch; align-content: start; }
 .wi-sum { position: sticky; top: 72px; z-index: 6; display: flex; align-items: center; gap: 16px; padding: 12px 20px; animation: none; }
 .wi-n { font-family: var(--f-poster); font-weight: 400; font-size: 88px; line-height: .82; color: var(--teal-ink); font-variant-numeric: tabular-nums; min-width: 1.05em; text-align: center; padding-top: 6px; }
 .wi-sum p { display: grid; margin: 0; }
