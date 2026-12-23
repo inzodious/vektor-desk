@@ -8,7 +8,7 @@ from desk.engine import caps, fiplan, slot
 from desk.engine.fi import add_months, months_between
 from desk.engine.gate import PAPER_DAYS
 from desk.engine.leaderboard import MIN_DAYS
-from desk.engine.market import et_day
+from desk.engine.market import et_day, last_trading_day
 from desk.engine.tax import realized
 
 VALUE_MAX = 40
@@ -154,6 +154,12 @@ def _lab(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) ->
     return {"value": value[:VALUE_MAX], "passed": passed, "as_of": pick["as_of"]}
 
 
+def _window(month: str) -> tuple[str, str]:
+    first = date.fromisoformat(f"{month}-01")
+    after = date.fromisoformat(add_months(first.isoformat(), 1))
+    return (first + timedelta(days=DEPOSIT_GRACE)).isoformat(), (after + timedelta(days=DEPOSIT_GRACE)).isoformat()
+
+
 def _deposits(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) -> dict | None:
     want = checkpoint["expect"]["deposit_usd_per_month"]
     rows, _, _, _, today = caps.snapshot(cfg, now=now)
@@ -164,8 +170,7 @@ def _deposits(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetim
     _, accounts = caps.scope(rows, the_plan or {})
     if not accounts:
         return None
-    opens = (date.fromisoformat(f"{month}-01") + timedelta(days=DEPOSIT_GRACE)).isoformat()
-    closes = (date.fromisoformat(add_months(f"{month}-01", 1)) + timedelta(days=DEPOSIT_GRACE)).isoformat()
+    opens, closes = _window(month)
     desk = connect(cfg.desk_db, readonly=True)
     try:
         if desk.execute("SELECT 1 FROM sqlite_master WHERE name='cash_flows'").fetchone() is None:
@@ -212,6 +217,31 @@ def _flat(cfg: Config, the_plan: dict | None, checkpoint: dict, now: datetime) -
 
 JUDGES = {"positions": _positions, "realized gains": _realized, "filing": _filing, "desk lab": _lab}
 EXPECTS = {"deposit_usd_per_month": _deposits, "total_usd_flat_market": _flat}
+FROM_BROKER = (_positions, _realized, _deposits, _flat)
+
+
+# ---- A miss needs a broker read that reaches the day ----
+
+
+def _broker_day(cfg: Config) -> str | None:
+    desk = connect(cfg.desk_db, readonly=True)
+    try:
+        return desk.execute("SELECT max(date) FROM holdings_daily WHERE source='snapshot'").fetchone()[0]
+    finally:
+        desk.close()
+
+
+def _unread(cfg: Config, fn, checkpoint: dict, today: date) -> dict | None:
+    due = fiplan._day(checkpoint.get("date"))
+    if due and fn is _deposits:
+        due = _window(due[:7])[1]
+    if not due or due > today.isoformat():
+        return None
+    last = _broker_day(cfg)
+    if not last or last >= last_trading_day(date.fromisoformat(due)).isoformat():
+        return None
+    seen = date.fromisoformat(last)
+    return {"value": f"Waiting for Fidelity data after {seen:%b} {seen.day}", "passed": None, "as_of": last}
 
 
 # ---- The next planned transfer ----
@@ -266,4 +296,7 @@ def judge(cfg: Config, checkpoint: dict, today: date, *, the_plan: dict | None =
     the_plan = the_plan if the_plan is not None else plan(cfg)
     if fn is _positions and not the_plan:
         return None
-    return fn(cfg, the_plan, checkpoint, datetime.combine(today, time(12), tzinfo=UTC))
+    got = fn(cfg, the_plan, checkpoint, datetime.combine(today, time(12), tzinfo=UTC))
+    if got and got["passed"] is False and fn in FROM_BROKER:
+        return _unread(cfg, fn, checkpoint, today) or got
+    return got
