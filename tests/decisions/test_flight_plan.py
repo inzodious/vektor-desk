@@ -368,3 +368,37 @@ def test_a_checkpoint_the_engine_can_answer_is_judged_by_the_desk(cfg, now, engi
     assert states(cfg, now) == {"auto": ("ahead", "desk", "Nov deposits $500 of $500"), "review": ("ahead", "desk", None), "other": ("ahead", "you", None)}
     assert states(cfg, now + timedelta(days=25))["auto"] == ("passed", "desk", "Nov deposits $500 of $500")
     assert {k for k, *_ in calls} == {"auto", "review"}
+
+
+def test_a_desk_miss_goes_back_to_due_when_the_newest_reading_cannot_judge(cfg, now, engine):
+    readings, _ = engine
+    save(cfg, PLAN, now=now)
+    readings["trades"] = {"value": "XYZ 12.1%", "passed": False}
+    later = now + timedelta(days=3)
+    assert states(cfg, later)["trades"] == ("missed", "desk", "XYZ 12.1%")
+    readings["trades"] = {"value": "Waiting for broker data after Nov 10", "passed": None}
+    item = next(i for i in checkpoints(cfg, now=later)["items"] if i["key"] == "trades")
+    assert (item["state"], item["judged_by"], item["value"], item["judged_at"]) == ("due", "desk", "Waiting for broker data after Nov 10", None)
+    assert item["done"] is not None
+    readings["trades"] = {"value": "XYZ 9%", "passed": True}
+    assert states(cfg, later)["trades"] == ("passed", "desk", "XYZ 9%")
+
+
+def test_his_miss_and_a_tick_stay_when_the_reading_cannot_judge(cfg, now, engine):
+    readings, _ = engine
+    save(cfg, PLAN, now=now)
+    later = now + timedelta(days=3)
+    mark(cfg, "trades", False, "Not done.", now=later)
+    readings["trades"] = {"value": "Waiting", "passed": None}
+    assert states(cfg, later)["trades"] == ("missed", "you", None)
+    readings["tax"] = {"value": "Waiting", "passed": None}
+    ticks(cfg, {"cp:tax": "missed"}, at="2026-11-21T14:00:00Z")
+    assert states(cfg, now + timedelta(days=12))["tax"][:2] == ("missed", "you")
+
+
+def test_a_card_once_past_due_stays_not_met_after_a_part_payment(cfg, now, engine):
+    save(cfg, FLAG, now=now)
+    bank(cfg, [(card(STATEMENT | {"overdue": True}), "2026-11-26T13:00:00Z")])
+    assert states(cfg, now + timedelta(days=21))["card-full-2026-11"] == ("missed", "desk", "A card shows past due")
+    bank(cfg, [(card(STATEMENT | {"overdue": False, "lastPaid": 300, "lastPaidOn": "2026-11-20"}), "2026-11-28T13:00:00Z")])
+    assert states(cfg, now + timedelta(days=21))["card-full-2026-11"] == ("missed", "desk", "A card shows past due")

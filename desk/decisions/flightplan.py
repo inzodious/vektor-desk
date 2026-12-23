@@ -245,6 +245,10 @@ def checkpoints(cfg: Config, *, now: datetime | None = None) -> dict:
                                     f"INSERT OR REPLACE INTO checkpoint_marks ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values())
                                 )
                             mark = row
+                    elif when <= today.isoformat() and verdict is None and mark and mark["judged_by"] == "desk" and mark["state"] == "missed":
+                        with conn:
+                            conn.execute("DELETE FROM checkpoint_marks WHERE key=? AND judged_by='desk'", (key,))
+                        mark = None
             state = mark["state"] if mark else "ahead" if when > today.isoformat() else "due"
             mine = by == "you" or state == "due" or bool(mark and mark["judged_by"] == "you")
             items.append(
