@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from desk.engine import NO_ALPACA, alpaca, catalog, lane, skip
+from desk.engine import NO_ALPACA, alpaca, catalog, lane, paperlist, skip
 from desk.engine.market import ProviderError, session
 from desk.paper_check import NotPaper, paper_base
 
@@ -141,7 +141,10 @@ def books(conn: sqlite3.Connection, sleeve: float) -> dict[tuple[str, int], Book
     out: dict[tuple[str, int], Book] = {}
     lanes = {v.id for v in lane.variants(conn)}
     mixes = {r[0] for r in conn.execute("SELECT DISTINCT id FROM catalog_strategies")}
+    counted = paperlist.ids(conn)
     for r in conn.execute("SELECT strategy_id, version, status FROM paper_portfolios ORDER BY started, strategy_id"):
+        if r["strategy_id"] in counted:
+            continue
         kind = "lane" if r["strategy_id"] in lanes else ("mix" if r["strategy_id"] in mixes else "strategy")
         out[(r["strategy_id"], r["version"])] = Book(r["strategy_id"], r["version"], kind, r["status"], sleeve, sleeve)
     for r in conn.execute("SELECT strategy_id, version, symbol, filled_qty, price FROM paper_legs WHERE filled_qty IS NOT NULL AND price IS NOT NULL"):

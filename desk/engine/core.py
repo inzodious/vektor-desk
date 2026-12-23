@@ -24,6 +24,8 @@ from desk.engine import (
     heal,
     key_fix,
     lookthrough,
+    paper_exec,
+    paperlist,
     patterns,
     replay,
     risk,
@@ -421,6 +423,7 @@ def compute(cfg: Config, mirror: sqlite3.Connection, desk: sqlite3.Connection, *
         wanted["as-held"]["notes"] = held_notes + wanted["as-held"]["notes"]
     with desk:
         catalog.sync(desk, wanted, now=now)
+    paperlist.rebuild(desk, paper_exec.budget(), now=now)
     out.views["bands"] = bands.run(
         out,
         cfg,

@@ -21,7 +21,7 @@ STALE_SHARE = 0.6
 SETTLE_TOLERANCE = 1.0
 ARRIVES_IN = 5
 LANDED_SHARE = 0.98
-LIST_ROLE = "public"
+LIST_ROLES = ("public", "paper")
 CASH_SYMBOLS = {"SPAXX", "FDRXX", "FCASH", "CORE", "CASH", "FZFXX", "SPRXX"}
 
 
@@ -296,7 +296,7 @@ def _has_table(desk: sqlite3.Connection, name: str) -> bool:
 def list_only(desk: sqlite3.Connection) -> set[str]:
     if not _has_table(desk, "market_symbols"):
         return set()
-    only = {r[0] for r in desk.execute("SELECT symbol FROM market_symbols WHERE role=?", (LIST_ROLE,))}
+    only = {r[0] for r in desk.execute("SELECT symbol FROM market_symbols WHERE role IN (?, ?)", LIST_ROLES)}
     if only and _has_table(desk, "holdings_daily"):
         only -= {r[0] for r in desk.execute("SELECT DISTINCT symbol FROM holdings_daily")}
     return only

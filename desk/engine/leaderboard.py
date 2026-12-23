@@ -15,6 +15,7 @@ STATUS_RANK = {"eligible": 0, "paper": 1, "retired": 2}
 YOUNG_DAYS = 60
 MIN_DAYS = 20
 CALMAR_DAYS = 63
+KINDS = ("lane", "mix", "list")
 RATIO_KEYS = ("ann_return_pct", "sharpe", "sortino", "max_drawdown_pct", "calmar", "hit_rate")
 
 
@@ -179,7 +180,7 @@ def build(conn: sqlite3.Connection | None, sleeve: float, tested: dict[str, dict
                 "id": r["strategy_id"],
                 "version": r["version"],
                 "name": r["title"],
-                "kind": summary.get("kind") if summary.get("kind") in ("lane", "mix") else "strategy",
+                "kind": summary.get("kind") if summary.get("kind") in KINDS else "strategy",
                 "benchmark": summary.get("benchmark") or BENCHMARK,
                 "status": r["status"],
                 "started": r["started"],
@@ -200,7 +201,7 @@ def build(conn: sqlite3.Connection | None, sleeve: float, tested: dict[str, dict
                 "max_drawdown_pct": _r(summary.get("mdd_pct")),
                 "trades": trades.get(key, 0),
                 "open_positions": opens.get(key, 0),
-                "account": accounts.get(key),
+                "account": accounts.get(key) if summary.get("kind") != "list" else None,
                 "reward_risk": _reward_risk(ledgers.get(key), summary),
                 "backtest": tested.get(f"{r['strategy_id']}@{r['version']}") or tested.get(r["strategy_id"]),
             }

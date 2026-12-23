@@ -734,7 +734,27 @@ Chance of each verdict at day 182, simulated (40,000 paths). The old rule (exces
 
 Most rows stay `unproven` at day 182 and go on to the next checkpoint. Over seven checkpoints (two years) a strategy with no edge is eligible at some checkpoint about 24% of the time, so `eligible` means "worth a decision", not "proven".
 
-**`/api/engine/lab/leaderboard`.** `{as_of, benchmark: "IWM", gate_days: 182, step_days: 91, young_days: 60, luck_bar: 0.1, groups, rows, note}`. `groups`: `[{benchmark, rows, racing}]` in display order (largest group first). Each row: `id, version, name, kind ("lane" | "mix" | "strategy"), benchmark` (its own: IWM for lanes and small-cap strategies, IVV for mixes, the spec's benchmark or `Plan mix` for other lab strategies), `status, started, as_of, days_live, young` (under 60 days), `checkpoint_day, checkpoint_on, days_to_checkpoint` (the next verdict; null once retired), `return_pct, bench_return_pct, excess_pts, score, luck, tracking_error_pct, band_pts, gate` (the summary's gate, or null), `max_drawdown_pct` (negative), `trades, open_positions, account` (`{as_of, sleeve, cash, value, return_pct}` from the sub-ledger, or null). `reward_risk`: `{source, days, ann_return_pct, sharpe, sortino, max_drawdown_pct, calmar, hit_rate}` from the sub-ledger's daily values once it has 20 days (`source: "sub_ledger"`; hit rate = share of up days, Sharpe and Sortino annualized on 252 days, annual return and Calmar from 63 days), else from the forward record (`"forward_record"`; a lane's hit rate is its share of winning closed trades), else nulls. `backtest`: the same keys plus `start, end` from the mix's real-price backtest in the bands (`"bands"`) or a lab strategy's holdout (`"lab_holdout"`), or null. Order: by benchmark group; inside a group eligible, paper, retired; then rows of 60 days or more before younger ones; then `score` desc (nulls last), then days live desc. Raw excess never ranks: a 20-day row cannot outrank a 150-day row. Empty: `rows: []` and a note. Returns and the gate use the forward record; `account` shows what the paper fills did.
+### Lists of picks on paper
+
+`desk.engine.paperlist`. A list of companies picked by a rule on one day, bought once in equal parts and held, against IVV. It is a forward record of the rule, not a strategy that trades. The names are data loaded on the box, never in this repo.
+
+| Piece | Rule |
+|---|---|
+| Load | `PUT /api/engine/paper-lists` with `{id, name, family, rule, picked, hold_months (36), symbols, gates, left_out, tested: {from, to, ahead_pts, t}}`. `symbols` and `gates` hold tickers or `{symbol, name}`. Table `paper_lists`. A bad file is refused in words and nothing changes |
+| Start | The close of the first session after the load (`lane.entry_session`), so no day before the load counts |
+| Fixed names | From the start day the names and holding time cannot change and the list cannot be deleted. New picks go in as a new list with the same `family`. Before the start day `DELETE /api/engine/paper-lists/{id}` takes it back |
+| Record | Equal parts, dividends kept in the same name, 15 bps once for buying (the lab's stock cost). Rebuilt from the start in every engine run, so a corrected price corrects the record |
+| Prices | Role `paper`: topped up daily, full history on first ask, left out of the book's price read |
+| A name with no price yet | Its part counts as cash and the name is in `waiting`. Once its history lands the record is as if it had been there from the start |
+| A name that stops trading | Held at its last price from 10 days after its last bar, listed in `stopped` |
+| As of | The newest day every name still trading has a close for |
+| Orders | None. `paper_exec.books` leaves lists out, because a $1,000 sleeve cannot hold 20 names in whole shares |
+| Gate | Never eligible. `gate` carries the live luck, noise and tracking error, and one checkpoint, the end of the holding time. `family_size` = lists loaded in the family |
+| `to_prove_pts` | The lead the list needs at the end of its holding time before luck falls under 10%: z × tracking error × √years. Null until 60 priced days |
+| Where it shows | `paper_portfolios` with kind `list`, so the leaderboard and the strategy board carry it in the IVV group beside the mixes, `as-held` included |
+| `GET /api/engine/paper-lists` | `{lists: [{id, name, family, rule, picked, hold_months, left_out, tested, saved_at, starts, ends, as_of, return_pct, excess_pts, benchmark, benchmark_return_pct, names_ahead, typical_pct (median name), to_prove_pts, rows: [{symbol, name, state: held\|waiting for prices\|stopped trading, return_pct, ahead_pts}]}], note}`, newest list first |
+
+**`/api/engine/lab/leaderboard`.** `{as_of, benchmark: "IWM", gate_days: 182, step_days: 91, young_days: 60, luck_bar: 0.1, groups, rows, note}`. `groups`: `[{benchmark, rows, racing}]` in display order (largest group first). Each row: `id, version, name, kind ("lane" | "mix" | "list" | "strategy"), benchmark` (its own: IWM for lanes and small-cap strategies, IVV for mixes, the spec's benchmark or `Plan mix` for other lab strategies), `status, started, as_of, days_live, young` (under 60 days), `checkpoint_day, checkpoint_on, days_to_checkpoint` (the next verdict; null once retired), `return_pct, bench_return_pct, excess_pts, score, luck, tracking_error_pct, band_pts, gate` (the summary's gate, or null), `max_drawdown_pct` (negative), `trades, open_positions, account` (`{as_of, sleeve, cash, value, return_pct}` from the sub-ledger, or null). `reward_risk`: `{source, days, ann_return_pct, sharpe, sortino, max_drawdown_pct, calmar, hit_rate}` from the sub-ledger's daily values once it has 20 days (`source: "sub_ledger"`; hit rate = share of up days, Sharpe and Sortino annualized on 252 days, annual return and Calmar from 63 days), else from the forward record (`"forward_record"`; a lane's hit rate is its share of winning closed trades), else nulls. `backtest`: the same keys plus `start, end` from the mix's real-price backtest in the bands (`"bands"`) or a lab strategy's holdout (`"lab_holdout"`), or null. Order: by benchmark group; inside a group eligible, paper, retired; then rows of 60 days or more before younger ones; then `score` desc (nulls last), then days live desc. Raw excess never ranks: a 20-day row cannot outrank a 150-day row. Empty: `rows: []` and a note. Returns and the gate use the forward record; `account` shows what the paper fills did.
 
 ## Strategy catalog and probability bands
 
@@ -1021,7 +1041,7 @@ Code: `desk.engine.scorecard`. Run at the end of the nightly `research` job, sto
 
 | Item | Rule |
 |---|---|
-| Names | The plan's `watchlist`, then every company on his own Watchlist page. `berkshire.symbol` is fetched but not scored: its rule is price to book, not these gates |
+| Names | The plan's `watchlist`, then every company on his own Watchlist page, then the `gates` names of the newest list of picks on paper (`source: list`). `berkshire.symbol` is fetched but not scored: its rule is price to book, not these gates |
 | Fetch | `scorecard.names(cfg)` joins the SEC fetch and the forward P/E fetch, and the names get price history under the role `gates`. With no plan loaded it is empty and the forward P/E fetch keeps its own list |
 | Figures | Annual filings only (10-K, 20-F, 40-F), one value per fiscal year, the newest filing winning. Each figure reads several US and international (IFRS) tags, the first in `research.CONCEPTS` winning. A full-year figure and a quarter that end on the same day are both kept, so one cannot overwrite the other. Net income falls back to net income available to common stockholders where a filer uses no plain net income line. A company's facts are fetched again when they were stored by an older `research.READER` |
 | Tag list | `GET /api/engine/research/tags?symbol=` lists, per figure, the annual-filing lines whose tag name fits it (`research.TAG_LIKE`), at most 12, newest first: `{tag, label, reads_as, years, first, last, value, unit}`. `reads_as` is null for a line the Desk does not read, which is how a missing figure is traced to its tag. Written with each company's fetch; `not_ready` until then |
@@ -1043,7 +1063,7 @@ Answer: `{as_of, status, scored: run|now, note, disclosure, plan, gates [{n, sho
 
 | Field | Shape |
 |---|---|
-| `rows[]` | `{symbol, name, source: plan\|watchlist, plan_status, plan_says, held, rank, passes_today, verdict, passed, scored, of, price_to_average, fiscal_year_end, filed, gates}`. `scored` counts the gates that are not no data. `plan_says` ("Plan says passes") is set while any gate is no data, to show beside the Desk's count |
+| `rows[]` | `{symbol, name, source: plan\|watchlist\|list, plan_status, plan_says, held, rank, passes_today, verdict, passed, scored, of, price_to_average, fiscal_year_end, filed, gates}`. `scored` counts the gates that are not no data. `plan_says` ("Plan says passes") is set while any gate is no data, to show beside the Desk's count |
 | `rows[].gates[]` | `{n, status: pass\|fail\|no_data\|flagged, value, unit, line, detail}`. `detail` holds the yearly figures and notes for drill-down; gate 6 lists `flags [{accession, filed, items, what, url, cleared}]` |
 
 ### Company slot against the S&P 500
