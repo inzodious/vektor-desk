@@ -3,9 +3,10 @@ from datetime import UTC, date, datetime
 import pytest
 
 from desk.db import connect
-from desk.engine import core, heal
+from desk.engine import core, heal, paperlist, schema
 from desk.engine.__main__ import run_core, run_daily, run_holdings
 from desk.engine.flows import classify
+from desk.engine.holdings import bar_series
 from desk.engine.returns import annualize, base_index, drawdowns, period_mwr, twr_index, volatility, xirr
 from desk.engine.shadows import TotalReturn, shadow
 from desk.engine.source import open_mirror
@@ -168,6 +169,23 @@ def test_core_metrics_on_a_small_portfolio(cfg, mirror):
     assert m[("bm.sp500_shadow", "shadow", "sp500_shadow", "now")]["quality"] == "ok"
     assert ("ret.twr_ann", "portfolio", "all", "ITD") not in m
     assert all(r["engine_version"] for r in m.values())
+
+
+def test_the_engine_run_keeps_the_paper_lists_up_to_date(cfg, mirror):
+    seed(mirror)
+    paperlist.save(cfg, {"id": "picks", "name": "Picks", "picked": "2026-10-30", "symbols": ["AAAA", "BBBB"]}, now=datetime(2026, 11, 2, 23, 0, tzinfo=UTC))
+    conn = connect(cfg.desk_db)
+    schema.apply(conn)
+    with conn:
+        conn.executemany(
+            "INSERT INTO price_bars (symbol, date, close, adj_close) VALUES (?, ?, ?, ?)",
+            [(s, d, p, p) for s, last in (("IVV", 101.0), ("AAAA", 104.0), ("BBBB", 100.0)) for d, p in (("2026-11-03", 100.0), ("2026-11-04", last))],
+        )
+    computed(cfg)
+    row = conn.execute("SELECT as_of, excess_pts FROM paper_portfolios WHERE strategy_id='picks'").fetchone()
+    assert tuple(row) == ("2026-11-04", pytest.approx(1.02 * (1 - paperlist.COST) * 100 - 101, abs=1e-3))
+    assert "AAAA" not in bar_series(conn) and "IVV" in bar_series(conn)
+    conn.close()
 
 
 def test_margin_call_drop(cfg, mirror, monkeypatch):

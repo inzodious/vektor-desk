@@ -133,8 +133,8 @@ def test_api_holdings_and_value_series(cfg, mirror, app_client):
 
 
 def test_the_daily_price_read_leaves_out_names_only_on_the_public_list_unless_held(cfg, mirror):
-    from desk.engine import backfill, schema
-    from desk.engine.holdings import LIST_ROLE, bar_series
+    from desk.engine import backfill, paperlist, schema
+    from desk.engine.holdings import LIST_ROLES, bar_series
 
     seed_two_days(mirror)
     run_holdings(cfg)
@@ -150,5 +150,5 @@ def test_the_daily_price_read_leaves_out_names_only_on_the_public_list_unless_he
         )
     series = bar_series(desk)
     desk.close()
-    assert LIST_ROLE == backfill.PUBLIC
+    assert LIST_ROLES == (backfill.PUBLIC, paperlist.ROLE)
     assert sorted(series) == ["FXAIX", "MSFT", "SPY"] and series["SPY"]["2026-11-03"] == (100.0, 99.0)
