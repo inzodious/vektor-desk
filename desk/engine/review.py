@@ -486,7 +486,7 @@ def paper_block(data: Data, base: str, as_of: str) -> list[dict]:
             {
                 "id": p["strategy_id"],
                 "name": p["title"] or p["strategy_id"],
-                "kind": summary.get("kind") if summary.get("kind") in ("lane", "mix") else "strategy",
+                "kind": summary.get("kind") if summary.get("kind") in ("lane", "mix", "list") else "strategy",
                 "status": p["status"],
                 "return_pct": _r((v1 / v0 - 1) * 100, 4) if v0 else None,
                 "value_end": _r(v1),

@@ -307,10 +307,10 @@ def sync(conn: sqlite3.Connection, wanted: dict[str, dict], *, now: datetime | N
 # ---- Paper record ----
 
 
-def _closes(conn: sqlite3.Connection, symbol: str) -> list[tuple[str, float]]:
+def adjusted_closes(conn: sqlite3.Connection, symbol: str) -> list[tuple[str, float]]:
     rows = conn.execute("SELECT date, coalesce(adj_close, close) FROM price_bars WHERE symbol=? ORDER BY date", (symbol,)).fetchall()
     if not rows:
-        rows = conn.execute("SELECT date, close FROM alpaca_bars WHERE symbol=? ORDER BY date", (symbol,)).fetchall()
+        rows = conn.execute("SELECT date, coalesce(adj_close, close) FROM alpaca_bars WHERE symbol=? ORDER BY date", (symbol,)).fetchall()
     return [(r[0], float(r[1])) for r in rows if r[1]]
 
 
@@ -334,12 +334,12 @@ def held_shares(conn: sqlite3.Connection, strategy_id: str, version: int) -> dic
 
 def targets(conn: sqlite3.Connection, mix: dict, today: str | None = None) -> dict[str, float]:
     if mix.get("rotate"):
-        closes = {s: _closes(conn, s) for s in mix["weights"]}
+        closes = {s: adjusted_closes(conn, s) for s in mix["weights"]}
         last = max((series[-1][0] for series in closes.values() if series), default=None)
         return rotation(closes, today or last or "", mix["rotate"]) if last else {}
     cash = mix.get("cash", 0.0)
     if mix.get("steps"):
-        cash = dip_cash([p for _, p in _closes(conn, BENCHMARK)])
+        cash = dip_cash([p for _, p in adjusted_closes(conn, BENCHMARK)])
     return {s: round(w * (1 - cash), 6) for s, w in mix["weights"].items()}
 
 
@@ -348,7 +348,7 @@ def rebuild(conn: sqlite3.Connection, sleeve: float, px, *, now: datetime | None
         return []
     now = now or datetime.now(UTC)
     today = session_day(now)
-    bench = _closes(conn, BENCHMARK)
+    bench = adjusted_closes(conn, BENCHMARK)
     out = []
     for r in conn.execute("SELECT * FROM catalog_strategies ORDER BY id, version").fetchall():
         sid, ver = r["id"], r["version"]

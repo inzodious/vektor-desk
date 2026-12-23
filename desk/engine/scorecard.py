@@ -6,7 +6,7 @@ from statistics import median
 
 from desk.config import Config
 from desk.db import connect
-from desk.engine import backfill, estimates, research
+from desk.engine import backfill, estimates, paperlist, research
 from desk.engine.market import et_day
 
 NAME = "gates"
@@ -98,6 +98,10 @@ def scored(plan: dict | None, conn: sqlite3.Connection | None, funds: set[str] |
         if _norm(symbol) not in have and symbol not in (funds or set()):
             have.add(_norm(symbol))
             out.append({"symbol": symbol, "name": symbol, "source": "watchlist", "plan_status": None})
+    for symbol, name in paperlist.gate_names(conn).items():
+        if _norm(symbol) not in have:
+            have.add(_norm(symbol))
+            out.append({"symbol": symbol, "name": name, "source": "list", "plan_status": None})
     return out
 
 

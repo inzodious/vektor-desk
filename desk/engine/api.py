@@ -24,6 +24,7 @@ from desk.engine import (
     lane,
     leaderboard,
     paper_exec,
+    paperlist,
     planfacts,
     public,
     rapid,
@@ -350,6 +351,28 @@ def household_put(request: Request, body: Annotated[dict, Body()]) -> JSONRespon
 def household_undo(request: Request) -> JSONResponse:
     gone = household.undo(get_cfg(request))
     return _json(gone) if gone else JSONResponse({"detail": household.NOT_LOADED}, status_code=404)
+
+
+@router.get("/api/engine/paper-lists")
+def paper_lists(request: Request) -> JSONResponse:
+    return _json(paperlist.view(get_cfg(request)))
+
+
+@router.put("/api/engine/paper-lists")
+def paper_list_put(request: Request, body: Annotated[dict, Body()]) -> JSONResponse:
+    try:
+        return _json(paperlist.save(get_cfg(request), body))
+    except paperlist.ListError as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+
+
+@router.delete("/api/engine/paper-lists/{list_id}")
+def paper_list_remove(request: Request, list_id: str) -> JSONResponse:
+    try:
+        gone = paperlist.remove(get_cfg(request), list_id)
+    except paperlist.ListError as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+    return _json(gone) if gone else JSONResponse({"detail": paperlist.EMPTY}, status_code=404)
 
 
 @router.get("/api/engine/gates")

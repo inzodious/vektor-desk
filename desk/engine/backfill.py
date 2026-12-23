@@ -11,7 +11,7 @@ from desk.engine.holdings import CASH_SYMBOLS
 from desk.engine.market import BENCHMARKS, ET, LIBRARY_FUNDS, QUALITY, ProviderError, last_trading_day, tiingo_daily, tiingo_key
 
 PUBLIC = "public"
-ROLE_PRIORITY = {"held": 0, "benchmark": 1, "plan": 1, "watch": 2, "gates": 2, "past": 3, "universe": 3, PUBLIC: 4}
+ROLE_PRIORITY = {"held": 0, "benchmark": 1, "plan": 1, "watch": 2, "gates": 2, "paper": 2, "past": 3, "universe": 3, PUBLIC: 4}
 TICKER = re.compile(r"^[A-Z]{1,5}$")
 ROTATE_DAYS = 90
 NO_PRICES = "Tiingo has no daily prices"
