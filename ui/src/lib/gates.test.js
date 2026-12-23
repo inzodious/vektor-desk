@@ -78,6 +78,7 @@ describe('the seven-gate scorecard', () => {
     expect(v.defs[0]).toEqual({ n: 1, short: 'Earns well on its capital', rule: 'Return on capital of 15% on average over 5 years, and never under 10%.' });
     expect(gates({ ...base, disclosure: null }).disclosure).toBeNull();
     expect(v.rows[2].source).toBe('On your watchlist · held');
+    expect(gates({ ...base, rows: [{ ...base.rows[0], source: 'list' }] }).rows[0].source).toBe('On the growth picks list');
     expect(v.rows[0].figures).toBe('Figures from the year ending Dec 31, 2025, filed Feb 14, 2026.');
   });
 

@@ -143,7 +143,7 @@ function paper(p) {
       const traded = num(r.trading_days);
       const young = typeof r.young === 'boolean' ? r.young : traded != null && traded < bar;
       const word = text(r.chip) || (young ? 'Too young' : null);
-      return { id: text(r.id) || text(r.name), name: text(r.name) || text(r.id), ahead: num(r.ahead_pts) == null ? '—' : signedPts(r.ahead_pts), days: traded != null ? plural(traded, 'trading day') : num(r.days) != null ? plural(r.days, 'day') : null, young, chip: word ? { t: word, tone: tone(r.tone) } : null };
+      return { id: text(r.id) || text(r.name), picks: r.kind === 'list', name: text(r.name) || text(r.id), ahead: num(r.ahead_pts) == null ? '—' : signedPts(r.ahead_pts), days: traded != null ? plural(traded, 'trading day') : num(r.days) != null ? plural(r.days, 'day') : null, young, chip: word ? { t: word, tone: tone(r.tone) } : null };
     });
 }
 

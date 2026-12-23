@@ -20,7 +20,7 @@ describe('leaderboard', () => {
   });
 
   it('ranks inside each benchmark and leaves young and retired racers unranked', () => {
-    expect(boardGroups(board).map((g) => g.rows.map((r) => r.rank))).toEqual([[1, 2, null, null], [1, 2, null], [null]]);
+    expect(boardGroups(board).map((g) => g.rows.map((r) => r.rank))).toEqual([[1, 2, null, null], [1, 2, null], [1, null]]);
     expect(rankLabel(byId('insider-cluster-3'))).toBe('Rank 1 against IWM');
     expect(rankLabel(byId('filings-lane'))).toBe('Too new to rank');
     expect(rankLabel(byId('dip-buyer'))).toBe('Retired');
@@ -83,7 +83,7 @@ describe('leaderboard', () => {
   });
 
   it('names the firmest lead, not the biggest number', () => {
-    expect(boardHead(board)).toMatchObject({ racing: 7, eligible: 1, young: 3, leader: { id: 'low-vol-sectors' } });
+    expect(boardHead(board)).toMatchObject({ racing: 8, eligible: 1, young: 3, leader: { id: 'low-vol-sectors' } });
     expect(boardHead({ rows: [] })).toMatchObject({ racing: 0, eligible: 0 });
   });
 

@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { picksRun } from './picks.mjs';
 
 const DIR = fileURLToPath(new URL('../src/fixtures/', import.meta.url));
 const write = (name, body) => {
@@ -167,7 +168,7 @@ const FRIDAY = '2026-11-06';
 const name = (s, n, st, tone, b5, r12, r5, o = {}) => ({ s, n, k: 'name', st, r12, g12: o.g12 ?? 60, b12: o.b12 ?? 47, r5, b5, vol: o.vol ?? 28, e: o.e ?? 0.6, price: o.price ?? 100, off_high: o.off ?? -9.5, ytd: o.ytd ?? 4.2, ...(o.ceiling ? { ceiling: o.ceiling, pe: o.pe ?? 21.4, pe5: o.pe5 ?? 24 } : {}), chip: st, tone, model: o.note ? 'file' : 'desk', model_note: o.note ?? null });
 const hold = (s, n, gap, rel, pl, b5, chip, tone, o = {}) => ({ s, n, k: 'hold', st: '', r12: [-14, 7, 31], g12: 63, b12: 46, r5: [-3, 7, 17], b5, vol: 19, e: 0, price: 100, off_high: -6, ytd: rel + 9, pe: null, rel, pl, held: true, live: ['rel', 'pl', 'gap'], gap_pts: gap, gap_from: 'lots', invested: 1500, first_buy: '2024-03-11', chip, tone, model: 'desk', model_note: null, ...o });
 const run = (id, title, kind, ahead, days, trading, chip, tone) => ({ id, name: title, kind, benchmark: 'SPY', started: '2026-10-05', as_of: FRIDAY, ahead_pts: ahead, days, trading_days: trading, young: trading < 126, chip, tone });
-const boardPaper = { as_of: FRIDAY, young_days: 126, retired: 1, note: null, rows: [run('as-held', 'As held', 'mix', 2.4, 35, 25, 'Too young', 'plain'), run('tech-tilt', 'Tech tilt', 'mix', 1.1, 35, 25, 'Too young', 'plain'), run('sector-leaders', 'Sector leaders', 'strategy', -0.6, 28, 20, 'Too young', 'plain')] };
+const boardPaper = { as_of: FRIDAY, young_days: 126, retired: 1, note: null, rows: [run('as-held', 'As held', 'mix', 2.4, 35, 25, 'Too young', 'plain'), run('tech-tilt', 'Tech tilt', 'mix', 1.1, 35, 25, 'Too young', 'plain'), run('sector-leaders', 'Sector leaders', 'strategy', -0.6, 28, 20, 'Too young', 'plain'), picksRun] };
 const boardLibrary = { as_of: `${MONDAY}T08:12:00Z`, total: 26, tested: 24, held_up: 5, within_noise: 10, fell_short: 8, inconclusive: 1, waiting: 2, not_run: [], held_up_rows: [], closest: [], rows_at: '/api/lab/library' };
 const boardBase = {
   status: 'ok',

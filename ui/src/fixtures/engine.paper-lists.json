@@ -1,0 +1,103 @@
+{
+ "lists": [
+  {
+   "id": "made-up-picks-2026-08",
+   "name": "Made-up picks, Aug 3",
+   "family": "growth-companies",
+   "rule": "Companies with fast sales growth, a profit and little debt, bought once in equal parts and held for three years.",
+   "picked": "2026-08-03",
+   "hold_months": 36,
+   "left_out": "One company was left out because it is being bought.",
+   "tested": {
+    "from": 2011,
+    "to": 2025,
+    "ahead_pts": 1.6,
+    "t": 1.3
+   },
+   "saved_at": "2026-08-03T23:00:00+00:00",
+   "starts": "2026-08-04",
+   "ends": "2029-08-04",
+   "as_of": "2026-11-06",
+   "return_pct": 5.4889,
+   "excess_pts": 2.4889,
+   "benchmark": "IVV",
+   "benchmark_return_pct": 3,
+   "names_ahead": 5,
+   "typical_pct": 6.3,
+   "to_prove_pts": 18.7,
+   "rows": [
+    {
+     "symbol": "GOOD",
+     "name": "Good Company (synthetic)",
+     "state": "held",
+     "return_pct": 24.6,
+     "ahead_pts": 21.6
+    },
+    {
+     "symbol": "NOVA",
+     "name": "Nova Systems (synthetic)",
+     "state": "held",
+     "return_pct": 17.2,
+     "ahead_pts": 14.2
+    },
+    {
+     "symbol": "STDY",
+     "name": "Steady Holdings (synthetic)",
+     "state": "held",
+     "return_pct": 11.9,
+     "ahead_pts": 8.9
+    },
+    {
+     "symbol": "SPLT",
+     "name": "Split Company (synthetic)",
+     "state": "held",
+     "return_pct": 9.1,
+     "ahead_pts": 6.1
+    },
+    {
+     "symbol": "QUAL",
+     "name": "Quality Works (synthetic)",
+     "state": "held",
+     "return_pct": 6.3,
+     "ahead_pts": 3.3
+    },
+    {
+     "symbol": "DEBT",
+     "name": "Debt Company (synthetic)",
+     "state": "held",
+     "return_pct": 2.4,
+     "ahead_pts": -0.6
+    },
+    {
+     "symbol": "KITE",
+     "name": "Kite Supply (synthetic)",
+     "state": "held",
+     "return_pct": -1.9,
+     "ahead_pts": -4.9
+    },
+    {
+     "symbol": "LUMA",
+     "name": "Luma Instruments (synthetic)",
+     "state": "held",
+     "return_pct": -6.4,
+     "ahead_pts": -9.4
+    },
+    {
+     "symbol": "PINE",
+     "name": "Pine Freight (synthetic)",
+     "state": "stopped trading",
+     "return_pct": -13.8,
+     "ahead_pts": -16.8
+    },
+    {
+     "symbol": "WAIT",
+     "name": "Waiting Company (synthetic)",
+     "state": "waiting for prices",
+     "return_pct": null,
+     "ahead_pts": null
+    }
+   ]
+  }
+ ],
+ "note": null
+}

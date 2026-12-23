@@ -97,7 +97,9 @@ describe('strategy board', () => {
       ['As held', '+2.4 pts', '25 trading days', 'Too young'],
       ['Tech tilt', '+1.1 pts', '25 trading days', 'Too young'],
       ['Sector leaders', '−0.6 pts', '20 trading days', 'Too young'],
+      ['Made-up picks, Aug 3', '+2.5 pts', '66 trading days', 'Too young'],
     ]);
+    expect(v.paper.filter((p) => p.picks).map((p) => p.name)).toEqual(['Made-up picks, Aug 3']);
     const rows = [
       { id: 'a', name: 'Lane A', days: 200, trading_days: 138, young: false, chip: 'Ahead', tone: 'good', ahead_pts: 3.1 },
       { id: 'b', days: 200, trading_days: 100, ahead_pts: 1 },

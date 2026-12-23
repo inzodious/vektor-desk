@@ -73,6 +73,18 @@ describe('the stack', () => {
     expect(full({ gone: [id] }).cards).toHaveLength(all.length - 1);
   });
 
+  it('does not ask about a checkpoint the desk is still reading, but lists it', () => {
+    const paths = { done: { method: 'POST', path: '/api/decisions/flight-plan/checkpoints/trades/done' }, pass_on: { method: 'POST', path: '/api/decisions/flight-plan/checkpoints/trades/pass' } };
+    const point = (over) => ({ key: 'trades', date: '2026-11-06', name: 'November trades done', pass: 'One lot sold', state: 'due', judged_by: 'desk', value: 'Waiting for Fidelity data after Nov 2', ...paths, ...over });
+    const see = (over) => deck({ steps: null, queue: null, placing: null, checks: { items: [point(over)] }, today });
+    expect(see({}).cards).toEqual([]);
+    expect(see({}).ahead[0]).toMatchObject({ title: 'November trades done', why: 'One lot sold. Waiting for Fidelity data after Nov 2', card: null });
+    expect(see({}).next).toBeNull();
+    expect(see({ value: null }).cards).toHaveLength(1);
+    expect(see({ judged_by: 'you' }).cards).toHaveLength(1);
+    expect(see({ judged_by: 'you' }).ahead).toEqual([]);
+  });
+
   it('lists what is coming by day, and copes with nothing at all', () => {
     const { ahead, next } = full();
     expect(ahead.map((r) => r.day)).toEqual(ahead.map((r) => r.day).sort());

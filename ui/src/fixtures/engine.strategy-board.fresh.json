@@ -72,6 +72,20 @@
     "young": true,
     "chip": "Too young",
     "tone": "plain"
+   },
+   {
+    "id": "made-up-picks-2026-08",
+    "name": "Made-up picks, Aug 3",
+    "kind": "list",
+    "benchmark": "IVV",
+    "started": "2026-08-04",
+    "as_of": "2026-11-06",
+    "ahead_pts": 2.5,
+    "days": 94,
+    "trading_days": 66,
+    "young": true,
+    "chip": "Too young",
+    "tone": "plain"
    }
   ]
  },

@@ -84,9 +84,42 @@ test('holdings show one number against the same dollars in the S&P 500, the rest
   await held.locator('[data-holding="ACME"] summary').click();
   await expect(held.locator('[data-holding="ACME"] .sb-facts')).toHaveText('Put in$3,900First boughtJan 22, 2024This year against the S&P 500−41.5 ptsOpen gain or loss−$1,240');
   const paper = page.getByTestId('board-paper');
-  await expect(paper.locator('.sb-paper')).toHaveCount(3);
+  await expect(paper.locator('.sb-paper')).toHaveCount(4);
   await expect(paper.locator('[data-paper="as-held"]')).toHaveText('As heldToo young+2.4 pts25 trading days');
   await expect(paper.locator('[data-paper="sector-leaders"]')).toHaveText('Sector leadersToo young−0.6 pts20 trading days');
+});
+
+test('a list of picks opens to its companies, on the board and in the race', async ({ page }) => {
+  let asked = 0;
+  page.on('request', (r) => (asked += r.url().includes('/api/engine/paper-lists') ? 1 : 0));
+  await page.goto('/strategies');
+  const row = page.getByTestId('board-paper').locator('[data-paper="made-up-picks-2026-08"]');
+  await expect(row.locator('summary')).toHaveText('Made-up picks, Aug 3PicksToo young+2.5 pts66 trading days');
+  expect(asked).toBe(0);
+  await row.locator('summary').click();
+  const picks = row.getByTestId('picks');
+  await expect(picks.locator('.pk-facts')).toHaveText('BoughtAug 4, 2026Held untilAug 4, 2029Companies ahead5 of 9Typical company+6.3%');
+  await expect(picks.locator('[data-pick]')).toHaveCount(8);
+  await expect(picks.locator('[data-pick="GOOD"]')).toHaveText('GOODGood Company (synthetic)+21.6 pts+24.6%');
+  await expect(picks).toContainText('Needs to finish about 19 points ahead on Aug 4, 2029 to rule out luck.');
+  await expect(picks).toContainText('1.6 points a year ahead when tested on 2011 to 2025, which could still be luck.');
+  await picks.getByRole('button', { name: 'Show all 10 companies' }).click();
+  await expect(picks.locator('[data-pick="WAIT"]')).toHaveText('WAITWaiting Company (synthetic)Waiting for prices');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(wide).toBeLessThanOrEqual(0);
+  await page.goto('/strategies#library');
+  const racer = page.getByTestId('leaderboard').locator('[data-row="made-up-picks-2026-08"]');
+  await expect(racer.locator('.lb-name')).toHaveText('Made-up picks, Aug 3Picks');
+  await racer.getByText('The companies', { exact: true }).click();
+  await expect(racer.locator('[data-pick]')).toHaveCount(8);
+});
+
+test('a list of picks says so in one line while its companies are not there', async ({ page }) => {
+  await page.route('**/api/engine/paper-lists*', (route) => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
+  await page.goto('/strategies');
+  const row = page.getByTestId('board-paper').locator('[data-paper="made-up-picks-2026-08"]');
+  await row.locator('summary').click();
+  await expect(row).toContainText('The companies on this list aren’t here yet.');
 });
 
 test('a paper strategy past 126 trading days wears the desk’s own chip', async ({ page }) => {

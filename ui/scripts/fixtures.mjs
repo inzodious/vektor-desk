@@ -10,6 +10,7 @@ import { inboxFixtures } from './inbox.mjs';
 import { riskFixtures } from './risk.mjs';
 import { desksFixtures } from './desks.mjs';
 import { leaderboardFixtures } from './leaderboard.mjs';
+import { picksFixtures } from './picks.mjs';
 import { bandsFixtures } from './bands.mjs';
 import { discountsFixtures } from './discounts.mjs';
 import { readReviews, reviewsFixtures } from './reviews.mjs';
@@ -211,7 +212,7 @@ save('engine.health.fail', {
 });
 
 // ---------- leaderboard ----------
-for (const [name, body] of Object.entries(leaderboardFixtures())) save(name, body);
+for (const [name, body] of Object.entries({ ...leaderboardFixtures(), ...picksFixtures() })) save(name, body);
 
 // ---------- bands ----------
 for (const [name, body] of Object.entries(bandsFixtures(await get('/api/engine/bands')))) save(name, body);

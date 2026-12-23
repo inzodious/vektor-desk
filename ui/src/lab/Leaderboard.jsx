@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon.jsx';
 import { useApi } from '../lib/api.js';
@@ -5,6 +6,7 @@ import { dayLabel } from '../lib/charts.js';
 import { accountText, boardGroups, boardHead, boardStatus, edgeText, edgeTone, gateText, groupText, luckText, rankLabel, rewardLine, statLine, trackText } from '../lib/leaderboard.js';
 import { plural } from '../lib/format.js';
 import { About } from '../components/About.jsx';
+import { Picks, PicksChip } from './Picks.jsx';
 
 function Rank({ r }) {
   if (r.rank == null) {
@@ -34,20 +36,22 @@ function Track({ r }) {
 }
 
 function Row({ r }) {
+  const [open, setOpen] = useState(false);
+  const picks = r.kind === 'list';
   const st = boardStatus(r.status);
   const luck = luckText(r);
   const fresh = r.young && r.status !== 'retired';
   const name = (
     <>
       <b>{r.name || r.id}</b>
-      {r.kind === 'lane' ? <span className="chip lilac">Lane</span> : r.kind === 'mix' ? <span className="chip info">Mix</span> : null}
+      {r.kind === 'lane' ? <span className="chip lilac">Lane</span> : r.kind === 'mix' ? <span className="chip info">Mix</span> : r.kind === 'list' ? <PicksChip /> : null}
     </>
   );
   return (
     <div className={`lb-row ${r.status}${fresh ? ' young' : ''}`} data-row={r.id} data-status={r.status} data-young={fresh ? 'true' : undefined}>
       <Rank r={r} />
       <span className="lb-main">
-        <span className="lb-name">{r.kind === 'strategy' ? <Link to={`/strategies/${encodeURIComponent(r.id)}`}>{name}</Link> : r.kind === 'mix' ? <Link to="/strategies/mixes">{name}</Link> : name}</span>
+        <span className={`lb-name${picks ? ' picks' : ''}`}>{r.kind === 'strategy' ? <Link to={`/strategies/${encodeURIComponent(r.id)}`}>{name}</Link> : r.kind === 'mix' ? <Link to="/strategies/mixes">{name}</Link> : name}</span>
         <Track r={r} />
         <small>{trackText(r)}</small>
       </span>
@@ -61,15 +65,16 @@ function Row({ r }) {
         ) : null}
         <span className={`chip ${st.tone}`}>{fresh ? 'Too new to rank' : st.t}</span>
       </span>
-      <details className="lb-stats" data-testid="lb-more">
-        <summary>The numbers</summary>
-        <span className="lb-stat">{statLine(r)}</span>
-        {rewardLine(r) ? (
+      <details className="lb-stats" data-testid="lb-more" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>{picks ? 'The companies' : 'The numbers'}</summary>
+        {picks && open ? <Picks id={r.id} /> : null}
+        {picks ? null : <span className="lb-stat">{statLine(r)}</span>}
+        {!picks && rewardLine(r) ? (
           <span className="lb-acct" data-testid="lb-reward">
             {rewardLine(r)}
           </span>
         ) : null}
-        {accountText(r) ? (
+        {!picks && accountText(r) ? (
           <span className="lb-acct" data-testid="lb-account">
             {accountText(r)}
           </span>

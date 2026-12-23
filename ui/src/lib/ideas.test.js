@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import sent from '../fixtures/engine.strategy-board.json';
 import offers from '../fixtures/opportunities.json';
+import buffer from '../fixtures/opportunities.buffer.json';
 import waiting from '../fixtures/opportunities.wait.json';
 import clear from '../fixtures/preflight.json';
 import blocked from '../fixtures/preflight.margin.json';
 import washed from '../fixtures/preflight.wash.json';
-import { draftOf, fit, ideas, inAYear, lampWords, onSale, planHolds, spendable, startAt } from './ideas.js';
+import { draftOf, fit, ideas, inAYear, lampWords, onSale, planHolds, readyWords, spendable, startAt } from './ideas.js';
 
 describe('names worth a look', () => {
   const v = ideas(sent);
@@ -53,6 +54,12 @@ describe('trying an amount', () => {
     expect(startAt(9000)).toBe(500);
     expect(startAt(0)).toBe(500);
     expect([spendable({ cash: { spendable_usd: 0, free_usd: 900 } }, 900), spendable({ cash: {} }, 142), spendable(null, null)]).toEqual([0, 142, 0]);
+  });
+
+  it('says the plan keeps the cash when none is left above the buffer', () => {
+    expect(readyWords(buffer, spendable(buffer, 642))).toBe('None above the $700 your plan keeps');
+    expect(readyWords({ cash: { keep_usd: 700 } }, 142)).toBe('$142 ready');
+    expect([readyWords({ cash: { keep_usd: null } }, 0), readyWords(null, 0)]).toEqual(['None ready today', 'None ready today']);
   });
 
   it('reads the rules in plain words', () => {

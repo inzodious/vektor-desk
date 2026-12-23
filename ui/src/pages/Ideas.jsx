@@ -7,7 +7,7 @@ import { accountLabel, useLive } from '../live/context.js';
 import { postJson, useApi } from '../lib/api.js';
 import { economy } from '../lib/economy.js';
 import { usd } from '../lib/format.js';
-import { AMOUNT, FUNDING, WHY, draftOf, fit, ideas, inAYear, onSale, planHolds, spendable, startAt } from '../lib/ideas.js';
+import { AMOUNT, FUNDING, WHY, draftOf, fit, ideas, inAYear, onSale, planHolds, readyWords, spendable, startAt } from '../lib/ideas.js';
 import { cleanSymbol } from '../lib/research.js';
 import { useConsole } from '../research/consoleContext.js';
 import { useDeck } from '../today/context.js';
@@ -148,7 +148,7 @@ function Try({ row, amount, setAmount, account, setAccount, accounts, funding, s
       <div className="id-with">
         <Combo label="Pay with" options={FUNDING} value={funding} onChange={setFunding} />
         {accounts.length > 1 ? <Combo label="In" options={accounts} value={account} onChange={setAccount} /> : null}
-        {funding === 'cash' ? <small className="muted">{ready > 0 ? `${usd(ready)} ready` : 'None ready today'}</small> : null}
+        {funding === 'cash' ? <small className="muted">{ready}</small> : null}
       </div>
       <YearBar row={row} amount={amount} />
       <Lamps v={v.fit} error={v.error} stale={v.stale} />
@@ -363,7 +363,7 @@ export default function Ideas() {
               <Row key={r.key} row={r} on={r === sel} sale={sale[r.symbol]} onPick={() => setPicked(r.key)} />,
               r === sel ? (
                 <li key="try" className="id-side">
-                  <Try key={r.key} row={r} amount={amount} setAmount={setAmount} account={account} setAccount={setChosen} accounts={accounts} funding={funding} setFunding={setFunding} holds={plan.why[r.symbol]} ready={ready} watched={watched.has(r.symbol)} onWatched={watch.reload} />
+                  <Try key={r.key} row={r} amount={amount} setAmount={setAmount} account={account} setAccount={setChosen} accounts={accounts} funding={funding} setFunding={setFunding} holds={plan.why[r.symbol]} ready={readyWords(sales.data, ready)} watched={watched.has(r.symbol)} onWatched={watch.reload} />
                 </li>
               ) : null,
             ])}
