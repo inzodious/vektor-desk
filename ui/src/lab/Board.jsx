@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { About } from '../components/About.jsx';
+import { Picks, PicksChip } from './Picks.jsx';
 
 // ---------- a range: a bar with a median tick ----------
 function Range({ label, r }) {
@@ -85,6 +87,37 @@ function Name({ r }) {
           </p>
         ) : null}
       </div>
+    </details>
+  );
+}
+
+// ---------- one paper run; a list of picks opens to its companies ----------
+function Paper({ p }) {
+  const [open, setOpen] = useState(false);
+  const line = (
+    <>
+      <span className="sb-paper-n">
+        <b>{p.name}</b>
+        {p.picks ? <PicksChip /> : null}
+      </span>
+      {p.chip ? <span className={`chip ${p.chip.tone}`}>{p.chip.t}</span> : <span />}
+      <span className="sb-num">
+        {p.ahead}
+        {p.days ? <small>{p.days}</small> : null}
+      </span>
+    </>
+  );
+  if (!p.picks) {
+    return (
+      <div className="sb-paper" data-paper={p.id}>
+        {line}
+      </div>
+    );
+  }
+  return (
+    <details className="sb-picks" data-paper={p.id} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="sb-paper">{line}</summary>
+      {open ? <Picks id={p.id} /> : null}
     </details>
   );
 }
@@ -184,14 +217,7 @@ export function StrategyBoard({ v }) {
             </div>
             <div className="ns-list">
               {v.paper.map((p) => (
-                <div className="sb-paper" key={p.id} data-paper={p.id}>
-                  <b>{p.name}</b>
-                  {p.chip ? <span className={`chip ${p.chip.tone}`}>{p.chip.t}</span> : <span />}
-                  <span className="sb-num">
-                    {p.ahead}
-                    {p.days ? <small>{p.days}</small> : null}
-                  </span>
-                </div>
+                <Paper p={p} key={p.id} />
               ))}
             </div>
           </section>

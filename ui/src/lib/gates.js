@@ -5,7 +5,7 @@ import { plainLine } from './jobs.js';
 import { plainDays } from './caps.js';
 
 const GATE = { pass: { t: 'Passes', tone: 'ok' }, fail: { t: 'Fails', tone: '' }, no_data: { t: 'No data', tone: '' }, flagged: { t: 'Flagged, your call', tone: 'watch' } };
-const SOURCE = { plan: 'In your plan', watchlist: 'On your watchlist' };
+const SOURCE = { plan: 'In your plan', watchlist: 'On your watchlist', list: 'On the growth picks list' };
 const FLAG_PATH = '/api/engine/gates/flag';
 const int = (v) => (Number.isInteger(v) ? v : null);
 

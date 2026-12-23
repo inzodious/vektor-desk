@@ -132,9 +132,9 @@ test('Strategies leads with the overnight table, grouped by kind, with honest wo
   await noBoard(page);
   await page.goto('/strategies');
   await expect(page.getByTestId('strat-count')).toHaveText('24');
-  await expect(page.locator('.ph-big')).toContainText('of 26 tested overnight · 5 held up · 7 on paper or eligible');
-  await expect(page.getByTestId('lb-lede')).toContainText('7 racers on paper');
-  await expect(page.getByTestId('stages').locator('[data-stage="paper"] b')).toHaveText('6');
+  await expect(page.locator('.ph-big')).toContainText('of 26 tested overnight · 5 held up · 8 on paper or eligible');
+  await expect(page.getByTestId('lb-lede')).toContainText('8 racers on paper');
+  await expect(page.getByTestId('stages').locator('[data-stage="paper"] b')).toHaveText('7');
   await expect(page.getByTestId('stages').locator('[data-stage="eligible"] b')).toHaveText('1');
   const lib = page.getByTestId('library');
   const how = lib.getByTestId('lib-how');
@@ -200,7 +200,7 @@ test('before the first night the table lists every strategy with its reason, and
   await expect(page.getByTestId('library')).toBeVisible();
   await expect(page.getByTestId('strategies')).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('Nothing in the lab yet');
-  await expect(page.locator('.ph-big')).toContainText('7 on paper or eligible');
+  await expect(page.locator('.ph-big')).toContainText('8 on paper or eligible');
   await page.unroute('**/api/lab/strategies');
 
   await page.route('**/api/lab/library*', (route) => route.fulfill(NOT_FOUND));

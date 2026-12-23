@@ -132,6 +132,9 @@ function checkCard(c) {
   };
 }
 
+// ---------- a checkpoint the desk is still reading ----------
+const deskReads = (c) => c.state === 'due' && c.judged_by === 'desk' && typeof c.value === 'string' && c.value.trim() !== '';
+
 // ---------- what is coming ----------
 function aheadStep(s, today) {
   const card = stepCard(s, today);
@@ -140,7 +143,7 @@ function aheadStep(s, today) {
 
 function aheadCheck(c) {
   const row = checkpointRow(c);
-  const card = checkCard(c);
+  const card = deskReads(c) ? null : checkCard(c);
   return { id: `check:${row.key}`, day: dayOf(c.date), stamp: stampOf(dayOf(c.date)), title: row.name, why: [row.pass, row.value].filter(Boolean).join('. ') || null, card, check: true };
 }
 
@@ -156,7 +159,7 @@ export function deck({ steps, queue, placing, checks, today, hidden = {}, gone =
     ...approved.map(placeCard),
     ...started.map((s) => stepCard(s, today)).filter((c) => c.go),
     ...open.map((d) => decideCard(d, today)),
-    ...points.filter((c) => c.state === 'due').map(checkCard).filter(Boolean),
+    ...points.filter((c) => c.state === 'due' && !deskReads(c)).map(checkCard).filter(Boolean),
   ].filter((c) => !gone.includes(c.id));
   const cards = all.filter((c) => !(hidden[c.id] && hidden[c.id] > today));
   const order = (c) => (c.until && c.until > today ? c.until : today);
@@ -164,11 +167,11 @@ export function deck({ steps, queue, placing, checks, today, hidden = {}, gone =
   const later = all.length - cards.length;
   const ahead = [
     ...rows.filter((s) => dayOf(s.date) && (dayOf(s.date) > today || (dayOf(s.date) === today && !stepCard(s, today).go))).map((s) => aheadStep(s, today)),
-    ...points.filter((c) => c.state === 'ahead' && dayOf(c.date)).map(aheadCheck),
+    ...points.filter((c) => (c.state === 'ahead' || deskReads(c)) && dayOf(c.date)).map(aheadCheck),
   ]
     .filter((r) => !gone.includes(r.id))
     .sort((a, b) => a.day.localeCompare(b.day) || Number(Boolean(a.check)) - Number(Boolean(b.check)));
-  return { cards, later, ahead, next: ahead[0] || null };
+  return { cards, later, ahead, next: ahead.find((r) => r.day >= today) || null };
 }
 
 // ---------- put off until tomorrow, on this device ----------

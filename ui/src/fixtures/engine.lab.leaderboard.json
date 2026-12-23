@@ -19,8 +19,8 @@
   },
   {
    "benchmark": "IVV",
-   "rows": 1,
-   "racing": 1
+   "rows": 2,
+   "racing": 2
   }
  ],
  "rows": [
@@ -452,6 +452,63 @@
    "luck": 0.956,
    "tracking_error_pct": 11.4,
    "band_pts": 7.4
+  },
+  {
+   "version": 1,
+   "kind": "list",
+   "benchmark": "IVV",
+   "as_of": "2026-11-06",
+   "open_positions": 8,
+   "account": null,
+   "reward_risk": {
+    "source": "sub_ledger",
+    "days": 66,
+    "ann_return_pct": null,
+    "sharpe": 0.61,
+    "sortino": 0.83,
+    "max_drawdown_pct": null,
+    "calmar": null,
+    "hit_rate": null
+   },
+   "backtest": null,
+   "young": false,
+   "id": "made-up-picks-2026-08",
+   "name": "Made-up picks, Aug 3",
+   "status": "paper",
+   "started": "2026-08-04",
+   "days_live": 94,
+   "checkpoint_day": 1096,
+   "checkpoint_on": "2029-08-04",
+   "days_to_checkpoint": 1002,
+   "return_pct": 5.4889,
+   "bench_return_pct": 3,
+   "excess_pts": 2.4889,
+   "max_drawdown_pct": -5.2,
+   "trades": 0,
+   "gate": {
+    "luck_bar": 0.1,
+    "family_size": 1,
+    "luck_alone": 0.28,
+    "retire_pts": -5.5,
+    "events": null,
+    "min_events": null,
+    "bars": false,
+    "checkpoints": 0,
+    "verdict": null,
+    "score": 0.58,
+    "luck": 0.28,
+    "tracking_error_pct": 8.4,
+    "band_pts": 5.5,
+    "obs": 66,
+    "next_checkpoint": {
+     "day": 1096,
+     "on": "2029-08-04"
+    }
+   },
+   "score": 0.58,
+   "luck": 0.28,
+   "tracking_error_pct": 8.4,
+   "band_pts": 5.5
   },
   {
    "version": 1,

@@ -102,6 +102,19 @@ test('an empty stack says so and names the next day', async ({ page }) => {
   await expect(page.getByTestId('nav-badge')).toHaveCount(0);
 });
 
+test('a checkpoint the desk is still reading is listed, not asked', async ({ page }) => {
+  await nothingLeft(page);
+  const item = { key: 'trades', name: 'November trades done', date: '2026-11-06', pass: 'One lot sold', state: 'due', judged_by: 'desk', value: 'Waiting for Fidelity data after Nov 2', done: { method: 'POST', path: '/api/decisions/flight-plan/checkpoints/trades/done' }, pass_on: null };
+  await page.route('**/api/decisions/flight-plan/checkpoints*', (route) => route.fulfill({ json: { as_of: '2026-11-09', next: null, items: [item] } }));
+  await page.goto('/');
+  await expect(page.getByTestId('deck-clear')).toContainText('Nothing needs you.');
+  const row = page.locator('[data-ahead="check:trades"]');
+  await row.locator('summary').click();
+  await expect(row).toContainText('Waiting for Fidelity data after Nov 2');
+  await expect(row).toContainText('The desk watches this one for you.');
+  await expect(row.getByTestId('ahead-early')).toHaveCount(0);
+});
+
 test('a step that is coming can be done early', async ({ page }) => {
   const sent = await posts(page);
   await page.goto('/');
@@ -450,6 +463,13 @@ test('before new money starts the page says when, and why the plan holds a name'
   await page.goto('/ideas');
   await expect(page.getByTestId('ideas').locator('[data-idea]')).toHaveCount(8);
   await expect(page.getByTestId('ideas-starts')).toHaveCount(0);
+});
+
+test('with no cash above the buffer the page says the plan keeps it', async ({ page }) => {
+  await page.goto('/ideas?scenario=buffer');
+  await expect(page.getByTestId('try')).toContainText('None above the $700 your plan keeps');
+  await page.goto('/ideas');
+  await expect(page.getByTestId('try')).not.toContainText('your plan keeps');
 });
 
 test('the economy is one line that opens to its gauges, and stays away until it is loaded', async ({ page }) => {

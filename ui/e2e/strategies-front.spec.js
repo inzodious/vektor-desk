@@ -13,7 +13,7 @@ test('the leaderboard groups racers under their own benchmark and ranks on lead 
   const board = page.getByTestId('leaderboard');
   await expect(board.getByTestId('lb-lede')).toContainText('Calm sectors has the firmest lead: +3.7 pts against Plan mix, 6% chance it’s luck.');
   await expect(board.locator('.card-head')).toContainText('Checked at day 182, then every 91 days');
-  await expect(board.locator('.lb-row')).toHaveCount(8);
+  await expect(board.locator('.lb-row')).toHaveCount(9);
   await expect(board.locator('.lb-group')).toHaveCount(3);
   await expect(board.locator('[data-group="IWM"] .lb-bench')).toContainText('4 racers');
   await expect(board.locator('[data-group="Plan mix"] .lb-bench')).toContainText('2 racers, 1 retired');

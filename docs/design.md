@@ -214,6 +214,12 @@ Question: what do I know about this? Dossier list and watchlist on the left; the
 
 Strategies opens on the Race (the paper leaderboard, the stage rail and the strategy list), then Mixes and My habits. Risk sits under Portfolio and Compare under Research.
 
+| Small rule | How it shows |
+|---|---|
+| A list of picks (row kind `list`) | A "Picks" chip beside the name; a tap opens the rule, the dates and one line per company (`GET /api/engine/paper-lists`). How far ahead it must finish is worded as a total, the past test as points a year |
+| No cash above the plan's buffer | Ideas says "None above the $700 your plan keeps" (`cash.keep_usd`) |
+| A due checkpoint the desk is still reading | Listed under Coming up with its reading, never asked as a card |
+
 - **Compare**: slot chips (up to five, each keeps its colour, plus Add), growth of 100 with end labels, holdings overlap heatmap from N-PORT look-through, six small-multiple bar charts (1-year return, volatility, max drawdown, return per unit of risk, expense ratio, correlation to the S&P 500) and the side-by-side table. Small multiples instead of a combined chart because the metrics have different scales.
 - **Risk**: KPI row (`risk.vol`, `risk.sharpe`, `risk.beta`, `risk.eff_n`, `risk.lookthrough`, `risk.var95`), return against risk scatter (holdings, you, the plan), correlation heatmap, drawdown lines, scenario shocks in dollars, look-through top holdings (direct ones highlighted) and a month-by-holding return grid.
 - **My habits** (was Patterns): the replay card, rule tests, market context KPIs, his own buys scored by type against plan buys (with sample sizes), drawdown base rates, correlation shifts and seasonality labelled "description, never a signal".
