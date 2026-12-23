@@ -10,7 +10,7 @@ test('the race lists stages and strategies with paper progress, and rule tests s
   const errors = watchErrors(page);
   await page.goto('/strategies');
   await expect(page.locator('.ph-big')).toContainText('on paper');
-  await expect(page.getByTestId('stages').locator('[data-stage="paper"] b')).toHaveText('6');
+  await expect(page.getByTestId('stages').locator('[data-stage="paper"] b')).toHaveText('7');
   await expect(page.getByTestId('stages').locator('.stage.lit')).toHaveCount(3);
   const list = page.getByTestId('strategies');
   await expect(list.locator('[data-strategy]')).toHaveCount(3);
