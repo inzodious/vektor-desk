@@ -1,9 +1,9 @@
 import os
 import sqlite3
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
-from desk.engine import NO_ALPACA, SKIPS
+from desk.engine import NO_ALPACA, SKIPS, adjust
 from desk.engine.market import ET, ProviderError
 from desk.paper_check import KEYS, paper_base
 
@@ -15,6 +15,8 @@ CHUNK = 100
 GAP = 0.35
 FIRST_DAYS = 45
 OVERLAP_DAYS = 7
+WIDE_DAYS = 130
+WIDE_WEEKDAY = 6
 SIP_DELAY_MIN = 20
 
 
@@ -125,27 +127,36 @@ def _pages(http, symbols: list[str], start: str, end: str, adjustment: str, hdrs
             return out
 
 
+def bar_rows(raw: dict[str, list[dict]], adj: dict[str, list[dict]]) -> dict[str, list[tuple]]:
+    out = {}
+    for sym, bars in raw.items():
+        scaled = {_day(b["t"]): float(b["c"]) for b in adj.get(sym, [])}
+        days = {_day(b["t"]): b for b in bars}
+        out[sym] = [(sym, d, b.get("o"), b.get("h"), b.get("l"), float(b["c"]), scaled.get(d), b.get("v"), b.get("vw")) for d, b in days.items()]
+    return out
+
+
+def store_bars(conn: sqlite3.Connection, rows: dict[str, list[tuple]]) -> int:
+    for sym, bars in rows.items():
+        adjust.carry(conn, "alpaca_bars", sym, {r[1]: r[6] for r in bars})
+        conn.executemany("INSERT OR REPLACE INTO alpaca_bars VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", bars)
+    return sum(len(bars) for bars in rows.values())
+
+
 def run_bars(conn: sqlite3.Connection, http, symbols: list[str], *, now: datetime, sleep=time.sleep) -> dict:
-    have = {r[0]: r[1] for r in conn.execute("SELECT symbol, max(date) FROM alpaca_bars GROUP BY symbol")}
+    last = dict(conn.execute("SELECT symbol, max(date) FROM alpaca_bars GROUP BY symbol").fetchall())
     end = (now - timedelta(minutes=SIP_DELAY_MIN)).astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
-    groups = {
-        (now - timedelta(days=OVERLAP_DAYS)).date().isoformat(): [s for s in symbols if s in have],
-        (now - timedelta(days=FIRST_DAYS)).date().isoformat(): [s for s in symbols if s not in have],
-    }
-    rows: dict[tuple[str, str], list] = {}
-    for start, syms in groups.items():
-        if not syms:
-            continue
-        raw = fetch_bars(http, syms, start, end, "raw", sleep=sleep)
-        adj = fetch_bars(http, syms, start, end, "all", sleep=sleep)
-        for sym, bars in raw.items():
-            for b in bars:
-                rows[(sym, _day(b["t"]))] = [sym, _day(b["t"]), b.get("o"), b.get("h"), b.get("l"), float(b["c"]), None, b.get("v"), b.get("vw")]
-        for sym, bars in adj.items():
-            for b in bars:
-                key = (sym, _day(b["t"]))
-                if key in rows:
-                    rows[key][6] = float(b["c"])
-    with conn:
-        conn.executemany("INSERT OR REPLACE INTO alpaca_bars VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [tuple(r) for r in rows.values()])
-    return {"symbols": len(symbols), "bars": len(rows), "new": sum(1 for s in symbols if s not in have)}
+    today = now.astimezone(ET).date()
+    newest = min(today, date.fromisoformat(max(last.values()))) if last else today
+    wide = today - timedelta(days=WIDE_DAYS)
+    top_up = wide if today.weekday() == WIDE_WEEKDAY else newest - timedelta(days=OVERLAP_DAYS)
+    fresh = [s for s in symbols if s not in last]
+    stored = 0
+    for start, syms in ((top_up.isoformat(), [s for s in symbols if s in last]), ((today - timedelta(days=FIRST_DAYS)).isoformat(), fresh)):
+        for i in range(0, len(syms), CHUNK):
+            part = syms[i : i + CHUNK]
+            raw = fetch_bars(http, part, start, end, "raw", sleep=sleep)
+            adj = fetch_bars(http, part, start, end, "all", sleep=sleep)
+            with conn:
+                stored += store_bars(conn, bar_rows(raw, adj))
+    return {"symbols": len(symbols), "bars": stored, "new": len(fresh)}

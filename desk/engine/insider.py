@@ -333,19 +333,9 @@ def fetch_history(conn: sqlite3.Connection, http, symbols: list[str], *, now: da
         raw = alpaca.fetch_bars(http, part, HISTORY_START, end, "raw", sleep=sleep, skipped=bad)
         refused = {s for s, _ in bad}
         adj = alpaca.fetch_bars(http, [s for s in part if s not in refused], HISTORY_START, end, "all", sleep=sleep, skipped=bad)
-        rows: dict[tuple[str, str], list] = {}
-        for sym, bars in raw.items():
-            for b in bars:
-                rows[(sym, alpaca._day(b["t"]))] = [sym, alpaca._day(b["t"]), b.get("o"), b.get("h"), b.get("l"), float(b["c"]), None, b.get("v"), b.get("vw")]
-        for sym, bars in adj.items():
-            for b in bars:
-                key = (sym, alpaca._day(b["t"]))
-                if key in rows:
-                    rows[key][6] = float(b["c"])
         with conn:
-            conn.executemany("INSERT OR IGNORE INTO alpaca_bars VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (tuple(r) for r in rows.values()))
+            loaded += alpaca.store_bars(conn, alpaca.bar_rows(raw, adj))
             conn.executemany("INSERT OR REPLACE INTO alpaca_history VALUES (?, ?, ?, ?)", [(s, HISTORY_START, len(raw.get(s, [])), stamp) for s in part])
-        loaded += len(rows)
     out = {"symbols": len(todo), "bars": loaded, "left": max(0, len([s for s in symbols if s not in done]) - len(todo))}
     if bad:
         out |= {"skipped": sorted({s for s, _ in bad}), "skipped_why": bad[0][1]}

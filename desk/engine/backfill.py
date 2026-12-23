@@ -6,7 +6,7 @@ import sqlite3
 from datetime import UTC, date, datetime, timedelta
 
 from desk.config import Config
-from desk.engine import KEYS_AT, rapid
+from desk.engine import KEYS_AT, adjust, rapid
 from desk.engine.holdings import CASH_SYMBOLS
 from desk.engine.market import BENCHMARKS, ET, LIBRARY_FUNDS, QUALITY, ProviderError, last_trading_day, tiingo_daily, tiingo_key
 
@@ -197,11 +197,13 @@ def due(conn: sqlite3.Connection, now: datetime) -> list[sqlite3.Row]:
 
 
 def store_bars(conn: sqlite3.Connection, symbol: str, bars: list[dict]) -> None:
+    adjust.carry(conn, "price_bars", symbol, {b["date"]: b["adj_close"] for b in bars})
     conn.executemany(
         """INSERT OR REPLACE INTO price_bars (symbol, date, open, high, low, close, adj_close, volume, div_cash, split_factor)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         [(symbol, b["date"], b["open"], b["high"], b["low"], b["close"], b["adj_close"], b["volume"], b["div_cash"], b["split_factor"]) for b in bars],
     )
+    adjust.mend(conn, symbol)
 
 
 def _ask_tiingo(http, symbol: str, key: str, start: str) -> tuple[list[dict], str | None]:
