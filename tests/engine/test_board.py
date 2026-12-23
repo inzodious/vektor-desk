@@ -7,7 +7,7 @@ from desk.db import connect
 from desk.engine import board, fiplan, flight, schema
 from desk.engine.lab import shelf
 from desk.engine.shadows import TotalReturn
-from tests.engine.test_caps import PLAN, seed
+from tests.engine.test_caps import PLAN, read_again, seed
 from tests.engine.test_preflight import HSA, IND, NOW, add_lots
 
 BOARD = {
@@ -185,7 +185,6 @@ def test_the_monthly_deposit_checkpoint_counts_what_landed_and_waits_for_the_mon
     add_lots(cfg, [(IND, "ACME", "2025-01-10", 40, 800.0)])
     point = {"key": "auto-invest", "date": "2026-11-27", "source": "bank activity", "expect": {"deposit_usd_per_month": 3000}}
     assert flight.judge(cfg, point, date(2026, 11, 27), the_plan=PLAN) == {"value": "Nov deposits $0 of $3,000", "passed": None, "as_of": "2026-11-27"}
-    assert flight.judge(cfg, point, date(2026, 12, 4), the_plan=PLAN)["passed"] is False
     flows(
         cfg,
         [
@@ -198,8 +197,14 @@ def test_the_monthly_deposit_checkpoint_counts_what_landed_and_waits_for_the_mon
     )
     assert flight.judge(cfg, point, date(2026, 11, 28), the_plan=PLAN) == {"value": "Nov deposits $1,000 of $3,000", "passed": None, "as_of": "2026-11-28"}
     assert flight.judge(cfg, point, date(2026, 12, 2), the_plan=PLAN) == {"value": "Nov deposits $3,000 of $3,000", "passed": True, "as_of": "2026-12-02"}
-    assert flight.judge(cfg, point | {"expect": {"deposit_usd_per_month": 4000}}, date(2026, 12, 9), the_plan=PLAN)["passed"] is False
+    more = point | {"expect": {"deposit_usd_per_month": 4000}}
+    waiting = flight.judge(cfg, more, date(2026, 12, 9), the_plan=PLAN)
+    assert waiting == {"value": "Waiting for Fidelity data after Nov 2", "passed": None, "as_of": "2026-11-02"}
     assert flight.judge(cfg, point | {"expect": {}}, date(2026, 12, 2), the_plan=PLAN) is None
+    read_again(cfg, mirror, "2026-12-03")
+    assert flight.judge(cfg, more, date(2026, 12, 9), the_plan=PLAN)["passed"] is None
+    read_again(cfg, mirror, "2026-12-04", sid=3)
+    assert flight.judge(cfg, more, date(2026, 12, 9), the_plan=PLAN) == {"value": "Nov deposits $3,000 of $4,000", "passed": False, "as_of": "2026-12-09"}
 
 
 def test_the_review_checkpoint_holds_his_deposits_to_the_flat_market_total(cfg, mirror):
@@ -215,6 +220,8 @@ def test_the_review_checkpoint_holds_his_deposits_to_the_flat_market_total(cfg, 
     flows(cfg, [("2026-11-02", IND, 800.0, 1), ("2026-11-03", IND, 2000.0, 1), ("2026-11-04", IND, -200.0, 1), ("2026-11-04", HSA, 900.0, 1)])
     early = flight.judge(cfg, point, date(2026, 11, 4))
     assert early == {"value": "Flat market $11,300 of $12,000", "passed": None, "as_of": "2026-11-04"}
+    assert flight.judge(cfg, point, date(2026, 11, 20))["value"] == "Waiting for Fidelity data after Nov 2"
+    read_again(cfg, mirror, "2026-11-20")
     assert flight.judge(cfg, point, date(2026, 11, 20))["passed"] is False
     assert flight.judge(cfg, point | {"expect": {"total_usd_flat_market": 11500}}, date(2026, 11, 4))["passed"] is True
     assert flight.judge(cfg, point | {"expect": {"total_usd_flat_market": 12000, "within_pct": 10}}, date(2026, 11, 20))["passed"] is True

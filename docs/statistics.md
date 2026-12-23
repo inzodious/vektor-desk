@@ -905,6 +905,13 @@ Answer: `{as_of, today, plan {name, written}, accounts, total, buckets, alerts, 
 
 Code: `desk.engine.flight.judge(cfg, checkpoint, today)` returns `{value, passed, as_of}` or nothing. `value` is at most 40 characters, failing part first. Decisions calls it and records the verdict on or after the checkpoint's date.
 
+A miss needs a broker read that reaches the day. The first two and last two rows below rest on the Fidelity book, which can be carried forward from an old read:
+
+| The newest broker snapshot | A pass | A miss |
+|---|---|---|
+| Dated on or after the checkpoint's last trading day (for deposits, the day the window closes) | Stands | Stands |
+| Older than that | Stands, the book already shows it | No verdict, "Waiting for Fidelity data after Nov 2", so the checkpoint stays due |
+
 | Checkpoint `source` | Reading | Passes when |
 |---|---|---|
 | `positions` | The capped name's share, then each bucket's share | The capped name is at or under its cap and every bucket is within 3 points of its `after_december`. With `expect` on the checkpoint (`shares`, `value_usd`, `cash_usd`, `within_pct`) those are checked instead of the buckets |

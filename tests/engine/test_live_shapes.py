@@ -419,6 +419,23 @@ def test_a_stale_snapshot_never_undoes_later_trades(cfg, mirror):
     assert out_flows[0] == "ok" and "matches prices plus recorded activity" in out_flows[1]
 
 
+def test_weekend_and_before_the_open_reads_anchor_the_close_they_carry_and_dropped_ones_still_count(cfg, mirror):
+    closes = [["2026-11-05", 30.0, 30.0], ["2026-11-06", 31.0, 31.0], ["2026-11-09", 32.0, 32.0], ["2026-11-10", 33.0, 33.0]]
+    reads = [("2026-11-06T08:00", 100.0, 30.0), ("2026-11-08T08:00", 100.0, 31.0), ("2026-11-10T06:50", 60.0, 32.0), ("2026-11-11T06:50", 40.0, 33.0)]
+    for sid, (stamp, qty, price) in enumerate(reads, start=1):
+        for old in range(1, sid):
+            mirror.drop("snapshots", old)
+            mirror.drop("positions", old)
+        mirror.put("snapshots", sid, snapshot(sid, stamp, qty * price, 1))
+        mirror.put("positions", sid, position(sid, sid, IND, "ROKT", qty, qty * price, 1000.0))
+        mirror.put("priceCloses", "ROKT_2026", closes_doc("ROKT", 2026, [r for r in closes if r[0] < stamp[:10]]))
+        mirror.pull(f"{stamp}:00+00:00")
+    run_holdings(cfg)
+    got = {d: rows_on(cfg, d)[(IND, "ROKT")] for d in ("2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10")}
+    assert [(r["source"], r["shares"]) for r in got.values()] == [("snapshot", 100.0), ("snapshot", 100.0), ("snapshot", 60.0), ("snapshot", 40.0)]
+    assert rows_on(cfg, "2026-11-08") == rows_on(cfg, "2026-11-11") == {}
+
+
 def test_market_keys_warn_for_any_missing_key(cfg, mirror, monkeypatch):
     for key in ("TIINGO_API_KEY", "FINNHUB_API_KEY", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY"):
         monkeypatch.setenv(key, "k")

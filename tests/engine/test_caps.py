@@ -3,6 +3,7 @@ from datetime import date
 from desk.db import connect
 from desk.decisions import flightplan
 from desk.engine import caps, flight
+from desk.engine.__main__ import run_holdings
 from desk.engine.preflight import load_context, preflight
 from desk.engine.source import open_mirror
 from desk.engine.tax import no_buy
@@ -44,6 +45,19 @@ def seed(m, held=HELD, cash=500.0):
             closes_doc(symbol, 2026, [["2026-11-02", price, price], ["2026-11-03", price, price], ["2026-11-04", price, price]]),
         )
     m.pull("2026-11-04T21:00:00+00:00")
+
+
+def read_again(cfg, m, day, held=HELD, cash=500.0, sid=2):
+    moved = {s: round(PRICES[s] * (1 + sid / 100), 4) for s in PRICES}
+    m.put("snapshots", sid, snapshot(sid, f"{day}T21:30", sum(n * moved[s] for s, n in held.items()) + cash, len(held) + 1))
+    for i, (symbol, n) in enumerate(held.items(), start=sid * 100):
+        m.put("positions", i, position(i, sid, IND, symbol, n, n * moved[symbol], n * PRICES[symbol]))
+    m.put("positions", sid * 100 + 50, position(sid * 100 + 50, sid, IND, "SPAXX", cash, cash, cash=True))
+    for symbol, price in PRICES.items():
+        old = [[d, price, price] for d in ("2026-11-02", "2026-11-03", "2026-11-04") if d < day]
+        m.put("priceCloses", f"{symbol}_2026", closes_doc(symbol, 2026, [*old, [day, moved[symbol], moved[symbol]]]))
+    m.pull(f"{day}T22:00:00+00:00")
+    run_holdings(cfg)
 
 
 def loss(symbol, sold, lost, account=IND):
@@ -159,7 +173,7 @@ def test_the_caps_route_carries_the_no_buy_list_with_or_without_a_plan(cfg, mirr
 def test_the_december_trades_checkpoint_reads_the_shares_and_says_the_failing_part_first(cfg, mirror):
     seed(mirror)
     add_lots(cfg, [(IND, "ACME", "2025-01-10", 40, 800.0)])
-    point = {"key": "december-trades", "date": "2026-11-04", "source": "positions"}
+    point = {"key": "december-trades", "date": "2026-11-02", "source": "positions"}
     got = flight.judge(cfg, point, date(2026, 11, 4), the_plan=PLAN)
     assert got == {"value": "ROKT 17.8%, funds 55.6%", "passed": False, "as_of": "2026-11-04"}
     exact = point | {"expect": {"shares": {"ROKT": 100, "BIG.B": 10}, "cash_usd": 520, "value_usd": {"FXAIX": 5200}}}
@@ -172,6 +186,42 @@ def test_the_december_trades_checkpoint_reads_the_shares_and_says_the_failing_pa
     assert flight.judge(cfg, sold, date(2026, 11, 4), the_plan=PLAN)["value"] == "ROKT 17.8%, ROKT 100 sh"
     assert flight.judge(cfg, point, date(2026, 11, 4), the_plan=None) is None
     assert flight.judge(cfg, point | {"source": "bank"}, date(2026, 11, 4), the_plan=PLAN) is None
+
+
+def test_a_miss_waits_for_a_broker_read_that_reaches_the_checkpoints_day(cfg, mirror):
+    seed(mirror)
+    add_lots(cfg, [(IND, "ACME", "2025-01-10", 40, 800.0)])
+    point = {"key": "december-trades", "date": "2026-11-05", "source": "positions", "expect": {"shares": {"ROKT": 40}, "cash_usd": 1480}}
+    ahead = flight.judge(cfg, point, date(2026, 11, 4), the_plan=PLAN)
+    assert ahead["value"] == "ROKT 17.8%, ROKT 100 sh, cash $500" and ahead["as_of"] == "2026-11-04"
+    waiting = {"value": "Waiting for Fidelity data after Nov 2", "passed": None, "as_of": "2026-11-02"}
+    assert len(waiting["value"]) <= flight.VALUE_MAX
+    assert flight.judge(cfg, point, date(2026, 11, 5), the_plan=PLAN) == waiting
+    assert flight.judge(cfg, point, date(2026, 11, 9), the_plan=PLAN) == waiting
+    read_again(cfg, mirror, "2026-11-05")
+    assert flight.judge(cfg, point, date(2026, 11, 9), the_plan=PLAN) == {
+        "value": "ROKT 17.8%, ROKT 100 sh, cash $500",
+        "passed": False,
+        "as_of": "2026-11-05",
+    }
+    read_again(cfg, mirror, "2026-11-06", held=HELD | {"ROKT": 40}, cash=1480.0, sid=3)
+    assert flight.judge(cfg, point, date(2026, 11, 9), the_plan=PLAN)["passed"] is True
+
+
+def test_a_weekend_checkpoint_is_judged_on_fridays_book(cfg, mirror):
+    seed(mirror)
+    add_lots(cfg, [(IND, "ACME", "2025-01-10", 40, 800.0)])
+    read_again(cfg, mirror, "2026-11-06")
+    point = {"key": "december-trades", "date": "2026-11-08", "source": "positions"}
+    assert flight.judge(cfg, point, date(2026, 11, 8), the_plan=PLAN)["passed"] is False
+    assert flight.judge(cfg, point | {"date": "2026-11-09"}, date(2026, 11, 9), the_plan=PLAN)["passed"] is None
+
+
+def test_a_pass_already_in_the_book_never_waits(cfg, mirror):
+    seed(mirror, held=CALM, cash=450.0)
+    add_lots(cfg, [(IND, "ACME", "2025-01-10", 10, 200.0)])
+    point = {"key": "december-trades", "date": "2026-11-05", "source": "positions", "expect": {"shares": {"ROKT": 50}}}
+    assert flight.judge(cfg, point, date(2026, 11, 5), the_plan=PLAN) == {"value": "ROKT 8.0%, ROKT 50 sh", "passed": True, "as_of": "2026-11-04"}
 
 
 def test_the_december_trades_checkpoint_passes_once_the_account_matches_the_plan(cfg, mirror):
@@ -193,6 +243,10 @@ def test_the_tax_checkpoint_reads_the_year_and_only_judges_against_a_target_it_w
     assert flight.judge(cfg, point | {"expect": {"realized_usd": -150, "within_pct": 10}}, date(2026, 11, 4))["passed"] is False
     assert flight.judge(cfg, point | {"expect": {"realized_usd": -150, "within_pct": 25}}, date(2026, 11, 4))["passed"] is True
     assert flight.judge(cfg, point | {"date": "2027-12-31"}, date(2026, 11, 4)) is None
+    off = point | {"expect": {"realized_usd": -5000}}
+    assert flight.judge(cfg, off, date(2026, 12, 31)) == {"value": "Waiting for Fidelity data after Nov 2", "passed": None, "as_of": "2026-11-02"}
+    read_again(cfg, mirror, "2026-12-31")
+    assert flight.judge(cfg, off, date(2027, 1, 4)) == {"value": "2026 realized -$180", "passed": False, "as_of": "2026-12-31"}
 
 
 def test_the_stored_plan_reaches_the_readings_and_the_checkpoint_list(cfg, mirror):
@@ -202,7 +256,10 @@ def test_the_stored_plan_reaches_the_readings_and_the_checkpoint_list(cfg, mirro
     point = {"key": "december-trades", "date": "2026-11-04", "name": "December trades done", "pass": "ROKT at or under 10%", "source": "positions"}
     flightplan.save(cfg, PLAN | {"checkpoints": [point]}, now=NOW)
     assert flight.plan(cfg)["buckets"] == PLAN["buckets"]
-    assert flight.judge(cfg, point, date(2026, 11, 4))["value"] == "ROKT 17.8%, funds 55.6%"
+    assert flight.judge(cfg, point, date(2026, 11, 3))["value"] == "ROKT 17.8%, funds 55.6%"
+    early = flightplan.checkpoints(cfg, now=NOW)["items"][0]
+    assert (early["judged_by"], early["value"], early["state"]) == ("desk", "Waiting for Fidelity data after Nov 2", "due")
+    read_again(cfg, mirror, "2026-11-04")
     listed = flightplan.checkpoints(cfg, now=NOW)["items"][0]
     assert (listed["judged_by"], listed["value"], listed["state"]) == ("desk", "ROKT 17.8%, funds 55.6%", "missed")
 
